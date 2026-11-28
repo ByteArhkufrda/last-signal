@@ -1,9 +1,13 @@
 extends CanvasLayer
 ## Last Signal — HUD (Phase 3).
 ##
-## Two labels: an interaction prompt (bottom center, shown by the player
-## when an interactable is near) and a transient message (top center,
-## shown by the level when an interactable is used, hidden after 3 s).
+## An interaction prompt (bottom center, shown by the player when an
+## interactable is near), a transient message (bottom center, just above
+## the hint line, shown by the level when an interactable is used, hidden
+## after 3 s) and the standing hint line. Prompt, message and hint carry
+## a dark backing (the label's own "normal" stylebox, see hud.tscn) and a
+## black outline, and shrink to fit their text. A compact mission task
+## list sits top-left (T1: set_task_active / set_task_done).
 ## The HUD knows nothing about interactables; it only shows text.
 
 @onready var prompt_label: Label = $PromptLabel
@@ -20,11 +24,45 @@ extends CanvasLayer
 @onready var minimap_legend: Label = $MinimapLegend
 @onready var hint_label: Label = $HintLabel
 @onready var hint_timer: Timer = $HintTimer
+@onready var task_list: VBoxContainer = $TaskPanel/TaskList
+
+## Mission task list (T1). Rows are Task0..Task4 under TaskPanel/TaskList.
+## The marks are not in Vazirmatn: Godot falls back to a system font for
+## them (the minimap legend's bullet already relies on that).
+const TASK_PENDING := 0
+const TASK_ACTIVE := 1
+const TASK_DONE := 2
+const TASK_MARK_PENDING := "○"
+const TASK_MARK_ACTIVE := "●"
+const TASK_MARK_DONE := "✓"
+const TASK_COLOR_PENDING := Color(0.75, 0.78, 0.85)
+const TASK_COLOR_ACTIVE := Color(1.0, 0.85, 0.3)
+const TASK_COLOR_DONE := Color(0.3, 1.0, 0.4)
+## The second title holds one ZWNJ (U+200C), inside a Persian word.
+const TASK_TITLES := [
+	"بازیابی وضعیت جسمانی",
+	"فعال‌سازی برق اضطراری",
+	"دسترسی به آزمایشگاه",
+	"هسته مرکزی",
+	"آخرین سیگنال",
+]
 
 var _flash_tween: Tween
 ## Standing guide (mission stage). An area hint overrides it for a few
 ## seconds, then the timer brings this back (see show_area_hint).
 var _stage_hint: String = ""
+## Task state per row; task 0 starts active. Plain vars, not @onready, so
+## set_task_* is safe even before _ready (the level's _ready runs before
+## this HUD's, see ARCHITECTURE "Timing lesson").
+var _task_states: Array[int] = [TASK_ACTIVE, TASK_PENDING, TASK_PENDING, TASK_PENDING, TASK_PENDING]
+var _task_labels: Array[Label] = []
+
+
+func _ready() -> void:
+	for i in TASK_TITLES.size():
+		_task_labels.append(task_list.get_node("Task%d" % i) as Label)
+	for i in _task_labels.size():
+		_refresh_task(i)
 
 
 func show_prompt(text: String) -> void:
@@ -38,7 +76,8 @@ func hide_prompt() -> void:
 
 func show_message(text: String) -> void:
 	message_label.text = text
-	message_label.visible = true
+	# Empty text would leave an empty dark backing box on screen.
+	message_label.visible = text != ""
 	message_timer.start()
 
 
@@ -147,3 +186,40 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_message_timer_timeout() -> void:
 	message_label.visible = false
+
+
+## Mission task list (T1). The index is 0-based; an out-of-range index is
+## ignored. Each call changes only its own row: marking a task done does
+## not activate the next one, the caller does that.
+func set_task_active(index: int) -> void:
+	_set_task_state(index, TASK_ACTIVE)
+
+
+func set_task_done(index: int) -> void:
+	_set_task_state(index, TASK_DONE)
+
+
+func _set_task_state(index: int, state: int) -> void:
+	if index < 0 or index >= _task_states.size():
+		return
+	_task_states[index] = state
+	_refresh_task(index)
+
+
+## Paints one row from its state. Before _ready there are no rows yet;
+## _ready paints them all.
+func _refresh_task(index: int) -> void:
+	if index >= _task_labels.size():
+		return
+	var mark: String = TASK_MARK_PENDING
+	var color: Color = TASK_COLOR_PENDING
+	match _task_states[index]:
+		TASK_ACTIVE:
+			mark = TASK_MARK_ACTIVE
+			color = TASK_COLOR_ACTIVE
+		TASK_DONE:
+			mark = TASK_MARK_DONE
+			color = TASK_COLOR_DONE
+	var row: Label = _task_labels[index]
+	row.text = "%s %s" % [mark, TASK_TITLES[index]]
+	row.add_theme_color_override("font_color", color)

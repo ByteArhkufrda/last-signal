@@ -1,39 +1,59 @@
-[gd_scene load_steps=2 format=3 uid="uid://lastsignalhud"]
+[gd_scene load_steps=5 format=3 uid="uid://lastsignalhud"]
 
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="1_hud"]
 [ext_resource type="Script" path="res://scripts/ui/minimap.gd" id="2_minimap"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_backing"]
+bg_color = Color(0, 0, 0, 0.55)
+content_margin_left = 4.0
+content_margin_top = 4.0
+content_margin_right = 4.0
+content_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tasks"]
+bg_color = Color(0, 0, 0, 0.55)
+content_margin_left = 6.0
+content_margin_top = 4.0
+content_margin_right = 6.0
+content_margin_bottom = 4.0
 
 [node name="HUD" type="CanvasLayer" groups=["hud"]]
 script = ExtResource("1_hud")
 
 [node name="PromptLabel" type="Label" parent="."]
 visible = false
-anchors_preset = 10
+anchors_preset = 7
 anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -160.0
-offset_top = -40.0
-offset_right = 160.0
+offset_top = -16.0
 offset_bottom = -16.0
 grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_backing")
 text = "E — استفاده از کنسول"
 horizontal_alignment = 1
 text_direction = 3
 
 [node name="MessageLabel" type="Label" parent="."]
 visible = false
-anchors_preset = 10
+anchors_preset = 7
 anchor_left = 0.5
+anchor_top = 1.0
 anchor_right = 0.5
-offset_left = -300.0
-offset_top = 16.0
-offset_right = 300.0
-offset_bottom = 40.0
+anchor_bottom = 1.0
+offset_top = -87.0
+offset_bottom = -87.0
 grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBoxFlat_backing")
 horizontal_alignment = 1
 text_direction = 3
 
@@ -128,7 +148,7 @@ anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 12.0
 offset_top = -36.0
-offset_right = 320.0
+offset_right = 232.0
 offset_bottom = -12.0
 grow_horizontal = 2
 grow_vertical = 0
@@ -138,19 +158,64 @@ text_direction = 3
 
 [node name="HintLabel" type="Label" parent="."]
 visible = false
-anchors_preset = 10
+anchors_preset = 7
 anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -300.0
-offset_top = -76.0
-offset_right = 300.0
+offset_top = -52.0
 offset_bottom = -52.0
 grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_backing")
 horizontal_alignment = 1
 text_direction = 3
+
+[node name="TaskPanel" type="PanelContainer" parent="."]
+offset_left = 12.0
+offset_top = 72.0
+offset_right = 168.0
+offset_bottom = 180.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_tasks")
+
+[node name="TaskList" type="VBoxContainer" parent="TaskPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Task0" type="Label" parent="TaskPanel/TaskList"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+horizontal_alignment = 2
+text_direction = 2
+
+[node name="Task1" type="Label" parent="TaskPanel/TaskList"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+horizontal_alignment = 2
+text_direction = 2
+
+[node name="Task2" type="Label" parent="TaskPanel/TaskList"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+horizontal_alignment = 2
+text_direction = 2
+
+[node name="Task3" type="Label" parent="TaskPanel/TaskList"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+horizontal_alignment = 2
+text_direction = 2
+
+[node name="Task4" type="Label" parent="TaskPanel/TaskList"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+horizontal_alignment = 2
+text_direction = 2
 
 [node name="MessageTimer" type="Timer" parent="."]
 wait_time = 3.0
