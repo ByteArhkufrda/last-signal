@@ -4,26 +4,27 @@ extends SceneTree
 ##   Xvfb :99 -screen 0 1920x1080x24 &
 ##   DISPLAY=:99 godot --path . --resolution 1920x1080 \
 ##     --script res://scripts/tests/shot_medbay_clinic.gd
-## 13 shots: 1 overall + 6 Medbay parts + 6 other ship areas.
+## v2 shots (10): 1 new overall + 7 Medbay parts + the 2 ship areas
+## whose frames include changed clinic pixels (corridor, pilot
+## cabin). Written under NEW names; the v1 photos 01-13 are kept.
 ## The player is hidden (map photos, not gameplay).
 
 const OUT_DIR := "/home/hatch/workspace/your_files/medbay-orion-map/"
 
 # name, camera centre (world px), zoom
+# Centres are the v2 part bounds' centres (scale 0.60, origin
+# (1052.4, 1248); grid cell 19.2 world px).
 const SHOTS := [
-	["01-overall-orion-map-medbay-clinic.png", Vector2(1920, 1080), 0.5],
-	["02-medbay-01-lobby.png", Vector2(1253.5, 1315), 6.0],
-	["03-medbay-02-central-hall.png", Vector2(1359, 1488), 2.6],
-	["04-medbay-03-treatment-center.png", Vector2(1330.5, 1517), 5.8],
-	["05-medbay-04-chemistry.png", Vector2(1138.5, 1565), 3.6],
-	["06-medbay-05-pharmacy.png", Vector2(1119, 1334.5), 6.0],
-	["07-medbay-09-morgue.png", Vector2(1570.5, 1324.5), 6.0],
-	["08-ship-central-corridor.png", Vector2(1890, 1020), 0.76],
-	["09-ship-research-lab.png", Vector2(1464, 597), 2.08],
-	["10-ship-command-centre.png", Vector2(2490, 726), 1.79],
-	["11-ship-engineering.png", Vector2(2487, 1527), 2.1],
-	["12-ship-pilot-cabin.png", Vector2(528, 1059), 1.58],
-	["13-ship-comms.png", Vector2(3330, 1056), 1.25],
+	["15-medbay-overall-v2.png", Vector2(1920, 1080), 0.5],
+	["14-medbay-04-surgery.png", Vector2(1158, 1574.4), 6.0],
+	["16-medbay-01-lobby-v2.png", Vector2(1254, 1315.2), 6.0],
+	["17-medbay-02-central-hall-v2.png", Vector2(1359.6, 1497.6), 2.6],
+	["18-medbay-03-treatment-center-v2.png", Vector2(1580.4, 1689.6), 5.8],
+	["19-medbay-04-chemistry-v2.png", Vector2(1657.2, 1526.4), 3.6],
+	["20-medbay-05-pharmacy-v2.png", Vector2(1350, 1526.4), 6.0],
+	["21-medbay-09-morgue-v2.png", Vector2(1475.2, 1517.4), 6.0],
+	["22-ship-central-corridor-v2.png", Vector2(1890, 1020), 0.76],
+	["23-ship-pilot-cabin-v2.png", Vector2(528, 1059), 1.58],
 ]
 
 

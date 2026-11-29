@@ -1,5 +1,6 @@
 extends RefCounted
-## Medbay clinic block — data extracted from the Medbay zip (2026-11-30).
+## Medbay clinic block — data extracted from the Medbay zip (2026-11-30),
+## rearranged 2026-11-30 (v2: surgery added, protrusion fixed).
 ##
 ## Source: the user-forwarded package LastSignal-Medbay.zip
 ## (md5 a48ce35df7973f827daf9a049668ee8c), file
@@ -11,47 +12,99 @@ extends RefCounted
 ## W110 L41 A22 T70 C98 P35 V93 G37 Y21 S22 O30 B23 Q16 N113
 ## corridor 898, wall 508, void 36; PROPS 195 rows.
 ##
-## ONLY SIX of the fourteen letter areas are placed on the Orion
+## SEVEN of the fourteen letter areas are placed on the Orion
 ## map's clinic (CLINIC_PARTS): lobby, central hall, treatment,
-## chemistry, pharmacy, morgue. The other eight areas (A B N O Q S
-## V Y) and the corridor are NOT part of this block. Absolute room
-## separation: this file holds data only — no code is imported from
-## scripts/levels/rooms/medbay/ or scenes/levels/rooms/medbay/.
-## The wall-junction / merge helpers below are re-implemented here
-## (same rules as the source room) so the level never touches it.
+## chemistry, pharmacy, morgue, surgery. The other seven areas
+## (A B N O Q V Y) and the corridor are NOT part of this block.
+## Absolute room separation: this file holds data only — no code is
+## imported from scripts/levels/rooms/medbay/ or
+## scenes/levels/rooms/medbay/. The wall-junction / merge helpers
+## below are re-implemented here (same rules as the source room)
+## so the level never touches it.
+##
+## v2 arrangement (2026-11-30): each part is placed as ONE RIGID
+## unit — rotate 0/90/180/270, mirror, reposition (PART_TRANSFORMS)
+## — its internal cell layout and props move together, never
+## redrawn. Scale stays 0.60 (cell = 19.2 world px). Verified
+## against the ship polygons in ship_map_data.gd by a rasterized
+## search: 413/413 placed cells walkable (v1: 372/391), 0 cells
+## outside the clinic's real walkable shape. Deleted cells: 0 —
+## the new rule allows deleting EMPTY protruding cells, but the
+## search found a full fit, so nothing was deleted; in particular
+## the 3 item-bearing v1 protruding cells (pharmacy (19,4)
+## chair_office, (19,5) reagentgrinder; morgue (42,5)
+## smartfridge_organ) are all kept, inside the shape now.
+##
+## RECOVERY (v2 resolution — no room invented): the DMM has NO
+## recovery area. gen_medbay_data.py:51 maps
+## /area/station/medical/treatment_center -> 'T', and there is no
+## /area/station/medical/recovery in medbay_boxstation_crop.dmm or
+## medbay_summary.json (the only "recovery" string in either is a
+## fireaxe cabinet, /obj/structure/fireaxecabinet/jawsofrecovery).
+## The ONLY thing ever called "recovery" is letter T:
+## medbay.gd header lines 19 and 125 say "T recovery". T is
+## already placed (part #3), so it is relabelled "مرکز درمان
+## (ریکاوری)" below — no second room, no duplicate. The user's
+## "11" numbering (surgery 4/11, recovery 6/11) most plausibly
+## comes from an 11-shot part series (04_surgery, 06_recovery);
+## that script (shot_medbay_parts.gd) was NOT found in the zip or
+## on origin/room-4-medbay, so the numbering is recorded as the
+## user gave it, unverified against that script.
+##
+## SURGERY (v2, part #4 in the user's 11-list): letter S, 22 cells
+## (MAP cols 42-48, rows 10-13). Evidence it is one room:
+## medbay.gd header "S surgery"; gen_medbay_data.py lines 60-61
+## map BOTH /area/station/medical/surgery and
+## /area/station/medical/surgery/fore to 'S' — surgery-fore is the
+## eastern part of the same letter region, not a separate room.
+## S holds 16 props (11 solid, 5 decor), including 2 operating
+## tables (optable) and operating computers (monitor_operating).
+## NOTE on numbers: the earlier confirmed 16-part list numbers
+## CHEMISTRY 4 (and morgue 9); the user's newer 11-list numbers
+## SURGERY 4. The two lists disagree; both 4s are kept below as
+## given. They are labels, not unique ids.
 
 const CELL := 32
-## The six placed parts, in the user's numbered order.
-const CLINIC_PARTS := ["L", "W", "T", "C", "P", "G"]
-## Persian names (the user's own part names).
-const PART_NAMES := {"L": "لابی", "W": "تالار مرکزی", "T": "مرکز درمان", "C": "شیمی", "P": "داروخانه", "G": "سردخانه"}
-## The user's part numbers (1 lobby, 2 central, 3 treatment,
-## 4 chemistry, 5 pharmacy, 9 morgue).
-const PART_NUMBERS := {"L": 1, "W": 2, "T": 3, "C": 4, "P": 5, "G": 9}
-## Union bbox of the six parts, in MAP cells: cols 18-49, rows 2-24.
-const BLOCK_BOUNDS := Rect2i(18, 2, 32, 23)
-## Top-left of that bbox in Medbay local px.
-const BLOCK_LOCAL_ORIGIN := Vector2(576, 64)
-## Block size in Medbay local px: 1024 x 736.
-const BLOCK_LOCAL_SIZE := Vector2(1024, 736)
+## The seven placed parts, in the user's numbered order.
+const CLINIC_PARTS := ["L", "W", "T", "C", "P", "G", "S"]
+## Persian names (the user's own part names). T carries both names:
+## the DMM calls it treatment_center, the room code calls it recovery.
+const PART_NAMES := {"L": "لابی", "W": "تالار مرکزی", "T": "مرکز درمان (ریکاوری)", "C": "شیمی", "P": "داروخانه", "G": "سردخانه", "S": "جراحی"}
+## The user's part numbers (see the header note: chemistry and
+## surgery are BOTH 4 — the 16-part list and the 11-part list
+## disagree, and both numbers are kept as given).
+const PART_NUMBERS := {"L": 1, "W": 2, "T": 3, "C": 4, "P": 5, "G": 9, "S": 4}
+## Original MAP bbox of each part, in MAP cells: Rect2i(x0, y0, w, h).
+const PART_BBOX := {"L": Rect2i(25, 2, 7, 7), "W": Rect2i(18, 8, 32, 13), "T": Rect2i(27, 12, 11, 8), "C": Rect2i(18, 12, 9, 13), "P": Rect2i(18, 3, 7, 7), "G": Rect2i(41, 3, 8, 6), "S": Rect2i(42, 10, 7, 4)}
+## Per-part rigid transform: [flip_h (bool), rot_cw_90 (0-3),
+## tx, ty] — mirror first, then rotate clockwise, then translate
+## by (tx, ty) grid cells. (Solution #0 of a rasterized search over
+## this grid at scale 0.60; see PROGRESS.md for the full table.)
+const PART_TRANSFORMS := {"L": [false, 0, 7, 0], "W": [true, 0, 0, 7], "T": [false, 2, 22, 19], "C": [false, 1, 25, 10], "P": [false, 3, 12, 11], "G": [true, 0, 18, 11], "S": [true, 0, 2, 15]}
+## Union bbox of the seven transformed parts, in grid cells:
+## cols 0-37, rows 0-26.
+const BLOCK_BOUNDS := Rect2i(0, 0, 38, 27)
+## Top-left of the grid in Medbay local px (the grid IS the local
+## frame now: local px = grid cell * 32).
+const BLOCK_LOCAL_ORIGIN := Vector2(0, 0)
+## Block size in Medbay local px: 1216 x 864.
+const BLOCK_LOCAL_SIZE := Vector2(1216, 864)
 ## Placement on the Orion map (world px; verified against
-## ship_map_data.gd by a rasterized sweep over scale/origin):
-## scale 0.60, origin (1052, 1248) = world position of
-## BLOCK_LOCAL_ORIGIN. Block world rect: (1052, 1248) -
-## (1666, 1690), 614.4 x 441.6. This placement maximizes
-## walkable block cells (372/391 = 95%; the s=0.70 candidate
-## scored 347/391). Lobby north opening (MAP row 2, cols 26-30)
-## lands at world x 1205.6-1301.6, covering 99.6% of the north
-## door gap (1206-1302; 0.4 px sliver at its east edge) with its
-## top edge exactly at the door's bottom edge (y 1248); both door
-## gaps stay clear of block walls (verified by
+## ship_map_data.gd by a rasterized search): scale 0.60, origin
+## (1052.4, 1248) = world position of grid (0, 0). Block world
+## rect: (1052.4, 1248) - (1782, 1766.4), 729.6 x 518.4. A grid
+## cell is 19.2 world px, so the north door gap (world x1206-1302)
+## is exactly grid cols 8-12, and the lobby's top row sits on
+## them (100% coverage, top edge y1248 = the door's bottom edge).
+## 413/413 placed cells are inside the clinic's real walkable
+## shape; both door gaps stay clear of block walls (verified by
 ## test_medbay_clinic.gd).
 const MEDBAY_SCALE := 0.6
-const MEDBAY_ORIGIN := Vector2(1052, 1248)
+const MEDBAY_ORIGIN := Vector2(1052.4, 1248)
 
-## Sprite file per prop key actually used by the six parts
-## (22 keys; full PROPS table uses 42 keys).
-const PROP_TEXTURES := {"bed_emerg": "res://assets/sprites/medbay/bed_emerg.png", "chair": "res://assets/sprites/medbay/chair.png", "chair_office": "res://assets/sprites/medbay/chair_office.png", "chem_dispenser": "res://assets/sprites/medbay/chem_dispenser.png", "chem_heater": "res://assets/sprites/medbay/chem_heater.png", "chem_master": "res://assets/sprites/medbay/chem_master.png", "defib_unit": "res://assets/sprites/medbay/defib_unit.png", "iv_drip": "res://assets/sprites/medbay/iv_drip.png", "locker_chem": "res://assets/sprites/medbay/locker_chem.png", "monitor_operating": "res://assets/sprites/medbay/monitor_operating.png", "monitor_vitals": "res://assets/sprites/medbay/monitor_vitals.png", "morgue_container": "res://assets/sprites/medbay/morgue_container.png", "optable": "res://assets/sprites/medbay/optable.png", "reagentgrinder": "res://assets/sprites/medbay/reagentgrinder.png", "shower": "res://assets/sprites/medbay/shower.png", "sink": "res://assets/sprites/medbay/sink.png", "smartfridge": "res://assets/sprites/medbay/smartfridge.png", "smartfridge_organ": "res://assets/sprites/medbay/smartfridge_organ.png", "stasis": "res://assets/sprites/medbay/stasis.png", "table": "res://assets/sprites/medbay/table.png", "table_glass": "res://assets/sprites/medbay/table_glass.png", "table_reinforced": "res://assets/sprites/medbay/table_reinforced.png"}
+## Sprite file per prop key actually used by the seven parts
+## (23 keys; full PROPS table uses 42 keys).
+const PROP_TEXTURES := {"bed_emerg": "res://assets/sprites/medbay/bed_emerg.png", "chair": "res://assets/sprites/medbay/chair.png", "chair_office": "res://assets/sprites/medbay/chair_office.png", "chem_dispenser": "res://assets/sprites/medbay/chem_dispenser.png", "chem_heater": "res://assets/sprites/medbay/chem_heater.png", "chem_master": "res://assets/sprites/medbay/chem_master.png", "defib_unit": "res://assets/sprites/medbay/defib_unit.png", "iv_drip": "res://assets/sprites/medbay/iv_drip.png", "locker_blue": "res://assets/sprites/medbay/locker_blue.png", "locker_chem": "res://assets/sprites/medbay/locker_chem.png", "monitor_operating": "res://assets/sprites/medbay/monitor_operating.png", "monitor_vitals": "res://assets/sprites/medbay/monitor_vitals.png", "morgue_container": "res://assets/sprites/medbay/morgue_container.png", "optable": "res://assets/sprites/medbay/optable.png", "reagentgrinder": "res://assets/sprites/medbay/reagentgrinder.png", "shower": "res://assets/sprites/medbay/shower.png", "sink": "res://assets/sprites/medbay/sink.png", "smartfridge": "res://assets/sprites/medbay/smartfridge.png", "smartfridge_organ": "res://assets/sprites/medbay/smartfridge_organ.png", "stasis": "res://assets/sprites/medbay/stasis.png", "table": "res://assets/sprites/medbay/table.png", "table_glass": "res://assets/sprites/medbay/table_glass.png", "table_reinforced": "res://assets/sprites/medbay/table_reinforced.png"}
 
 const MAP := [
 	".....#........#......................................",
@@ -339,6 +392,75 @@ const PROPS := [
 	["table", 336, 1296, true],
 ]
 
+## Map an original MAP cell of one part to its new grid cell
+## (mirror, then rotate clockwise, then translate).
+static func transform_cell(letter: String, cx: int, cy: int) -> Vector2i:
+	var b: Rect2i = PART_BBOX[letter]
+	var t: Array = PART_TRANSFORMS[letter]
+	var rx: int = cx - b.position.x
+	var ry: int = cy - b.position.y
+	if t[0]:
+		rx = b.size.x - 1 - rx
+	var nx: int
+	var ny: int
+	match int(t[1]):
+		0:
+			nx = rx
+			ny = ry
+		1:
+			nx = b.size.y - 1 - ry
+			ny = rx
+		2:
+			nx = b.size.x - 1 - rx
+			ny = b.size.y - 1 - ry
+		_:
+			nx = ry
+			ny = b.size.x - 1 - rx
+	return Vector2i(nx + int(t[2]), ny + int(t[3]))
+
+## Map an original Medbay-local point of one part to the new local
+## frame (the same rigid transform, in continuous coordinates — so
+## a prop moves exactly with its part's cells).
+static func transform_point(letter: String, p: Vector2) -> Vector2:
+	var b: Rect2i = PART_BBOX[letter]
+	var t: Array = PART_TRANSFORMS[letter]
+	var w: float = b.size.x * CELL
+	var h: float = b.size.y * CELL
+	var ox: float = p.x - b.position.x * CELL
+	var oy: float = p.y - b.position.y * CELL
+	if t[0]:
+		ox = w - ox
+	var nx: float
+	var ny: float
+	match int(t[1]):
+		0:
+			nx = ox
+			ny = oy
+		1:
+			nx = h - oy
+			ny = ox
+		2:
+			nx = w - ox
+			ny = h - oy
+		_:
+			nx = oy
+			ny = w - ox
+	return Vector2(nx + int(t[2]) * CELL, ny + int(t[3]) * CELL)
+
+## Rotate a grid direction by one part's transform (mirror, then
+## the same clockwise rotation as the cells).
+static func _rot_dir(letter: String, d: Vector2i) -> Vector2i:
+	var t: Array = PART_TRANSFORMS[letter]
+	var dx: int = d.x
+	var dy: int = d.y
+	if t[0]:
+		dx = -dx
+	for i in int(t[1]):
+		var ndx: int = -dy
+		dy = dx
+		dx = ndx
+	return Vector2i(dx, dy)
+
 ## Map a Medbay-local point to Orion world coordinates.
 static func to_world(p: Vector2) -> Vector2:
 	return MEDBAY_ORIGIN + (p - BLOCK_LOCAL_ORIGIN) * MEDBAY_SCALE
@@ -347,37 +469,73 @@ static func to_world(p: Vector2) -> Vector2:
 static func to_world_rect(r: Rect2) -> Rect2:
 	return Rect2(to_world(r.position), r.size * MEDBAY_SCALE)
 
-## All cells of one letter, as (x, y) cell coords.
+## All cells of one letter, as NEW grid coords.
 static func part_cells(letter: String) -> Array:
 	var out: Array = []
 	for y in range(41):
 		for x in range(53):
 			if (MAP[y] as String)[x] == letter:
-				out.append(Vector2i(x, y))
+				out.append(transform_cell(letter, x, y))
 	return out
 
-## True if the MAP cell is a solid wall cell ('#').
-static func is_wall_cell(cx: int, cy: int) -> bool:
-	if cx < 0 or cy < 0 or cx >= 53 or cy >= 41:
-		return false
-	return (MAP[cy] as String)[cx] == "#"
+## Original MAP cell a new grid cell's floor art comes from (the
+## floor sprite is cut from floor_medbay.png at the ORIGINAL cell,
+## so a moved part keeps its own floor art). Built once, cached.
+static var _cell_source_cache := {}
 
-## '#' cells that border a placed part (the block's own perimeter
-## walls). 'X' void cells never border a placed part (verified by
-## the extractor), so no void-wall rects are needed.
+static func cell_source(cell: Vector2i) -> Vector2i:
+	if _cell_source_cache.is_empty():
+		for letter in CLINIC_PARTS:
+			for y in range(41):
+				for x in range(53):
+					if (MAP[y] as String)[x] == letter:
+						_cell_source_cache[transform_cell(letter, x, y)] = Vector2i(x, y)
+	return _cell_source_cache[cell]
+
+## '#' cells that border a placed part, in NEW grid coords. A wall
+## cell is found from each original part cell's '#' neighbour,
+## mapped through that part's transform; a wall that lands on a
+## placed floor cell is an internal seam between two touching parts
+## and is dropped. If two parts' walls coincide on one cell, the
+## first part in CLINIC_PARTS order wins its WALLTYPE (only 3 cells
+## differ: the G-C seam at grid (25,12), (25,13), (25,15), where
+## chemistry's reinforced 'r' beats the morgue's plain 'w').
+## Returns a Dictionary: new wall cell -> original wall cell.
+## Built once, cached (derived from const data only).
+static var _wall_map_cache := {}
+
+static func _transformed_wall_map() -> Dictionary:
+	if not _wall_map_cache.is_empty():
+		return _wall_map_cache
+	var placed := {}
+	for letter in CLINIC_PARTS:
+		for c in part_cells(letter):
+			placed[c] = true
+	var out := {}
+	for letter in CLINIC_PARTS:
+		for y in range(41):
+			for x in range(53):
+				if (MAP[y] as String)[x] != letter:
+					continue
+				var nc: Vector2i = transform_cell(letter, x, y)
+				for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var nx: int = x + d.x
+					var ny: int = y + d.y
+					if nx < 0 or ny < 0 or nx >= 53 or ny >= 41:
+						continue
+					if (MAP[ny] as String)[nx] != "#":
+						continue
+					var rd: Vector2i = _rot_dir(letter, d)
+					var nw := Vector2i(nc.x + rd.x, nc.y + rd.y)
+					if placed.has(nw):
+						continue
+					if not out.has(nw):
+						out[nw] = Vector2i(nx, ny)
+	_wall_map_cache = out
+	return out
+
 static func perimeter_wall_cells() -> Array:
-	var out: Array = []
-	for y in range(41):
-		for x in range(53):
-			if (MAP[y] as String)[x] != "#":
-				continue
-			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-				var nx: int = x + d.x
-				var ny: int = y + d.y
-				if nx >= 0 and ny >= 0 and nx < 53 and ny < 41 and (MAP[ny] as String)[nx] in CLINIC_PARTS:
-					out.append(Vector2i(x, y))
-					break
-	return out
+	return _transformed_wall_map().keys()
 
 ## Perimeter wall cells merged into rects (same-char horizontal
 ## runs, then vertical merges — the same rule as the source
@@ -389,12 +547,12 @@ static func perimeter_wall_rects() -> Array[Rect2]:
 	for c in cells:
 		in_set[c] = true
 	var runs: Array = []
-	for y in range(41):
+	for y in range(BLOCK_BOUNDS.end.y):
 		var x := 0
-		while x < 53:
+		while x < BLOCK_BOUNDS.end.x:
 			if in_set.has(Vector2i(x, y)):
 				var x0 := x
-				while x < 53 and in_set.has(Vector2i(x, y)):
+				while x < BLOCK_BOUNDS.end.x and in_set.has(Vector2i(x, y)):
 					x += 1
 				runs.append([x0, y, x - x0, 1])
 			else:
@@ -422,12 +580,14 @@ static func perimeter_wall_rects() -> Array[Rect2]:
 
 ## SS13 wall smoothing junction for a wall cell (same rule as the
 ## source room: cardinal bits N=1 S=2 E=4 W=8, diagonal bits only
-## when both adjacent cardinals are walls; only 0-14 occur).
+## when both adjacent cardinals are walls; only 0-14 occur) —
+## computed on the TRANSFORMED wall layout, not the original MAP.
 static func wall_junction(cx: int, cy: int) -> int:
-	var n := is_wall_cell(cx, cy - 1)
-	var s := is_wall_cell(cx, cy + 1)
-	var e := is_wall_cell(cx + 1, cy)
-	var w := is_wall_cell(cx - 1, cy)
+	var walls: Dictionary = _transformed_wall_map()
+	var n: bool = walls.has(Vector2i(cx, cy - 1))
+	var s: bool = walls.has(Vector2i(cx, cy + 1))
+	var e: bool = walls.has(Vector2i(cx + 1, cy))
+	var w: bool = walls.has(Vector2i(cx - 1, cy))
 	var j := 0
 	if n:
 		j |= 1
@@ -437,24 +597,27 @@ static func wall_junction(cx: int, cy: int) -> int:
 		j |= 4
 	if w:
 		j |= 8
-	if n and e and is_wall_cell(cx + 1, cy - 1):
+	if n and e and walls.has(Vector2i(cx + 1, cy - 1)):
 		j |= 16
-	if n and w and is_wall_cell(cx - 1, cy - 1):
+	if n and w and walls.has(Vector2i(cx - 1, cy - 1)):
 		j |= 32
-	if s and e and is_wall_cell(cx + 1, cy + 1):
+	if s and e and walls.has(Vector2i(cx + 1, cy + 1)):
 		j |= 64
-	if s and w and is_wall_cell(cx - 1, cy + 1):
+	if s and w and walls.has(Vector2i(cx - 1, cy + 1)):
 		j |= 128
 	return j
 
 ## Wall-sheet row for a wall cell: 0-14 plain wall, 15-29 reinforced.
+## The plain/reinforced kind comes from the ORIGINAL wall cell's
+## WALLTYPE char (see _transformed_wall_map).
 static func wall_sheet_row(cx: int, cy: int) -> int:
-	var j := wall_junction(cx, cy)
-	if (WALLTYPE[cy] as String)[cx] == "w":
+	var j: int = wall_junction(cx, cy)
+	var orig: Vector2i = _transformed_wall_map()[Vector2i(cx, cy)]
+	if (WALLTYPE[orig.y] as String)[orig.x] == "w":
 		return j
 	return 15 + j
 
-## PROPS rows whose centre cell is one of the six placed parts.
+## PROPS rows whose centre cell is one of the seven placed parts.
 static func clinic_props() -> Array:
 	var out: Array = []
 	for row in PROPS:
@@ -463,3 +626,19 @@ static func clinic_props() -> Array:
 		if (MAP[cy] as String)[cx] in CLINIC_PARTS:
 			out.append(row)
 	return out
+
+## PROPS rows whose centre cell is one part.
+static func part_props(letter: String) -> Array:
+	var out: Array = []
+	for row in PROPS:
+		var cx: int = int(row[1]) / CELL
+		var cy: int = int(row[2]) / CELL
+		if (MAP[cy] as String)[cx] == letter:
+			out.append(row)
+	return out
+
+## The part letter a PROPS row belongs to (by its centre cell).
+static func prop_part(row: Array) -> String:
+	var cx: int = int(row[1]) / CELL
+	var cy: int = int(row[2]) / CELL
+	return (MAP[cy] as String)[cx]

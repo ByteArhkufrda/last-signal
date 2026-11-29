@@ -12,9 +12,10 @@ extends Node2D
 ##   the walls block the player and also rays (radar / line of sight).
 ## - Doors: eight automatic doors (scenes/interaction/door.tscn) sit in
 ##   the wall gaps; a sensor opens them for the player.
-## - Medbay clinic block (2026-11-30): six Medbay areas (lobby,
-##   central hall, treatment, chemistry, pharmacy, morgue) scaled
-##   0.70 into the clinic (بخش پزشکی); see _build_medbay().
+## - Medbay clinic block (2026-11-30, v2): seven Medbay areas (lobby,
+##   central hall, treatment, chemistry, pharmacy, morgue, surgery)
+##   rearranged as rigid units and scaled 0.60 into the clinic
+##   (بخش پزشکی); see _build_medbay().
 ## The level contains no puzzles or robots: only the player, the
 ## walls, the automatic doors, and the medbay clinic block.
 
@@ -161,11 +162,12 @@ func _build_walls() -> void:
 			body.add_child(shape)
 
 
-## Medbay clinic block (2026-11-30): six of the Medbay's fourteen
+## Medbay clinic block (2026-11-30, v2): seven of the Medbay's fourteen
 ## areas — lobby, central hall, treatment, chemistry, pharmacy,
-## morgue — placed into the clinic (بخش پزشکی) as one uniformly
-## scaled-down block (scale 0.60, origin (1052, 1248) world px;
-## block world rect (1052, 1248)-(1666, 1690)). Data comes from
+## morgue, surgery — placed into the clinic (بخش پزشکی) as rigid
+## units (each part mirrored/rotated/repositioned as one piece, scale
+## 0.60, origin (1052.4, 1248) world px; block world rect
+## (1052.4, 1248)-(1782, 1766.4)). Data comes from
 ## scripts/levels/medbay_clinic_data.gd (extracted verbatim from
 ## the user-forwarded Medbay package); nothing is imported from
 ## the Medbay room's own code (absolute room separation — only
@@ -173,16 +175,16 @@ func _build_walls() -> void:
 ## design: same MAP letters, same relative prop positions, same
 ## sprites, same wall-junction art. Built per MAP cell (the floor
 ## sprite is one indivisible image, so each placed cell gets its
-## own 32x32 AtlasTexture cut from floor_medbay.png). Only the
-## six parts' cells are painted; the other eight areas and the
-## corridor are not part of this block. Z-order: floor -5 (over
-## the ship map at -10), walls/props -1 (under the player at 0).
-## Known limits (measured, see test_medbay_clinic.gd): 19 of the
-## 391 placed cells sit on ship-solid floor (8 chemistry cells
-## over the chamfered south-west corner, 6 pharmacy cells over the
-## north-west notch, 5 morgue cells under the top-right wall
-## wedge) — drawn but not walkable, because the ship's own walls
-## still block the player there. Both door gaps stay clear.
+## own 32x32 AtlasTexture cut from floor_medbay.png — cut at the
+## cell's ORIGINAL position, so a moved part keeps its own floor
+## art). Only the seven parts' cells are painted; the other seven
+## areas and the corridor are not part of this block. Z-order: floor
+## -5 (over the ship map at -10), walls/props -1 (under the player
+## at 0).
+## Verified (see test_medbay_clinic.gd): 413/413 placed cells sit
+## inside the clinic's real walkable shape (rasterized from the
+## ship polygons) — v1 had 19-20 cells sticking out. Deleted
+## cells: 0. Both door gaps stay clear of block walls.
 func _build_medbay() -> void:
 	var s: float = MedbayData.MEDBAY_SCALE
 	var block := Node2D.new()
@@ -197,9 +199,10 @@ func _build_medbay() -> void:
 		for cell in MedbayData.part_cells(letter):
 			var cx: int = cell.x
 			var cy: int = cell.y
+			var src: Vector2i = MedbayData.cell_source(cell)
 			var tex := AtlasTexture.new()
 			tex.atlas = FLOOR_MEDBAY_TEXTURE
-			tex.region = Rect2(cx * MedbayData.CELL, cy * MedbayData.CELL, MedbayData.CELL, MedbayData.CELL)
+			tex.region = Rect2(src.x * MedbayData.CELL, src.y * MedbayData.CELL, MedbayData.CELL, MedbayData.CELL)
 			var spr := Sprite2D.new()
 			spr.name = "Cell_%s_%d_%d" % [letter, cx, cy]
 			spr.texture = tex
@@ -235,11 +238,12 @@ func _build_medbay() -> void:
 		spr.position = MedbayData.to_world(Vector2(cx * MedbayData.CELL + MedbayData.CELL / 2, cy * MedbayData.CELL + MedbayData.CELL / 2))
 		spr.scale = Vector2.ONE * s
 		walls.add_child(spr)
-	# Props: the 70 PROPS rows whose centre cell is a placed part,
-	# at their exact source positions (scaled). Solid props get a
-	# 32x32 (scaled) collision rect, like the source room; the
-	# locker sprite hangs 8 px (scaled) above its body centre so
-	# its bottom edge lands on the cell's bottom edge.
+	# Props: the 86 PROPS rows whose centre cell is a placed part,
+	# at their exact source positions, moved with their part's
+	# rigid transform (scaled). Solid props get a 32x32 (scaled)
+	# collision rect, like the source room; the locker sprite hangs
+	# 8 px (scaled) above its body centre so its bottom edge lands
+	# on the cell's bottom edge.
 	var props_layer := Node2D.new()
 	props_layer.name = "MedbayProps"
 	props_layer.z_index = -1
@@ -248,7 +252,7 @@ func _build_medbay() -> void:
 	for i in range(clinic_props.size()):
 		var prow: Array = clinic_props[i]
 		var key: String = prow[0]
-		var pos: Vector2 = MedbayData.to_world(Vector2(prow[1], prow[2]))
+		var pos: Vector2 = MedbayData.to_world(MedbayData.transform_point(MedbayData.prop_part(prow), Vector2(prow[1], prow[2])))
 		var solid: bool = prow[3]
 		var tex: Texture2D = load(MedbayData.PROP_TEXTURES[key])
 		if solid:
