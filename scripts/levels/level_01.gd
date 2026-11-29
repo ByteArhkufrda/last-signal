@@ -12,10 +12,16 @@ extends Node2D
 ##   the walls block the player and also rays (radar / line of sight).
 ## - Doors: eight automatic doors (scenes/interaction/door.tscn) sit in
 ##   the wall gaps; a sensor opens them for the player.
-## The level contains no furniture, items, puzzles or robots: only the
-## player, the walls and the automatic doors.
+## - Medbay clinic block (2026-11-30): six Medbay areas (lobby,
+##   central hall, treatment, chemistry, pharmacy, morgue) scaled
+##   0.70 into the clinic (بخش پزشکی); see _build_medbay().
+## The level contains no puzzles or robots: only the player, the
+## walls, the automatic doors, and the medbay clinic block.
 
 const MapData := preload("res://scripts/levels/ship_map_data.gd")
+const MedbayData := preload("res://scripts/levels/medbay_clinic_data.gd")
+const FLOOR_MEDBAY_TEXTURE: Texture2D = preload("res://assets/sprites/medbay/floor_medbay.png")
+const WALL_SHEET_TEXTURE: Texture2D = preload("res://assets/sprites/medbay/wall_sheet.png")
 const DOOR_SCENE: PackedScene = preload("res://scenes/interaction/door.tscn")
 const FX_RING_SCENE: PackedScene = preload("res://scenes/effects/fx_ring.tscn")
 const SHIP_TEXTURE: Texture2D = preload("res://assets/sprites/environment/ship_map.png")
@@ -67,6 +73,7 @@ var current_area: String = HUB_NAME
 func _ready() -> void:
 	_build_ship_visual()
 	_build_walls()
+	_build_medbay()
 	_build_doors()
 	_apply_camera_limits()
 	_wire_interactables()
@@ -152,6 +159,123 @@ func _build_walls() -> void:
 			shape.build_mode = CollisionPolygon2D.BUILD_SEGMENTS
 			shape.polygon = poly
 			body.add_child(shape)
+
+
+## Medbay clinic block (2026-11-30): six of the Medbay's fourteen
+## areas — lobby, central hall, treatment, chemistry, pharmacy,
+## morgue — placed into the clinic (بخش پزشکی) as one uniformly
+## scaled-down block (scale 0.60, origin (1052, 1248) world px;
+## block world rect (1052, 1248)-(1666, 1690)). Data comes from
+## scripts/levels/medbay_clinic_data.gd (extracted verbatim from
+## the user-forwarded Medbay package); nothing is imported from
+## the Medbay room's own code (absolute room separation — only
+## assets/ sprites are shared). The block keeps the source
+## design: same MAP letters, same relative prop positions, same
+## sprites, same wall-junction art. Built per MAP cell (the floor
+## sprite is one indivisible image, so each placed cell gets its
+## own 32x32 AtlasTexture cut from floor_medbay.png). Only the
+## six parts' cells are painted; the other eight areas and the
+## corridor are not part of this block. Z-order: floor -5 (over
+## the ship map at -10), walls/props -1 (under the player at 0).
+## Known limits (measured, see test_medbay_clinic.gd): 19 of the
+## 391 placed cells sit on ship-solid floor (8 chemistry cells
+## over the chamfered south-west corner, 6 pharmacy cells over the
+## north-west notch, 5 morgue cells under the top-right wall
+## wedge) — drawn but not walkable, because the ship's own walls
+## still block the player there. Both door gaps stay clear.
+func _build_medbay() -> void:
+	var s: float = MedbayData.MEDBAY_SCALE
+	var block := Node2D.new()
+	block.name = "MedbayClinic"
+	add_child(block)
+	# Floor: one sprite per placed MAP cell, cut from the floor art.
+	var floor_layer := Node2D.new()
+	floor_layer.name = "MedbayFloor"
+	floor_layer.z_index = -5
+	block.add_child(floor_layer)
+	for letter in MedbayData.CLINIC_PARTS:
+		for cell in MedbayData.part_cells(letter):
+			var cx: int = cell.x
+			var cy: int = cell.y
+			var tex := AtlasTexture.new()
+			tex.atlas = FLOOR_MEDBAY_TEXTURE
+			tex.region = Rect2(cx * MedbayData.CELL, cy * MedbayData.CELL, MedbayData.CELL, MedbayData.CELL)
+			var spr := Sprite2D.new()
+			spr.name = "Cell_%s_%d_%d" % [letter, cx, cy]
+			spr.texture = tex
+			spr.position = MedbayData.to_world(Vector2(cx * MedbayData.CELL + MedbayData.CELL / 2, cy * MedbayData.CELL + MedbayData.CELL / 2))
+			spr.scale = Vector2.ONE * s
+			floor_layer.add_child(spr)
+	# Walls: the block's own perimeter walls as merged rects
+	# (collision) + one real SS13 wall sprite per wall cell.
+	var walls := StaticBody2D.new()
+	walls.name = "MedbayClinicWalls"
+	walls.collision_layer = 1
+	walls.collision_mask = 0
+	walls.z_index = -1
+	block.add_child(walls)
+	for r in MedbayData.perimeter_wall_rects():
+		var wr: Rect2 = MedbayData.to_world_rect(r)
+		var shape := CollisionShape2D.new()
+		var rect := RectangleShape2D.new()
+		rect.size = wr.size
+		shape.shape = rect
+		shape.position = wr.get_center()
+		walls.add_child(shape)
+	for cell in MedbayData.perimeter_wall_cells():
+		var cx: int = cell.x
+		var cy: int = cell.y
+		var row: int = MedbayData.wall_sheet_row(cx, cy)
+		var tex := AtlasTexture.new()
+		tex.atlas = WALL_SHEET_TEXTURE
+		tex.region = Rect2(0, row * MedbayData.CELL, MedbayData.CELL, MedbayData.CELL)
+		var spr := Sprite2D.new()
+		spr.name = "Wall_%d_%d" % [cx, cy]
+		spr.texture = tex
+		spr.position = MedbayData.to_world(Vector2(cx * MedbayData.CELL + MedbayData.CELL / 2, cy * MedbayData.CELL + MedbayData.CELL / 2))
+		spr.scale = Vector2.ONE * s
+		walls.add_child(spr)
+	# Props: the 70 PROPS rows whose centre cell is a placed part,
+	# at their exact source positions (scaled). Solid props get a
+	# 32x32 (scaled) collision rect, like the source room; the
+	# locker sprite hangs 8 px (scaled) above its body centre so
+	# its bottom edge lands on the cell's bottom edge.
+	var props_layer := Node2D.new()
+	props_layer.name = "MedbayProps"
+	props_layer.z_index = -1
+	block.add_child(props_layer)
+	var clinic_props: Array = MedbayData.clinic_props()
+	for i in range(clinic_props.size()):
+		var prow: Array = clinic_props[i]
+		var key: String = prow[0]
+		var pos: Vector2 = MedbayData.to_world(Vector2(prow[1], prow[2]))
+		var solid: bool = prow[3]
+		var tex: Texture2D = load(MedbayData.PROP_TEXTURES[key])
+		if solid:
+			var body := StaticBody2D.new()
+			body.name = "Prop_%s_%d" % [key, i]
+			body.position = pos
+			body.collision_layer = 1
+			body.collision_mask = 0
+			var sprite := Sprite2D.new()
+			sprite.texture = tex
+			sprite.scale = Vector2.ONE * s
+			if key.begins_with("locker_"):
+				sprite.position = Vector2(0, -8) * s
+			body.add_child(sprite)
+			var shape := CollisionShape2D.new()
+			var rect := RectangleShape2D.new()
+			rect.size = Vector2(MedbayData.CELL, MedbayData.CELL) * s
+			shape.shape = rect
+			body.add_child(shape)
+			block.add_child(body)
+		else:
+			var sprite2 := Sprite2D.new()
+			sprite2.name = "Decor_%s_%d" % [key, i]
+			sprite2.texture = tex
+			sprite2.position = pos
+			sprite2.scale = Vector2.ONE * s
+			props_layer.add_child(sprite2)
 
 
 func _build_doors() -> void:
