@@ -122,7 +122,7 @@ func run_tests() -> void:
 			"test_communications_standalone", "test_assembled_level_keeps_positions",
 			"test_room_play_scene_loads", "test_standalone_room_fixes",
 			"test_rooms_are_local", "test_exits_pair_up",
-			"test_station_layout_agrees_with_rooms"]:
+			"test_station_layout_agrees_with_rooms", "test_core_chamber_shell"]:
 		paused = false
 		var v = await call(t)
 		if v == true:
@@ -501,4 +501,140 @@ func test_standalone_room_fixes() -> bool:
 		await physics_frame
 	assert_true(lplayer.global_position.distance_to(fuse.global_position) < 40.0, "player is within interact range of the fuse box")
 	assert_true(lplayer.get("_current_interactable") == null, "fuse box is not interactable through the wall")
+	return true
+
+
+## core_chamber shell (mission 4, step 1 of 6). Deliberately NOT in
+## ROOM_CHECKS: the room is not part of the assembled level yet, so the
+## assembled-level and exit-pairing tests must not see it. Checks the room
+## standalone via its own play scene, that every script it runs is its own
+## copy, and that its two folders reference nothing outside themselves
+## (shared art under res://assets/ is the only allowed outside reference).
+const CORE_ROOM_SCENE := "res://scenes/levels/rooms/core_chamber/core_chamber.tscn"
+const CORE_PLAY_SCENE := "res://scenes/levels/rooms/core_chamber/play_core_chamber.tscn"
+const CORE_SCRIPT_DIR := "res://scripts/levels/rooms/core_chamber"
+const CORE_SCENE_DIR := "res://scenes/levels/rooms/core_chamber"
+const CORE_AREA := "هسته‌ی مرکزی"
+const CORE_TILE_RECT := Rect2i(0, 0, 40, 12)
+const CORE_SPAWN := Vector2(304, 24)
+const CORE_ROBOT_POS := Vector2(160, 104)
+const CORE_TARGET_CELL := Vector2i(15, 4)
+const CORE_WALL_CHILDREN := 15
+const CORE_GD_FILES := 9
+const CORE_TSCN_FILES := 7
+
+
+## True when `obj`'s script is one of core_chamber's own scripts.
+func _script_is_core(obj: Object) -> bool:
+	var s: Script = obj.get_script() as Script
+	return s != null and s.resource_path.begins_with(CORE_SCRIPT_DIR + "/")
+
+
+func test_core_chamber_shell() -> bool:
+	assert_true(ResourceLoader.exists(CORE_ROOM_SCENE), "core_chamber room scene exists")
+	assert_true(ResourceLoader.exists(CORE_PLAY_SCENE), "core_chamber play scene exists")
+	var play: Node2D = (load(CORE_PLAY_SCENE) as PackedScene).instantiate()
+	root.add_child(play)
+	# No await: the room builds and wires in _ready (synchronous on
+	# add_child), and a frame would let its robot walk off its spawn.
+	var room: Node2D = play.room
+	assert_eq(room.room_key, "core_chamber", "core_chamber room key")
+	assert_eq(room.area_name, CORE_AREA, "core_chamber area name")
+	# Standalone floor covers exactly the room's tile rect.
+	var floor_layer: TileMapLayer = room.get_node_or_null("Floor")
+	assert_true(floor_layer != null, "core_chamber standalone floor exists")
+	if floor_layer != null:
+		assert_eq(floor_layer.get_used_cells().size(), CORE_TILE_RECT.get_area(), "core_chamber floor covers its tile rect")
+	# Its own robot, at the inherited local position.
+	var robot: Node2D = room.get_node_or_null("CoreRobot")
+	assert_true(robot != null, "core_chamber has CoreRobot")
+	if robot != null:
+		assert_eq(robot.global_position, CORE_ROBOT_POS, "core_chamber CoreRobot position")
+	# Walls, entry zone (named after the area), spawn, area.
+	var wall_body: Node = room.get_node_or_null("Walls_core_chamber")
+	assert_true(wall_body != null, "core_chamber wall body exists")
+	if wall_body != null:
+		assert_eq(wall_body.get_child_count(), CORE_WALL_CHILDREN, "core_chamber wall children")
+	var zone: Area2D = room.get_node_or_null("AreaZone_" + CORE_AREA.replace(" ", ""))
+	assert_true(zone != null, "core_chamber zone exists")
+	if zone != null:
+		assert_eq(str(zone.get_meta("area_name")), CORE_AREA, "core_chamber zone meta")
+	assert_eq(play.player.global_position, CORE_SPAWN, "core_chamber player spawn")
+	assert_eq(play.current_area, CORE_AREA, "core_chamber current area")
+	assert_eq(_count_in_subtree("towers", room), 0, "core_chamber towers in room")
+	assert_eq(_count_in_subtree("puzzles", room), 0, "core_chamber puzzles in room")
+	assert_eq(_count_in_subtree("enemies", room), 1, "core_chamber enemies in room")
+	# Robot patrol stays inside the room; a nav path exists from the spawn.
+	for enemy in get_nodes_in_group("enemies"):
+		if not room.is_ancestor_of(enemy):
+			continue
+		for p in enemy.patrol_points:
+			assert_true((room.room_rect as Rect2).has_point(p), "core_chamber patrol point in room")
+	var spawn_cell := Vector2i(int(CORE_SPAWN.x / 16), int(CORE_SPAWN.y / 16))
+	var path: Array = play.nav_grid.get_id_path(spawn_cell, CORE_TARGET_CELL)
+	assert_true(path.size() > 0, "core_chamber nav path from spawn")
+	# Doorway seal and the exit contract (copied, unchanged).
+	var gaps: Array[Rect2] = room.doorway_gap_rects()
+	var seal: Node = room.get_node_or_null("WallsSeal_core_chamber")
+	assert_true(seal != null, "core_chamber doorway seal exists")
+	if seal != null:
+		assert_eq(seal.get_child_count(), gaps.size() * 3, "core_chamber seal children")
+	var exits: Array[Dictionary] = room.exits()
+	assert_eq(exits.size(), 1, "core_chamber exit count")
+	assert_true(exits.size() == 1 and (exits[0]["rect"] as Rect2) in gaps, "core_chamber exit is a doorway gap")
+	# Every system the room runs is its own copy.
+	var consoles := 0
+	var own_consoles := 0
+	for node in get_nodes_in_group("interactable"):
+		if room.is_ancestor_of(node):
+			consoles += 1
+			if _script_is_core(node):
+				own_consoles += 1
+	assert_eq([consoles, own_consoles], [1, 1], "core_chamber console is its own copy")
+	var enemies := 0
+	var own_enemies := 0
+	for node in get_nodes_in_group("enemies"):
+		if room.is_ancestor_of(node):
+			enemies += 1
+			if _script_is_core(node):
+				own_enemies += 1
+	assert_eq([enemies, own_enemies], [1, 1], "core_chamber robot is its own copy")
+	assert_true(_script_is_core(play.player), "core_chamber player is its own copy")
+	assert_true(_script_is_core(play.wiring), "core_chamber wiring is its own copy")
+	assert_true(_script_is_core(play.mission), "core_chamber mission is its own copy")
+	# Folder scan: file counts, no reference outside the two folders
+	# (except res://assets/ art), no leftover name of the source room.
+	var gd_files := 0
+	var tscn_files := 0
+	var stray_refs := 0
+	var old_name_files := 0
+	for dir in [CORE_SCRIPT_DIR, CORE_SCENE_DIR]:
+		for file_name in DirAccess.get_files_at(dir):
+			var ext: String = file_name.get_extension()
+			if ext != "gd" and ext != "tscn":
+				continue
+			if ext == "gd":
+				gd_files += 1
+			else:
+				tscn_files += 1
+			var content: String = FileAccess.get_file_as_string(dir + "/" + file_name)
+			if content.to_lower().contains("communications"):
+				old_name_files += 1
+			for line in content.split("\n"):
+				var start := 0
+				while true:
+					var i: int = line.find("res://", start)
+					if i < 0:
+						break
+					var ref: String = line.substr(i)
+					if not (ref.begins_with("res://assets/") or ref.begins_with(CORE_SCRIPT_DIR + "/") or ref.begins_with(CORE_SCENE_DIR + "/")):
+						stray_refs += 1
+					start = i + 6
+	assert_eq(gd_files, CORE_GD_FILES, "core_chamber script file count")
+	assert_eq(tscn_files, CORE_TSCN_FILES, "core_chamber scene file count")
+	assert_eq(stray_refs, 0, "core_chamber references nothing outside its folders")
+	assert_eq(old_name_files, 0, "core_chamber files do not mention the source room")
+	play.queue_free()
+	await process_frame
+	await process_frame
 	return true
