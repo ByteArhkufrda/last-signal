@@ -27,6 +27,10 @@ const EXISTING_TEXTS := {
 	"MinimapLegend": "● تو   ● دکل   ● دشمن (رادار)",
 	"InventoryLabel": "وسایل: —",
 }
+## Every Persian label in the scene is explicitly RTL (text_direction 2),
+## so mixed Persian + Latin text ("E", "[Q]") keeps its order.
+const RTL_LABELS := ["PromptLabel", "MessageLabel", "ObjectiveLabel", "RadarLabel",
+		"PuzzlesLabel", "MinimapLabel", "MinimapLegend", "InventoryLabel", "HintLabel"]
 const NEW_NODES := ["TaskPanel", "TaskPanel/TaskList", "TaskPanel/TaskList/Task0",
 		"TaskPanel/TaskList/Task1", "TaskPanel/TaskList/Task2",
 		"TaskPanel/TaskList/Task3", "TaskPanel/TaskList/Task4"]
@@ -154,6 +158,8 @@ func test_existing_nodes_and_texts_unchanged() -> bool:
 		assert_true(hud.get_node_or_null(node_name) != null, "HUD has new node %s" % node_name)
 	for node_name in EXISTING_TEXTS.keys():
 		assert_eq((hud.get_node(node_name) as Label).text, EXISTING_TEXTS[node_name], "HUD %s text unchanged" % node_name)
+	for node_name in RTL_LABELS:
+		assert_eq((hud.get_node(node_name) as Label).text_direction, Control.TEXT_DIRECTION_RTL, "HUD %s is explicitly RTL" % node_name)
 	for node_name in ["PromptLabel", "MessageLabel", "HintLabel"]:
 		assert_true(not (hud.get_node(node_name) as Label).visible, "HUD %s starts hidden" % node_name)
 	assert_true((hud.get_node("Minimap") as Control).visible, "HUD minimap starts open")
