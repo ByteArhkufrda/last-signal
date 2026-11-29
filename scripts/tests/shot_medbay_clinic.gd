@@ -4,27 +4,39 @@ extends SceneTree
 ##   Xvfb :99 -screen 0 1920x1080x24 &
 ##   DISPLAY=:99 godot --path . --resolution 1920x1080 \
 ##     --script res://scripts/tests/shot_medbay_clinic.gd
-## v2 shots (10): 1 new overall + 7 Medbay parts + the 2 ship areas
-## whose frames include changed clinic pixels (corridor, pilot
-## cabin). Written under NEW names; the v1 photos 01-13 are kept.
+## v3 shots (15): 1 new overall + 5 new rooms + re-renders of all
+## 9 v2 photos whose frames now show a new room (every v2 frame
+## overlaps at least one new room — checked against the v3 world
+## bounds; see PROGRESS.md). Written under NEW names; the v1
+## photos 01-13 and v2 photos 14-23 are kept untouched (v1 files
+## are historical records of the superseded v1 arrangement; the
+## live set is v2, now re-rendered as v3).
 ## The player is hidden (map photos, not gameplay).
 
 const OUT_DIR := "/home/hatch/workspace/your_files/medbay-orion-map/"
 
 # name, camera centre (world px), zoom
-# Centres are the v2 part bounds' centres (scale 0.60, origin
-# (1052.4, 1248); grid cell 19.2 world px).
+# Centres are the v3 part bounds' centres (scale 0.60, origin
+# (1052.4, 1248); grid cell 19.2 world px). New rooms: O storage
+# x1090.8-1225.2 y1401.6-1497.6, B rest x1398-1494 y1574.4-1708.8,
+# A rear x1590-1724.4 y1344-1440, Y cryo x1110-1186.8 y1286.4-1401.6,
+# Q psychology x1340.4-1417.2 y1574.4-1670.4.
 const SHOTS := [
-	["15-medbay-overall-v2.png", Vector2(1920, 1080), 0.5],
-	["14-medbay-04-surgery.png", Vector2(1158, 1574.4), 6.0],
-	["16-medbay-01-lobby-v2.png", Vector2(1254, 1315.2), 6.0],
-	["17-medbay-02-central-hall-v2.png", Vector2(1359.6, 1497.6), 2.6],
-	["18-medbay-03-treatment-center-v2.png", Vector2(1580.4, 1689.6), 5.8],
-	["19-medbay-04-chemistry-v2.png", Vector2(1657.2, 1526.4), 3.6],
-	["20-medbay-05-pharmacy-v2.png", Vector2(1350, 1526.4), 6.0],
-	["21-medbay-09-morgue-v2.png", Vector2(1475.2, 1517.4), 6.0],
-	["22-ship-central-corridor-v2.png", Vector2(1890, 1020), 0.76],
-	["23-ship-pilot-cabin-v2.png", Vector2(528, 1059), 1.58],
+	["24-medbay-overall-v3.png", Vector2(1920, 1080), 0.5],
+	["25-medbay-storage.png", Vector2(1158, 1449.6), 6.0],
+	["26-medbay-rest.png", Vector2(1446, 1641.6), 6.0],
+	["27-medbay-rear.png", Vector2(1657.2, 1392), 6.0],
+	["28-medbay-cryo.png", Vector2(1148.4, 1344), 6.0],
+	["29-medbay-psychology.png", Vector2(1378.8, 1622.4), 6.0],
+	["30-medbay-04-surgery-v3.png", Vector2(1158, 1574.4), 6.0],
+	["31-medbay-01-lobby-v3.png", Vector2(1254, 1315.2), 6.0],
+	["32-medbay-02-central-hall-v3.png", Vector2(1359.6, 1497.6), 2.6],
+	["33-medbay-03-treatment-center-v3.png", Vector2(1580.4, 1689.6), 5.8],
+	["34-medbay-04-chemistry-v3.png", Vector2(1657.2, 1526.4), 3.6],
+	["35-medbay-05-pharmacy-v3.png", Vector2(1350, 1526.4), 6.0],
+	["36-medbay-09-morgue-v3.png", Vector2(1475.2, 1517.4), 6.0],
+	["37-ship-central-corridor-v3.png", Vector2(1890, 1020), 0.76],
+	["38-ship-pilot-cabin-v3.png", Vector2(528, 1059), 1.58],
 ]
 
 

@@ -12,8 +12,9 @@ extends Node2D
 ##   the walls block the player and also rays (radar / line of sight).
 ## - Doors: eight automatic doors (scenes/interaction/door.tscn) sit in
 ##   the wall gaps; a sensor opens them for the player.
-## - Medbay clinic block (2026-11-30, v2): seven Medbay areas (lobby,
-##   central hall, treatment, chemistry, pharmacy, morgue, surgery)
+## - Medbay clinic block (2026-11-30, v3): twelve Medbay areas (lobby,
+##   central hall, treatment, chemistry, pharmacy, morgue, surgery,
+##   storage, rest, rear, cryo, psychology)
 ##   rearranged as rigid units and scaled 0.60 into the clinic
 ##   (بخش پزشکی); see _build_medbay().
 ## The level contains no puzzles or robots: only the player, the
@@ -162,9 +163,10 @@ func _build_walls() -> void:
 			body.add_child(shape)
 
 
-## Medbay clinic block (2026-11-30, v2): seven of the Medbay's fourteen
+## Medbay clinic block (2026-11-30, v3): twelve of the Medbay's fourteen
 ## areas — lobby, central hall, treatment, chemistry, pharmacy,
-## morgue, surgery — placed into the clinic (بخش پزشکی) as rigid
+## morgue, surgery, storage, rest, rear, cryo, psychology — placed
+## into the clinic (بخش پزشکی) as rigid
 ## units (each part mirrored/rotated/repositioned as one piece, scale
 ## 0.60, origin (1052.4, 1248) world px; block world rect
 ## (1052.4, 1248)-(1782, 1766.4)). Data comes from
@@ -177,11 +179,12 @@ func _build_walls() -> void:
 ## sprite is one indivisible image, so each placed cell gets its
 ## own 32x32 AtlasTexture cut from floor_medbay.png — cut at the
 ## cell's ORIGINAL position, so a moved part keeps its own floor
-## art). Only the seven parts' cells are painted; the other seven
-## areas and the corridor are not part of this block. Z-order: floor
+## art). Only the twelve parts' cells are painted; the other two
+## areas (maintenance, virology) and the corridor are not part of
+## this block (they do not fit — see medbay_clinic_data.gd). Z-order: floor
 ## -5 (over the ship map at -10), walls/props -1 (under the player
 ## at 0).
-## Verified (see test_medbay_clinic.gd): 413/413 placed cells sit
+## Verified (see test_medbay_clinic.gd): 525/525 placed cells sit
 ## inside the clinic's real walkable shape (rasterized from the
 ## ship polygons) — v1 had 19-20 cells sticking out. Deleted
 ## cells: 0. Both door gaps stay clear of block walls.

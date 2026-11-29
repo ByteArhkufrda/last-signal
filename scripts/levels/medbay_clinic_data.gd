@@ -12,10 +12,16 @@ extends RefCounted
 ## W110 L41 A22 T70 C98 P35 V93 G37 Y21 S22 O30 B23 Q16 N113
 ## corridor 898, wall 508, void 36; PROPS 195 rows.
 ##
-## SEVEN of the fourteen letter areas are placed on the Orion
+## TWELVE of the fourteen letter areas are placed on the Orion
 ## map's clinic (CLINIC_PARTS): lobby, central hall, treatment,
-## chemistry, pharmacy, morgue, surgery. The other seven areas
-## (A B N O Q V Y) and the corridor are NOT part of this block.
+## chemistry, pharmacy, morgue, surgery, storage, rest, rear,
+## cryo, psychology. The other two areas (N maintenance, V
+## virology) are NOT part of this block: N's MAP bbox is 49x36
+## against the 38x27 grid — geometrically impossible in every
+## orientation — and V (93 cells) has no solid patch (best overlap
+## 77/93). "Maintenance-morgue" is not a distinct room: the DMM
+## generator maps both maintenance/medical/central and
+## maintenance/medical/morgue to 'N', so it is blocked with N.
 ## Absolute room separation: this file holds data only — no code is
 ## imported from scripts/levels/rooms/medbay/ or
 ## scenes/levels/rooms/medbay/. The wall-junction / merge helpers
@@ -51,6 +57,18 @@ extends RefCounted
 ## on origin/room-4-medbay, so the numbering is recorded as the
 ## user gave it, unverified against that script.
 ##
+## v3 arrangement (2026-11-30): five more parts added as rigid
+## units on the same grid (scale 0.60, origin unchanged):
+## O storage [false,2,2,8], B rest [true,2,18,17], A rear
+## [false,2,28,5], Y cryo [true,3,3,2], Q psychology [true,1,15,17].
+## 112 new cells, 36 shared floor edges with the v2 block, 0 cells
+## outside the walkable mask, 0 deleted cells (all five fit on
+## empty cells only). 525/797 walkable cells used; 272 empty
+## walkable cells remain. The brief's "917 walkable" does NOT
+## reproduce — the test's own rule (centre-point ray-cast +
+## corridor-band exclusion) gives 797 (ray-only 860); 917 is
+## recorded as unverified/wrong in PROGRESS.md.
+##
 ## SURGERY (v2, part #4 in the user's 11-list): letter S, 22 cells
 ## (MAP cols 42-48, rows 10-13). Evidence it is one room:
 ## medbay.gd header "S surgery"; gen_medbay_data.py lines 60-61
@@ -65,23 +83,28 @@ extends RefCounted
 ## given. They are labels, not unique ids.
 
 const CELL := 32
-## The seven placed parts, in the user's numbered order.
-const CLINIC_PARTS := ["L", "W", "T", "C", "P", "G", "S"]
+## The twelve placed parts, in the user's numbered order (the five
+## v3 parts carry no number: their numbers in the user's lists are
+## unknown, so they are left unnumbered in PART_NUMBERS below).
+const CLINIC_PARTS := ["L", "W", "T", "C", "P", "G", "S", "O", "B", "A", "Y", "Q"]
 ## Persian names (the user's own part names). T carries both names:
 ## the DMM calls it treatment_center, the room code calls it recovery.
-const PART_NAMES := {"L": "لابی", "W": "تالار مرکزی", "T": "مرکز درمان (ریکاوری)", "C": "شیمی", "P": "داروخانه", "G": "سردخانه", "S": "جراحی"}
+const PART_NAMES := {"L": "لابی", "W": "تالار مرکزی", "T": "مرکز درمان (ریکاوری)", "C": "شیمی", "P": "داروخانه", "G": "سردخانه", "S": "جراحی", "O": "انبار", "B": "استراحت", "A": "عقبی", "Y": "انجمادی", "Q": "روان‌شناسی"}
 ## The user's part numbers (see the header note: chemistry and
 ## surgery are BOTH 4 — the 16-part list and the 11-part list
-## disagree, and both numbers are kept as given).
+## disagree, and both numbers are kept as given). O, B, A, Y, Q
+## have NO number here: their numbers in the user's lists are
+## unknown and are not invented.
 const PART_NUMBERS := {"L": 1, "W": 2, "T": 3, "C": 4, "P": 5, "G": 9, "S": 4}
 ## Original MAP bbox of each part, in MAP cells: Rect2i(x0, y0, w, h).
-const PART_BBOX := {"L": Rect2i(25, 2, 7, 7), "W": Rect2i(18, 8, 32, 13), "T": Rect2i(27, 12, 11, 8), "C": Rect2i(18, 12, 9, 13), "P": Rect2i(18, 3, 7, 7), "G": Rect2i(41, 3, 8, 6), "S": Rect2i(42, 10, 7, 4)}
+const PART_BBOX := {"L": Rect2i(25, 2, 7, 7), "W": Rect2i(18, 8, 32, 13), "T": Rect2i(27, 12, 11, 8), "C": Rect2i(18, 12, 9, 13), "P": Rect2i(18, 3, 7, 7), "G": Rect2i(41, 3, 8, 6), "S": Rect2i(42, 10, 7, 4), "O": Rect2i(42, 16, 7, 5), "B": Rect2i(45, 22, 5, 7), "A": Rect2i(38, 21, 7, 5), "Y": Rect2i(32, 20, 6, 4), "Q": Rect2i(35, 24, 5, 4)}
 ## Per-part rigid transform: [flip_h (bool), rot_cw_90 (0-3),
 ## tx, ty] — mirror first, then rotate clockwise, then translate
-## by (tx, ty) grid cells. (Solution #0 of a rasterized search over
-## this grid at scale 0.60; see PROGRESS.md for the full table.)
-const PART_TRANSFORMS := {"L": [false, 0, 7, 0], "W": [true, 0, 0, 7], "T": [false, 2, 22, 19], "C": [false, 1, 25, 10], "P": [false, 3, 12, 11], "G": [true, 0, 18, 11], "S": [true, 0, 2, 15]}
-## Union bbox of the seven transformed parts, in grid cells:
+## by (tx, ty) grid cells. (v2: solution #0 of a rasterized search
+## over this grid at scale 0.60; v3: the five new transforms from
+## the verified Job 3 placement plan — see PROGRESS.md.)
+const PART_TRANSFORMS := {"L": [false, 0, 7, 0], "W": [true, 0, 0, 7], "T": [false, 2, 22, 19], "C": [false, 1, 25, 10], "P": [false, 3, 12, 11], "G": [true, 0, 18, 11], "S": [true, 0, 2, 15], "O": [false, 2, 2, 8], "B": [true, 2, 18, 17], "A": [false, 2, 28, 5], "Y": [true, 3, 3, 2], "Q": [true, 1, 15, 17]}
+## Union bbox of the twelve transformed parts, in grid cells:
 ## cols 0-37, rows 0-26.
 const BLOCK_BOUNDS := Rect2i(0, 0, 38, 27)
 ## Top-left of the grid in Medbay local px (the grid IS the local
@@ -96,15 +119,15 @@ const BLOCK_LOCAL_SIZE := Vector2(1216, 864)
 ## cell is 19.2 world px, so the north door gap (world x1206-1302)
 ## is exactly grid cols 8-12, and the lobby's top row sits on
 ## them (100% coverage, top edge y1248 = the door's bottom edge).
-## 413/413 placed cells are inside the clinic's real walkable
+## 525/525 placed cells are inside the clinic's real walkable
 ## shape; both door gaps stay clear of block walls (verified by
 ## test_medbay_clinic.gd).
 const MEDBAY_SCALE := 0.6
 const MEDBAY_ORIGIN := Vector2(1052.4, 1248)
 
-## Sprite file per prop key actually used by the seven parts
-## (23 keys; full PROPS table uses 42 keys).
-const PROP_TEXTURES := {"bed_emerg": "res://assets/sprites/medbay/bed_emerg.png", "chair": "res://assets/sprites/medbay/chair.png", "chair_office": "res://assets/sprites/medbay/chair_office.png", "chem_dispenser": "res://assets/sprites/medbay/chem_dispenser.png", "chem_heater": "res://assets/sprites/medbay/chem_heater.png", "chem_master": "res://assets/sprites/medbay/chem_master.png", "defib_unit": "res://assets/sprites/medbay/defib_unit.png", "iv_drip": "res://assets/sprites/medbay/iv_drip.png", "locker_blue": "res://assets/sprites/medbay/locker_blue.png", "locker_chem": "res://assets/sprites/medbay/locker_chem.png", "monitor_operating": "res://assets/sprites/medbay/monitor_operating.png", "monitor_vitals": "res://assets/sprites/medbay/monitor_vitals.png", "morgue_container": "res://assets/sprites/medbay/morgue_container.png", "optable": "res://assets/sprites/medbay/optable.png", "reagentgrinder": "res://assets/sprites/medbay/reagentgrinder.png", "shower": "res://assets/sprites/medbay/shower.png", "sink": "res://assets/sprites/medbay/sink.png", "smartfridge": "res://assets/sprites/medbay/smartfridge.png", "smartfridge_organ": "res://assets/sprites/medbay/smartfridge_organ.png", "stasis": "res://assets/sprites/medbay/stasis.png", "table": "res://assets/sprites/medbay/table.png", "table_glass": "res://assets/sprites/medbay/table_glass.png", "table_reinforced": "res://assets/sprites/medbay/table_reinforced.png"}
+## Sprite file per prop key actually used by the twelve parts
+## (30 keys; full PROPS table uses 42 keys).
+const PROP_TEXTURES := {"bed_emerg": "res://assets/sprites/medbay/bed_emerg.png", "chair": "res://assets/sprites/medbay/chair.png", "chair_office": "res://assets/sprites/medbay/chair_office.png", "chem_dispenser": "res://assets/sprites/medbay/chem_dispenser.png", "chem_heater": "res://assets/sprites/medbay/chem_heater.png", "chem_master": "res://assets/sprites/medbay/chem_master.png", "cryo_cell": "res://assets/sprites/medbay/cryo_cell.png", "defib_unit": "res://assets/sprites/medbay/defib_unit.png", "iv_drip": "res://assets/sprites/medbay/iv_drip.png", "locker_blue": "res://assets/sprites/medbay/locker_blue.png", "locker_cabinet": "res://assets/sprites/medbay/locker_cabinet.png", "locker_chem": "res://assets/sprites/medbay/locker_chem.png", "locker_paramed": "res://assets/sprites/medbay/locker_paramed.png", "locker_secure": "res://assets/sprites/medbay/locker_secure.png", "monitor_operating": "res://assets/sprites/medbay/monitor_operating.png", "monitor_vitals": "res://assets/sprites/medbay/monitor_vitals.png", "morgue_container": "res://assets/sprites/medbay/morgue_container.png", "optable": "res://assets/sprites/medbay/optable.png", "reagentgrinder": "res://assets/sprites/medbay/reagentgrinder.png", "shower": "res://assets/sprites/medbay/shower.png", "sink": "res://assets/sprites/medbay/sink.png", "smartfridge": "res://assets/sprites/medbay/smartfridge.png", "smartfridge_organ": "res://assets/sprites/medbay/smartfridge_organ.png", "sofa": "res://assets/sprites/medbay/sofa.png", "sofa_right": "res://assets/sprites/medbay/sofa_right.png", "stasis": "res://assets/sprites/medbay/stasis.png", "table": "res://assets/sprites/medbay/table.png", "table_glass": "res://assets/sprites/medbay/table_glass.png", "table_reinforced": "res://assets/sprites/medbay/table_reinforced.png", "toilet": "res://assets/sprites/medbay/toilet.png"}
 
 const MAP := [
 	".....#........#......................................",
@@ -617,7 +640,7 @@ static func wall_sheet_row(cx: int, cy: int) -> int:
 		return j
 	return 15 + j
 
-## PROPS rows whose centre cell is one of the seven placed parts.
+## PROPS rows whose centre cell is one of the twelve placed parts.
 static func clinic_props() -> Array:
 	var out: Array = []
 	for row in PROPS:

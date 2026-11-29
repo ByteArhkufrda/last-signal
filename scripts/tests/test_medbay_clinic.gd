@@ -1,11 +1,12 @@
 extends SceneTree
-## Focused test: the Medbay clinic block on the Orion map (v2).
+## Focused test: the Medbay clinic block on the Orion map (v3).
 ## Run: godot --headless --path . --script res://scripts/tests/test_medbay_clinic.gd
 ## Exit 0 = all checks pass. Does NOT run the stale test_runner suite
 ## (written for the old tile-based level; out of scope).
 ##
-## v2 (2026-11-30): seven parts (surgery added), each placed as a
-## rigid unit (mirror/rotate/reposition); scale stays 0.60, origin
+## v3 (2026-11-30): twelve parts (storage, rest, rear, cryo,
+## psychology added), each placed as a rigid unit
+## (mirror/rotate/reposition); scale stays 0.60, origin
 ## (1052.4, 1248). The walkability check rasterizes the clinic's
 ## REAL walkable shape from the ship polygons (hull outline minus
 ## the wall-wedge hole, chamfered corners, north wall band) with a
@@ -25,7 +26,12 @@ const NORTH_DOOR := Rect2(1206, 1200, 96, 48)  # world px
 const EAST_DOOR := Rect2(1788, 1422, 48, 96)  # world px
 const GRID_ORIGIN := Vector2(1052.4, 1248)  # world px of grid (0, 0)
 const GRID_CELL := 19.2  # world px per grid cell (32 * 0.6)
-const EXPECTED_COUNTS := {"L": 41, "W": 110, "T": 70, "C": 98, "P": 35, "G": 37, "S": 22}
+const EXPECTED_COUNTS := {"L": 41, "W": 110, "T": 70, "C": 98, "P": 35, "G": 37, "S": 22, "O": 30, "B": 23, "A": 22, "Y": 21, "Q": 16}
+## Shared floor edges each v3 room has with the v2 block
+## (verified by the Job 3 placement plan).
+const EXPECTED_SHARED_WITH_V2 := {"O": 11, "B": 9, "A": 8, "Y": 4, "Q": 4}
+## v3 props per room: [total, solid] (centre-cell rule).
+const EXPECTED_PROPS := {"O": [8, 8], "B": [8, 3], "A": [2, 2], "Y": [3, 3], "Q": [4, 1]}
 
 var _passed := 0
 var _failed := 0
@@ -101,8 +107,31 @@ func _initialize() -> void:
 		var cells: Array = MedbayData.part_cells(letter)
 		_check(cells.size() == EXPECTED_COUNTS[letter], "part %s cell count" % letter, "%d (expected %d)" % [cells.size(), EXPECTED_COUNTS[letter]])
 		total += cells.size()
-	_check(total == 413, "seven parts total 413 cells", str(total))
-	_check(MedbayData.clinic_props().size() == 86, "clinic props = 86", str(MedbayData.clinic_props().size()))
+	_check(total == 525, "twelve parts total 525 cells", str(total))
+	_check(MedbayData.clinic_props().size() == 111, "clinic props = 111", str(MedbayData.clinic_props().size()))
+	# v3 rooms: props per room (centre-cell rule) + every prop key
+	# has a sprite in PROP_TEXTURES.
+	for letter in EXPECTED_PROPS:
+		var props: Array = MedbayData.part_props(letter)
+		var solid := 0
+		var keys_ok := true
+		for row in props:
+			if row[3]:
+				solid += 1
+			if not MedbayData.PROP_TEXTURES.has(row[0]):
+				keys_ok = false
+				print("  prop key missing texture: " + str(row[0]))
+		var exp: Array = EXPECTED_PROPS[letter]
+		_check(props.size() == exp[0] and solid == exp[1], "room %s props = %d (%d solid)" % [letter, exp[0], exp[1]], "%d props, %d solid" % [props.size(), solid])
+		_check(keys_ok, "room %s prop keys all have textures" % letter)
+	# v3 rooms are unnumbered: their numbers in the user's lists
+	# are unknown and are not invented.
+	var unnumbered_ok := true
+	for letter in ["O", "B", "A", "Y", "Q"]:
+		if MedbayData.PART_NUMBERS.has(letter):
+			unnumbered_ok = false
+	_check(unnumbered_ok, "v3 rooms left unnumbered (numbers unknown, not invented)")
+	_check(MedbayData.PART_NAMES["O"] == "انبار" and MedbayData.PART_NAMES["B"] == "استراحت" and MedbayData.PART_NAMES["A"] == "عقبی" and MedbayData.PART_NAMES["Y"] == "انجمادی" and MedbayData.PART_NAMES["Q"] == "روان‌شناسی", "v3 rooms named in Persian")
 	# Surgery props: 16 rows, 11 solid + 5 decor, incl. 2 optables.
 	var s_props: Array = MedbayData.part_props("S")
 	var s_solid := 0
@@ -116,13 +145,13 @@ func _initialize() -> void:
 	_check(s_solid == 11 and s_props.size() - s_solid == 5, "surgery props 11 solid + 5 decor", "%d solid" % s_solid)
 	_check(s_optable == 2, "surgery has 2 operating tables", str(s_optable))
 	var perim: Array = MedbayData.perimeter_wall_cells()
-	_check(perim.size() == 82, "perimeter wall cells = 82", str(perim.size()))
+	_check(perim.size() == 97, "perimeter wall cells = 97", str(perim.size()))
 	var rects: Array[Rect2] = MedbayData.perimeter_wall_rects()
 	var covered := 0
 	for r in rects:
 		covered += int(r.size.x / MedbayData.CELL) * int(r.size.y / MedbayData.CELL)
 	_check(covered == perim.size(), "wall rects cover exactly the perimeter cells", "%d rects -> %d cells" % [rects.size(), covered])
-	_check(rects.size() == 45, "merged wall rects = 45", str(rects.size()))
+	_check(rects.size() == 58, "merged wall rects = 58", str(rects.size()))
 	var rows_ok := true
 	for c in perim:
 		var row: int = MedbayData.wall_sheet_row(c.x, c.y)
@@ -145,7 +174,7 @@ func _initialize() -> void:
 				var pc: Vector2 = MedbayData.transform_point(letter, Vector2(x * 32 + 16, y * 32 + 16))
 				if not (is_equal_approx(pc.x, nc.x * 32 + 16) and is_equal_approx(pc.y, nc.y * 32 + 16)):
 					centres_ok = false
-	_check(sources_ok, "cell_source round-trips for all 413 cells")
+	_check(sources_ok, "cell_source round-trips for all 525 cells")
 	_check(centres_ok, "transform_point maps every cell centre exactly")
 	# Recovery resolution: T is relabelled, not duplicated; S is
 	# named surgery. (The user's 11-list numbers surgery 4 while
@@ -179,7 +208,7 @@ func _initialize() -> void:
 			print("  wall rect in door gap: " + str(wr))
 	_check(walls_clear, "no block wall rect intersects either door gap")
 	# Connectivity: every part shares floor edges with another part
-	# (one connected block, surgery included).
+	# (one connected block, surgery included, v3 rooms included).
 	var cell_owner := {}
 	for letter in EXPECTED_COUNTS:
 		for c in MedbayData.part_cells(letter):
@@ -210,12 +239,30 @@ func _initialize() -> void:
 		seen[n] = true
 		for m in adj.get(n, []):
 			stack.append(m)
-	_check(seen.size() == 7, "all 7 parts connected via shared floor edges", "reached %d: %s" % [seen.size(), str(seen.keys())])
+	_check(seen.size() == 12, "all 12 parts connected via shared floor edges", "reached %d: %s" % [seen.size(), str(seen.keys())])
 	var s_edges := 0
 	for key in shared:
 		if key.begins_with("S-") or key.ends_with("-S"):
 			s_edges += int(shared[key])
 	_check(s_edges >= 1, "surgery shares floor edges with the block", "%d shared edges: %s" % [s_edges, str(shared)])
+	# v3 rooms: each shares the planned number of floor edges with
+	# the v2 block (36 total), and the v3 rooms are pairwise
+	# disjoint (no cell owned twice — implied by cell_owner size).
+	var v2_letters := ["L", "W", "T", "C", "P", "G", "S"]
+	var shared_v2_ok := true
+	var shared_v2_total := 0
+	for letter in EXPECTED_SHARED_WITH_V2:
+		var n := 0
+		for key in shared:
+			var pair: PackedStringArray = key.split("-")
+			if (pair[0] == letter and pair[1] in v2_letters) or (pair[1] == letter and pair[0] in v2_letters):
+				n += int(shared[key])
+		shared_v2_total += n
+		if n != EXPECTED_SHARED_WITH_V2[letter]:
+			shared_v2_ok = false
+			print("  room %s shares %d edges with v2 block, expected %d" % [letter, n, EXPECTED_SHARED_WITH_V2[letter]])
+	_check(shared_v2_ok, "v3 rooms share 36 floor edges with the v2 block", str(shared_v2_total))
+	_check(cell_owner.size() == 525, "no two parts share a cell (525 distinct cells)", str(cell_owner.size()))
 	print("  shared edges per pair: " + str(shared))
 	# --- 3. Built scene ---
 	var level: Node2D = LEVEL_SCENE.instantiate()
@@ -228,7 +275,7 @@ func _initialize() -> void:
 		_finish()
 		return
 	var floor_layer: Node2D = block.get_node_or_null("MedbayFloor")
-	_check(floor_layer != null and floor_layer.get_child_count() == 413, "floor layer has 413 cell sprites", str(floor_layer.get_child_count()) if floor_layer != null else "missing")
+	_check(floor_layer != null and floor_layer.get_child_count() == 525, "floor layer has 525 cell sprites", str(floor_layer.get_child_count()) if floor_layer != null else "missing")
 	var per_part_ok := true
 	for letter in EXPECTED_COUNTS:
 		var n := 0
@@ -269,9 +316,9 @@ func _initialize() -> void:
 	var props_layer: Node2D = block.get_node_or_null("MedbayProps")
 	if props_layer != null:
 		decor = props_layer.get_child_count()
-	_check(solid == 59, "solid props = 59", str(solid))
-	_check(decor == 27, "decor props = 27", str(decor))
-	_check(solid + decor == 86, "total placed props = 86", str(solid + decor))
+	_check(solid == 76, "solid props = 76", str(solid))
+	_check(decor == 35, "decor props = 35", str(decor))
+	_check(solid + decor == 111, "total placed props = 111", str(solid + decor))
 	# Every floor sprite centre inside the clinic rect.
 	var inside := true
 	for spr in floor_layer.get_children():
@@ -294,8 +341,23 @@ func _initialize() -> void:
 		if _in_corridor_band(gx, gy):
 			band_out += 1
 			print("  floor sprite in corridor band: " + spr.name + " grid (%d, %d)" % [gx, gy])
-	_check(walk_out == 0, "all 413 floor cells inside the real walkable shape", "%d outside" % walk_out)
+	_check(walk_out == 0, "all 525 floor cells inside the real walkable shape", "%d outside" % walk_out)
 	_check(band_out == 0, "no floor cell in a corridor band", "%d in bands" % band_out)
+	# Perimeter walls: a wall sprite may sit on void (wall over
+	# empty ship floor). The v2 block already has 3 such cells —
+	# the T bottom-row chamfer straddle (31,26), (32,24), (32,25) —
+	# and the v3 rooms must add NONE (the Job 3 plan is clean).
+	var bad_walls := []
+	for c in perim:
+		var wpos: Vector2 = MedbayData.to_world(Vector2(c.x * 32 + 16, c.y * 32 + 16))
+		if not _walkable(wpos):
+			bad_walls.append(c)
+	var known_bad := [Vector2i(31, 26), Vector2i(32, 24), Vector2i(32, 25)]
+	var bad_ok := bad_walls.size() == 3
+	for c in known_bad:
+		if not c in bad_walls:
+			bad_ok = false
+	_check(bad_ok, "perimeter walls outside walkable shape = only the 3 known v2 T-chamfer cells", str(bad_walls))
 	_finish()
 
 
