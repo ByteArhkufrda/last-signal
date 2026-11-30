@@ -51,6 +51,13 @@ const AREAS := [
 	{"name": "محوطه‌ی مخابرات", "rect": Rect2(1030, 232, 160, 240), "tint": Color(0, 0, 0, 0)},
 ]
 
+## Areas where the minimap HUD stays hidden (level01-no-minimap-medlab):
+## the Medical Wing and the Research Lab. The radar pulse ring (Q) and
+## hidden-object reveal keep working — only the map display is gated,
+## and the pulse-to-map enemy feed pauses while gated (see
+## _on_pulse_for_minimap).
+const MINIMAP_HIDDEN_AREAS := ["بخش پزشکی", "آزمایشگاه تحقیقاتی"]
+
 ## Automatic doors, in image pixels (times MAP_SCALE at build): pos = centre,
 ## rot = 0 for a door in a horizontal wall, 90 for a door in a vertical wall.
 ## `sides` is the door contract (inventory §4): each door is instantiated
@@ -201,9 +208,23 @@ func _setup_minimap() -> void:
 	hud.setup_minimap(AREAS, no_walls, player, [], [], [])
 	hud.set_minimap_outline(MapData.polygons(false), MapData.polygons(true))
 	hud.set_minimap_area(current_area)
+	_apply_minimap_area_gate()
+
+
+## Hide the minimap while the player is in a gated area (Medical Wing /
+## Research Lab), show it everywhere else. Called at setup and on every
+## area change; null-safe in level-only tests (no HUD there).
+func _apply_minimap_area_gate() -> void:
+	var hud: CanvasLayer = _get_hud()
+	if hud != null:
+		hud.set_minimap_area_allowed(not MINIMAP_HIDDEN_AREAS.has(current_area))
 
 
 func _on_pulse_for_minimap(origin: Vector2, radius: float) -> void:
+	# While gated the pulse still fires (ring + hidden reveal + enemy
+	# investigation are untouched) but no enemy is marked on the map.
+	if MINIMAP_HIDDEN_AREAS.has(current_area):
+		return
 	var hud: CanvasLayer = _get_hud()
 	if hud != null:
 		hud.mark_minimap_enemies(origin, radius)
@@ -257,6 +278,7 @@ func _physics_process(_delta: float) -> void:
 		if hud != null:
 			hud.show_message(area)
 			hud.set_minimap_area(area)
+			_apply_minimap_area_gate()
 
 
 func _apply_camera_limits() -> void:

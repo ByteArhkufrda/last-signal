@@ -25,6 +25,13 @@ var _flash_tween: Tween
 ## Standing guide (mission stage). An area hint overrides it for a few
 ## seconds, then the timer brings this back (see show_area_hint).
 var _stage_hint: String = ""
+## Area gating (level01-no-minimap-medlab): the level hides the minimap
+## while the player is in the Medical Wing or the Research Lab. The M-key
+## toggle still works where the map is allowed; where it is gated the
+## toggle is a no-op and the map stays hidden. The manual hide state is
+## kept separate so leaving a gated area restores the pre-gate choice.
+var _minimap_area_allowed: bool = true
+var _minimap_manual_hidden: bool = false
 
 
 func show_prompt(text: String) -> void:
@@ -138,7 +145,27 @@ func mark_minimap_enemies(origin: Vector2, radius: float) -> void:
 
 
 func toggle_minimap() -> void:
-	var show := not minimap.visible
+	# In a gated area the map stays hidden regardless of the toggle.
+	if not _minimap_area_allowed:
+		return
+	_minimap_manual_hidden = not _minimap_manual_hidden
+	_apply_minimap_visibility()
+
+
+## Area gate (level01-no-minimap-medlab): the level calls this on setup
+## and on every area change. Hiding here also hides the area label and
+## the legend, like the manual toggle does.
+func set_minimap_area_allowed(allowed: bool) -> void:
+	_minimap_area_allowed = allowed
+	_apply_minimap_visibility()
+
+
+func is_minimap_area_allowed() -> bool:
+	return _minimap_area_allowed
+
+
+func _apply_minimap_visibility() -> void:
+	var show := _minimap_area_allowed and not _minimap_manual_hidden
 	minimap.visible = show
 	minimap_label.visible = show
 	minimap_legend.visible = show

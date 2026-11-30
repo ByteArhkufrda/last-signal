@@ -29,7 +29,7 @@ func assert_true(value: bool, label: String) -> void:
 
 func run_tests() -> void:
 	await process_frame
-	for t in ["test_input_actions_exist", "test_player_scene_loads", "test_compute_velocity", "test_level_loads_camera_limits", "test_player_moves_and_wall_blocks", "test_diagonal_speed_capped", "test_player_stops_and_is_moving", "test_walk_bob_and_camera_lookahead", "test_interact_action_exists", "test_interactables_present", "test_floor_variation", "test_console_interact", "test_door_toggle", "test_hud_prompt", "test_radar_action_exists", "test_hidden_objects_start_hidden", "test_pulse_reveals_near_hidden", "test_pulse_cooldown_and_signal", "test_hud_radar_status", "test_enemy_patrols", "test_enemy_investigates_pulse", "test_enemy_chases_when_player_visible", "test_enemy_loses_player", "test_enemy_does_not_see_through_walls", "test_player_caught_respawn", "test_battery_drains", "test_radar_costs_battery", "test_radar_blocked_when_battery_low", "test_hidden_pickup_collects", "test_visible_pickup_collects", "test_hud_battery_and_inventory", "test_breaker_wrong_order_resets", "test_breaker_correct_order_solves", "test_wire_panel_solves", "test_fuse_box_needs_fuse", "test_fuse_box_solves_with_fuse", "test_fuse_pickup_collects", "test_hud_puzzle_counter", "test_tower_blocked_without_power", "test_tower_activates_after_puzzle", "test_mission_objectives_advance", "test_transmission_completes_mission", "test_transmit_blocked_early", "test_hud_objective", "test_main_menu_loads", "test_pause_menu_toggles", "test_pause_stops_player", "test_audio_manager_generates_sounds", "test_fx_ring_frees_itself", "test_hud_flash", "test_battery_bar_red_when_low", "test_full_playthrough", "test_win_screen_shows", "test_effect_spam_stress", "test_win_screen_blocks_pause", "test_radar_investigates_inside_radius", "test_radar_ignores_outside_radius", "test_radar_boundary_investigates", "test_radar_does_not_interrupt_chase", "test_radar_multiple_enemies_by_distance", "test_ambient_has_no_fade", "test_sfx_still_fade", "test_ambient_pause_resume_volume", "test_player_walk_down", "test_player_walk_up", "test_player_walk_left", "test_player_walk_right", "test_player_idle_preserves_facing", "test_player_diagonal_uses_cardinal_animation", "test_player_animation_stops_at_wall", "test_player_spriteframes_complete", "test_enemy_path_avoids_crate", "test_enemy_navigates_around_crate", "test_enemy_path_through_doorway", "test_enemy_no_grid_fallback", "test_area_medical_entry", "test_area_wall_blocks_except_doorway", "test_areas_reachable_by_walking", "test_scanner_stays_at_post_and_scans", "test_scanner_chases_visible_player", "test_scanner_returns_to_post", "test_radar_blocked_by_crate", "test_radar_reveals_with_line_of_sight", "test_radar_blocked_by_alcove_wall", "test_environment_props_exist", "test_medical_floor_uses_medical_atlas", "test_medical_props_exist", "test_medical_doorways_stay_open", "test_medical_fuse_texture", "test_minimap_action_exists", "test_minimap_in_hud", "test_minimap_world_to_map", "test_minimap_tracks_player", "test_minimap_tower_states", "test_minimap_enemies_revealed_by_pulse", "test_minimap_toggle", "test_minimap_hidden_objects_only_when_revealed", "test_minimap_area_label", "test_wall_texture_file", "test_wall_texture_applied", "test_persian_font_file", "test_mission_stage_accessor", "test_help_screen_loads", "test_main_menu_help_button", "test_pause_menu_help_button", "test_one_robot_per_area", "test_robots_patrol_own_area", "test_hud_stage_hint", "test_area_entry_shows_hint", "test_battery_reserve_prevents_softlock", "test_battery_recovers_to_reserve", "test_menu_backdrop_animates", "test_side_walk_uses_profile_frames", "test_pulse_stuns_robot_two_seconds", "test_stunned_robot_cannot_catch", "test_pulse_stun_only_in_range"]:
+	for t in ["test_input_actions_exist", "test_player_scene_loads", "test_compute_velocity", "test_level_loads_camera_limits", "test_player_moves_and_wall_blocks", "test_diagonal_speed_capped", "test_player_stops_and_is_moving", "test_walk_bob_and_camera_lookahead", "test_interact_action_exists", "test_interactables_present", "test_floor_variation", "test_console_interact", "test_door_toggle", "test_hud_prompt", "test_radar_action_exists", "test_hidden_objects_start_hidden", "test_pulse_reveals_near_hidden", "test_pulse_cooldown_and_signal", "test_hud_radar_status", "test_enemy_patrols", "test_enemy_investigates_pulse", "test_enemy_chases_when_player_visible", "test_enemy_loses_player", "test_enemy_does_not_see_through_walls", "test_player_caught_respawn", "test_battery_drains", "test_radar_costs_battery", "test_radar_blocked_when_battery_low", "test_hidden_pickup_collects", "test_visible_pickup_collects", "test_hud_battery_and_inventory", "test_breaker_wrong_order_resets", "test_breaker_correct_order_solves", "test_wire_panel_solves", "test_fuse_box_needs_fuse", "test_fuse_box_solves_with_fuse", "test_fuse_pickup_collects", "test_hud_puzzle_counter", "test_tower_blocked_without_power", "test_tower_activates_after_puzzle", "test_mission_objectives_advance", "test_transmission_completes_mission", "test_transmit_blocked_early", "test_hud_objective", "test_main_menu_loads", "test_pause_menu_toggles", "test_pause_stops_player", "test_audio_manager_generates_sounds", "test_fx_ring_frees_itself", "test_hud_flash", "test_battery_bar_red_when_low", "test_full_playthrough", "test_win_screen_shows", "test_effect_spam_stress", "test_win_screen_blocks_pause", "test_radar_investigates_inside_radius", "test_radar_ignores_outside_radius", "test_radar_boundary_investigates", "test_radar_does_not_interrupt_chase", "test_radar_multiple_enemies_by_distance", "test_ambient_has_no_fade", "test_sfx_still_fade", "test_ambient_pause_resume_volume", "test_player_walk_down", "test_player_walk_up", "test_player_walk_left", "test_player_walk_right", "test_player_idle_preserves_facing", "test_player_diagonal_uses_cardinal_animation", "test_player_animation_stops_at_wall", "test_player_spriteframes_complete", "test_enemy_path_avoids_crate", "test_enemy_navigates_around_crate", "test_enemy_path_through_doorway", "test_enemy_no_grid_fallback", "test_area_medical_entry", "test_area_wall_blocks_except_doorway", "test_areas_reachable_by_walking", "test_scanner_stays_at_post_and_scans", "test_scanner_chases_visible_player", "test_scanner_returns_to_post", "test_radar_blocked_by_crate", "test_radar_reveals_with_line_of_sight", "test_radar_blocked_by_alcove_wall", "test_environment_props_exist", "test_medical_floor_uses_medical_atlas", "test_medical_props_exist", "test_medical_doorways_stay_open", "test_medical_fuse_texture", "test_minimap_action_exists", "test_minimap_in_hud", "test_minimap_world_to_map", "test_minimap_tracks_player", "test_minimap_tower_states", "test_minimap_enemies_revealed_by_pulse", "test_minimap_toggle", "test_minimap_hidden_objects_only_when_revealed", "test_minimap_area_label", "test_minimap_hidden_in_medical_wing", "test_minimap_hidden_in_laboratory", "test_minimap_visible_again_in_corridor", "test_minimap_toggle_noop_when_gated", "test_minimap_pulse_paused_in_gated_area", "test_minimap_reassembled_area_gating", "test_wall_texture_file", "test_wall_texture_applied", "test_persian_font_file", "test_mission_stage_accessor", "test_help_screen_loads", "test_main_menu_help_button", "test_pause_menu_help_button", "test_one_robot_per_area", "test_robots_patrol_own_area", "test_hud_stage_hint", "test_area_entry_shows_hint", "test_battery_reserve_prevents_softlock", "test_battery_recovers_to_reserve", "test_menu_backdrop_animates", "test_side_walk_uses_profile_frames", "test_pulse_stuns_robot_two_seconds", "test_stunned_robot_cannot_catch", "test_pulse_stun_only_in_range"]:
 		# A failed pause test must not leave the tree paused: physics
 		# frames stop while paused, and later tests await them.
 		paused = false
@@ -2205,6 +2205,162 @@ func test_minimap_area_label() -> bool:
 	hud.set_minimap_area("بخش پزشکی")
 	assert_eq(hud.get_node("MinimapLabel").text, "بخش پزشکی", "area label follows the player")
 	main.queue_free()
+	return true
+
+
+## Area-gated minimap (level01-no-minimap-medlab): the map hides in the
+## Medical Wing and the Research Lab, stays visible in the corridor, the
+## M toggle is a no-op while gated, and the pulse-to-map enemy feed pauses
+## while gated (the pulse ring and hidden-object reveal keep working).
+func test_minimap_hidden_in_medical_wing() -> bool:
+	var main: Node = _load_main()
+	await process_frame
+	await process_frame
+	var hud: CanvasLayer = main.get_node("HUD")
+	var minimap: Control = hud.get_node("Minimap")
+	var level: Node2D = main.get_node("Level01")
+	var player: CharacterBody2D = main.get_node("Level01/Player")
+	assert_true(minimap.visible, "minimap visible in the corridor at spawn")
+	player.global_position = Vector2(1422, 1509)
+	for i in 5:
+		await physics_frame
+	assert_eq(level.current_area, "بخش پزشکی", "player is in the Medical Wing")
+	assert_true(not minimap.visible, "minimap hidden in the Medical Wing")
+	assert_true(not hud.get_node("MinimapLabel").visible, "area label hidden with the map in the Medical Wing")
+	assert_true(not hud.get_node("MinimapLegend").visible, "map legend hidden with the map in the Medical Wing")
+	main.queue_free()
+	return true
+
+
+func test_minimap_hidden_in_laboratory() -> bool:
+	var main: Node = _load_main()
+	await process_frame
+	await process_frame
+	var hud: CanvasLayer = main.get_node("HUD")
+	var minimap: Control = hud.get_node("Minimap")
+	var level: Node2D = main.get_node("Level01")
+	var player: CharacterBody2D = main.get_node("Level01/Player")
+	player.global_position = Vector2(1464, 597)
+	for i in 5:
+		await physics_frame
+	assert_eq(level.current_area, "آزمایشگاه تحقیقاتی", "player is in the laboratory")
+	assert_true(not minimap.visible, "minimap hidden in the laboratory")
+	main.queue_free()
+	return true
+
+
+func test_minimap_visible_again_in_corridor() -> bool:
+	var main: Node = _load_main()
+	await process_frame
+	await process_frame
+	var hud: CanvasLayer = main.get_node("HUD")
+	var minimap: Control = hud.get_node("Minimap")
+	var level: Node2D = main.get_node("Level01")
+	var player: CharacterBody2D = main.get_node("Level01/Player")
+	player.global_position = Vector2(1422, 1509)
+	for i in 5:
+		await physics_frame
+	assert_true(not minimap.visible, "minimap hidden in the Medical Wing")
+	player.global_position = Vector2(1560, 1050)
+	for i in 5:
+		await physics_frame
+	assert_eq(level.current_area, "راهروی مرکزی", "player is back in the central corridor")
+	assert_true(minimap.visible, "minimap visible again in the central corridor")
+	main.queue_free()
+	return true
+
+
+func test_minimap_toggle_noop_when_gated() -> bool:
+	var main: Node = _load_main()
+	await process_frame
+	await process_frame
+	var hud: CanvasLayer = main.get_node("HUD")
+	var minimap: Control = hud.get_node("Minimap")
+	var level: Node2D = main.get_node("Level01")
+	var player: CharacterBody2D = main.get_node("Level01/Player")
+	player.global_position = Vector2(1464, 597)
+	for i in 5:
+		await physics_frame
+	assert_true(not minimap.visible, "minimap hidden in the laboratory")
+	hud.toggle_minimap()
+	assert_true(not minimap.visible, "M toggle cannot show the map in a gated area")
+	player.global_position = Vector2(1560, 1050)
+	for i in 5:
+		await physics_frame
+	assert_true(minimap.visible, "map returns visible in the corridor (toggle did not flip state while gated)")
+	hud.toggle_minimap()
+	assert_true(not minimap.visible, "M toggle still hides the map where it is allowed")
+	hud.toggle_minimap()
+	assert_true(minimap.visible, "M toggle still shows the map again where it is allowed")
+	main.queue_free()
+	return true
+
+
+func test_minimap_pulse_paused_in_gated_area() -> bool:
+	var main: Node = _load_main()
+	await process_frame
+	await process_frame
+	var hud: CanvasLayer = main.get_node("HUD")
+	var minimap: Control = hud.get_node("Minimap")
+	var level: Node2D = main.get_node("Level01")
+	var player: CharacterBody2D = main.get_node("Level01/Player")
+	var cache: Node2D = main.get_node("Level01/HiddenBattery")
+	# HiddenBattery (1740,450) is inside the laboratory: pulse 40 px north
+	# of it. The LabRobot patrols (1260,540)-(1740,720), so it may be in
+	# pulse range — either way the map feed must stay silent while gated.
+	player.global_position = Vector2(1740, 410)
+	for i in 5:
+		await physics_frame
+	assert_eq(level.current_area, "آزمایشگاه تحقیقاتی", "player is in the laboratory")
+	assert_true(not minimap.visible, "minimap hidden in the laboratory")
+	Input.action_press("radar_pulse")
+	for i in 20:
+		await physics_frame
+	Input.action_release("radar_pulse")
+	assert_eq(player.pulses_emitted, 1, "the pulse itself still fires in a gated area")
+	assert_true(cache.is_revealed, "pulse still reveals the hidden cache in a gated area")
+	assert_eq(minimap.revealed_enemy_count(), 0, "pulse in a gated area marks no enemy on the map")
+	main.queue_free()
+	return true
+
+
+## Reassembled level (level_01_reassembled.gd has its own wiring): the
+## same gate — hidden in the Medical Wing and the laboratory, visible in
+## the corridor, and the M toggle is a no-op while gated.
+func test_minimap_reassembled_area_gating() -> bool:
+	var container := Node.new()
+	root.add_child(container)
+	var hud_scene: PackedScene = load("res://scenes/ui/hud.tscn")
+	var hud: CanvasLayer = hud_scene.instantiate()
+	hud.name = "HUD"
+	container.add_child(hud)
+	var level_scene: PackedScene = load("res://scenes/levels/level_01_reassembled.tscn")
+	var level: Node2D = level_scene.instantiate()
+	container.add_child(level)
+	await process_frame
+	await process_frame
+	var minimap: Control = hud.get_node("Minimap")
+	var player: CharacterBody2D = level.get_node("Player")
+	assert_eq(level.current_area, "راهروی مرکزی", "reassembled spawn is in the central corridor")
+	assert_true(minimap.visible, "reassembled: minimap visible in the corridor")
+	player.global_position = Vector2(1422, 1509)
+	for i in 5:
+		await physics_frame
+	assert_eq(level.current_area, "بخش پزشکی", "reassembled: player is in the Medical Wing")
+	assert_true(not minimap.visible, "reassembled: minimap hidden in the Medical Wing")
+	hud.toggle_minimap()
+	assert_true(not minimap.visible, "reassembled: M toggle cannot show the map in a gated area")
+	player.global_position = Vector2(1464, 597)
+	for i in 5:
+		await physics_frame
+	assert_eq(level.current_area, "آزمایشگاه تحقیقاتی", "reassembled: player is in the laboratory")
+	assert_true(not minimap.visible, "reassembled: minimap hidden in the laboratory")
+	player.global_position = Vector2(1560, 1050)
+	for i in 5:
+		await physics_frame
+	assert_eq(level.current_area, "راهروی مرکزی", "reassembled: player is back in the central corridor")
+	assert_true(minimap.visible, "reassembled: minimap visible again in the central corridor")
+	container.queue_free()
 	return true
 
 
