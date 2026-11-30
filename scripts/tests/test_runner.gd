@@ -29,7 +29,7 @@ func assert_true(value: bool, label: String) -> void:
 
 func run_tests() -> void:
 	await process_frame
-	for t in ["test_input_actions_exist", "test_player_scene_loads", "test_compute_velocity", "test_level_loads_camera_limits", "test_player_moves_and_wall_blocks", "test_diagonal_speed_capped", "test_player_stops_and_is_moving", "test_walk_bob_and_camera_lookahead", "test_interact_action_exists", "test_interactables_present", "test_floor_variation", "test_console_interact", "test_door_toggle", "test_hud_prompt", "test_radar_action_exists", "test_hidden_objects_start_hidden", "test_pulse_reveals_near_hidden", "test_pulse_cooldown_and_signal", "test_hud_radar_status", "test_enemy_patrols", "test_enemy_investigates_pulse", "test_enemy_chases_when_player_visible", "test_enemy_loses_player", "test_enemy_does_not_see_through_walls", "test_player_caught_respawn", "test_battery_drains", "test_radar_costs_battery", "test_radar_blocked_when_battery_low", "test_hidden_pickup_collects", "test_visible_pickup_collects", "test_hud_battery_and_inventory", "test_breaker_wrong_order_resets", "test_breaker_correct_order_solves", "test_wire_panel_solves", "test_fuse_box_needs_fuse", "test_fuse_box_solves_with_fuse", "test_fuse_pickup_collects", "test_hud_puzzle_counter", "test_tower_blocked_without_power", "test_tower_activates_after_puzzle", "test_mission_objectives_advance", "test_transmission_completes_mission", "test_transmit_blocked_early", "test_hud_objective", "test_main_menu_loads", "test_pause_menu_toggles", "test_pause_stops_player", "test_audio_manager_generates_sounds", "test_fx_ring_frees_itself", "test_hud_flash", "test_battery_bar_red_when_low", "test_full_playthrough", "test_win_screen_shows", "test_effect_spam_stress", "test_win_screen_blocks_pause", "test_radar_investigates_inside_radius", "test_radar_ignores_outside_radius", "test_radar_boundary_investigates", "test_radar_does_not_interrupt_chase", "test_radar_multiple_enemies_by_distance", "test_ambient_has_no_fade", "test_sfx_still_fade", "test_ambient_pause_resume_volume", "test_player_walk_down", "test_player_walk_up", "test_player_walk_left", "test_player_walk_right", "test_player_idle_preserves_facing", "test_player_diagonal_uses_cardinal_animation", "test_player_animation_stops_at_wall", "test_player_spriteframes_complete", "test_enemy_path_avoids_crate", "test_enemy_navigates_around_crate", "test_enemy_path_through_doorway", "test_enemy_no_grid_fallback", "test_area_medical_entry", "test_area_wall_blocks_except_doorway", "test_areas_reachable_by_walking", "test_scanner_stays_at_post_and_scans", "test_scanner_chases_visible_player", "test_scanner_returns_to_post", "test_radar_blocked_by_crate", "test_radar_reveals_with_line_of_sight", "test_radar_blocked_by_alcove_wall", "test_environment_props_exist", "test_medical_floor_uses_medical_atlas", "test_medical_props_exist", "test_medical_doorways_stay_open", "test_medical_fuse_texture", "test_minimap_action_exists", "test_minimap_in_hud", "test_minimap_world_to_map", "test_minimap_tracks_player", "test_minimap_tower_states", "test_minimap_enemies_revealed_by_pulse", "test_minimap_toggle", "test_minimap_hidden_objects_only_when_revealed", "test_minimap_area_label", "test_wall_texture_file", "test_wall_texture_applied", "test_persian_font_file", "test_mission_stage_accessor", "test_help_screen_loads", "test_main_menu_help_button", "test_pause_menu_help_button", "test_one_robot_per_area", "test_robots_patrol_own_area", "test_hud_stage_hint", "test_area_entry_shows_hint", "test_battery_reserve_prevents_softlock", "test_battery_recovers_to_reserve", "test_menu_backdrop_animates", "test_side_walk_uses_profile_frames", "test_pulse_stuns_robot_two_seconds", "test_stunned_robot_cannot_catch", "test_pulse_stun_only_in_range"]:
+	for t in ["test_input_actions_exist", "test_player_scene_loads", "test_compute_velocity", "test_player_stack_heading_angles", "test_level_loads_camera_limits", "test_player_moves_and_wall_blocks", "test_diagonal_speed_capped", "test_player_stops_and_is_moving", "test_walk_bob_and_camera_lookahead", "test_interact_action_exists", "test_interactables_present", "test_floor_variation", "test_console_interact", "test_door_toggle", "test_hud_prompt", "test_radar_action_exists", "test_hidden_objects_start_hidden", "test_pulse_reveals_near_hidden", "test_pulse_cooldown_and_signal", "test_hud_radar_status", "test_enemy_patrols", "test_enemy_investigates_pulse", "test_enemy_chases_when_player_visible", "test_enemy_loses_player", "test_enemy_does_not_see_through_walls", "test_player_caught_respawn", "test_battery_drains", "test_radar_costs_battery", "test_radar_blocked_when_battery_low", "test_hidden_pickup_collects", "test_visible_pickup_collects", "test_hud_battery_and_inventory", "test_breaker_wrong_order_resets", "test_breaker_correct_order_solves", "test_wire_panel_solves", "test_fuse_box_needs_fuse", "test_fuse_box_solves_with_fuse", "test_fuse_pickup_collects", "test_hud_puzzle_counter", "test_tower_blocked_without_power", "test_tower_activates_after_puzzle", "test_mission_objectives_advance", "test_transmission_completes_mission", "test_transmit_blocked_early", "test_hud_objective", "test_main_menu_loads", "test_pause_menu_toggles", "test_pause_stops_player", "test_audio_manager_generates_sounds", "test_fx_ring_frees_itself", "test_hud_flash", "test_battery_bar_red_when_low", "test_full_playthrough", "test_win_screen_shows", "test_effect_spam_stress", "test_win_screen_blocks_pause", "test_radar_investigates_inside_radius", "test_radar_ignores_outside_radius", "test_radar_boundary_investigates", "test_radar_does_not_interrupt_chase", "test_radar_multiple_enemies_by_distance", "test_ambient_has_no_fade", "test_sfx_still_fade", "test_ambient_pause_resume_volume", "test_player_walk_down", "test_player_walk_up", "test_player_walk_left", "test_player_walk_right", "test_player_idle_preserves_facing", "test_player_diagonal_turns_diagonally", "test_player_animation_stops_at_wall", "test_player_stack_complete", "test_enemy_path_avoids_crate", "test_enemy_navigates_around_crate", "test_enemy_path_through_doorway", "test_enemy_no_grid_fallback", "test_area_medical_entry", "test_area_wall_blocks_except_doorway", "test_areas_reachable_by_walking", "test_scanner_stays_at_post_and_scans", "test_scanner_chases_visible_player", "test_scanner_returns_to_post", "test_radar_blocked_by_crate", "test_radar_reveals_with_line_of_sight", "test_radar_blocked_by_alcove_wall", "test_environment_props_exist", "test_medical_floor_uses_medical_atlas", "test_medical_props_exist", "test_medical_doorways_stay_open", "test_medical_fuse_texture", "test_minimap_action_exists", "test_minimap_in_hud", "test_minimap_world_to_map", "test_minimap_tracks_player", "test_minimap_tower_states", "test_minimap_enemies_revealed_by_pulse", "test_minimap_toggle", "test_minimap_hidden_objects_only_when_revealed", "test_minimap_area_label", "test_wall_texture_file", "test_wall_texture_applied", "test_persian_font_file", "test_mission_stage_accessor", "test_help_screen_loads", "test_main_menu_help_button", "test_pause_menu_help_button", "test_one_robot_per_area", "test_robots_patrol_own_area", "test_hud_stage_hint", "test_area_entry_shows_hint", "test_battery_reserve_prevents_softlock", "test_battery_recovers_to_reserve", "test_menu_backdrop_animates", "test_stack_slices_vary_with_height", "test_pulse_stuns_robot_two_seconds", "test_stunned_robot_cannot_catch", "test_pulse_stun_only_in_range"]:
 		# A failed pause test must not leave the tree paused: physics
 		# frames stop while paused, and later tests await them.
 		paused = false
@@ -57,7 +57,7 @@ func test_player_scene_loads() -> bool:
 	assert_true(player is CharacterBody2D, "player is CharacterBody2D")
 	assert_eq(player.motion_mode, CharacterBody2D.MOTION_MODE_FLOATING, "player motion mode floating")
 	assert_true(player.get_node_or_null("CollisionShape2D") != null, "player has CollisionShape2D")
-	assert_true(player.get_node_or_null("Sprite2D") != null, "player has Sprite2D")
+	assert_true(player.get_node_or_null("Stack") != null, "player has Stack")
 	assert_true(player.get_node_or_null("Camera2D") != null, "player has Camera2D")
 	assert_eq(player.speed, 200.0, "player speed default 200")
 	player.queue_free()
@@ -127,14 +127,14 @@ func test_walk_bob_and_camera_lookahead() -> bool:
 	root.add_child(level)
 	await process_frame
 	var player: CharacterBody2D = level.get_node("Player")
-	var sprite: AnimatedSprite2D = player.get_node("Sprite2D")
+	var stack: Node2D = player.get_node("Stack")
 	var camera: Camera2D = player.get_node("Camera2D")
 	Input.action_press("move_right")
 	var bob_values := {}
 	for i in 20:
 		await physics_frame
-		bob_values[int(round(sprite.position.y * 100.0))] = true
-	assert_true(bob_values.size() >= 3, "walk bob changes sprite offset while moving")
+		bob_values[int(round(stack.position.y * 100.0))] = true
+	assert_true(bob_values.size() >= 3, "walk bob changes stack offset while moving")
 	for i in 10:
 		await physics_frame
 	assert_true(camera.offset.x > 5.0, "camera look-ahead offsets right (x=%s)" % camera.offset.x)
@@ -142,7 +142,7 @@ func test_walk_bob_and_camera_lookahead() -> bool:
 	for i in 60:
 		await physics_frame
 	assert_true(camera.offset.length() < 5.0, "camera look-ahead returns to center when idle")
-	assert_eq(sprite.position.y, -1.0, "walk bob returns sprite to base offset when idle")
+	assert_eq(stack.position.y, -1.0, "walk bob returns stack to base offset when idle")
 	level.queue_free()
 	return true
 
@@ -1483,10 +1483,11 @@ func test_player_walk_down() -> bool:
 	root.add_child(level)
 	await process_frame
 	var player: CharacterBody2D = level.get_node("Player")
+	var stack = player.get_node("Stack")
 	Input.action_press("move_down")
 	for i in 20:
 		await physics_frame
-	assert_eq(player.get_node("Sprite2D").animation, "walk_down", "moving down plays walk_down")
+	assert_true(absf(wrapf(stack.turn - 0.0, -PI, PI)) < 0.2, "moving down turns the stack to face down (turn=%s)" % stack.turn)
 	assert_eq(player.facing_direction, "down", "facing is down")
 	Input.action_release("move_down")
 	level.queue_free()
@@ -1499,10 +1500,11 @@ func test_player_walk_up() -> bool:
 	root.add_child(level)
 	await process_frame
 	var player: CharacterBody2D = level.get_node("Player")
+	var stack = player.get_node("Stack")
 	Input.action_press("move_up")
 	for i in 20:
 		await physics_frame
-	assert_eq(player.get_node("Sprite2D").animation, "walk_up", "moving up plays walk_up")
+	assert_true(absf(wrapf(stack.turn - (-PI), -PI, PI)) < 0.2, "moving up turns the stack to face up (turn=%s)" % stack.turn)
 	assert_eq(player.facing_direction, "up", "facing is up")
 	Input.action_release("move_up")
 	level.queue_free()
@@ -1515,11 +1517,12 @@ func test_player_walk_left() -> bool:
 	root.add_child(level)
 	await process_frame
 	var player: CharacterBody2D = level.get_node("Player")
+	var stack = player.get_node("Stack")
 	Input.action_press("move_left")
 	for i in 20:
 		await physics_frame
-	assert_eq(player.get_node("Sprite2D").animation, "walk_left", "moving left plays walk_left")
-	assert_true(player.get_node("Sprite2D").flip_h, "walk_left flips the sprite")
+	assert_true(absf(wrapf(stack.turn - (PI / 2.0), -PI, PI)) < 0.2, "moving left turns the stack to face left (turn=%s)" % stack.turn)
+	assert_eq(player.facing_direction, "left", "facing is left")
 	Input.action_release("move_left")
 	level.queue_free()
 	return true
@@ -1531,11 +1534,12 @@ func test_player_walk_right() -> bool:
 	root.add_child(level)
 	await process_frame
 	var player: CharacterBody2D = level.get_node("Player")
+	var stack = player.get_node("Stack")
 	Input.action_press("move_right")
 	for i in 20:
 		await physics_frame
-	assert_eq(player.get_node("Sprite2D").animation, "walk_right", "moving right plays walk_right")
-	assert_true(not player.get_node("Sprite2D").flip_h, "walk_right does not flip")
+	assert_true(absf(wrapf(stack.turn - (-PI / 2.0), -PI, PI)) < 0.2, "moving right turns the stack to face right (turn=%s)" % stack.turn)
+	assert_eq(player.facing_direction, "right", "facing is right")
 	Input.action_release("move_right")
 	level.queue_free()
 	return true
@@ -1547,6 +1551,7 @@ func test_player_idle_preserves_facing() -> bool:
 	root.add_child(level)
 	await process_frame
 	var player: CharacterBody2D = level.get_node("Player")
+	var stack = player.get_node("Stack")
 	Input.action_press("move_up")
 	for i in 20:
 		await physics_frame
@@ -1554,23 +1559,26 @@ func test_player_idle_preserves_facing() -> bool:
 	for i in 40:
 		await physics_frame
 	assert_eq(player.facing_direction, "up", "facing stays up after stopping")
-	assert_eq(player.get_node("Sprite2D").animation, "idle_up", "stopping after moving up plays idle_up")
+	assert_true(absf(wrapf(stack.turn - (-PI), -PI, PI)) < 0.2, "stack keeps its up heading when idle (turn=%s)" % stack.turn)
 	level.queue_free()
 	return true
 
 
-func test_player_diagonal_uses_cardinal_animation() -> bool:
+func test_player_diagonal_turns_diagonally() -> bool:
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
 	var player: CharacterBody2D = level.get_node("Player")
+	var stack = player.get_node("Stack")
 	Input.action_press("move_right")
 	Input.action_press("move_up")
 	for i in 20:
 		await physics_frame
-	var anim: String = player.get_node("Sprite2D").animation
-	assert_true(anim == "walk_right" or anim == "walk_up", "diagonal uses a cardinal walk animation (got %s)" % anim)
+	# The stack turns to the true diagonal heading (-3PI/4), not a snapped
+	# cardinal pose — that smooth turn is the point of sprite stacking.
+	assert_true(absf(wrapf(stack.turn - (-3.0 * PI / 4.0), -PI, PI)) < 0.2, "diagonal movement turns the stack diagonally (turn=%s)" % stack.turn)
+	assert_eq(player.facing_direction, "right", "diagonal facing is the dominant axis (right on a tie)")
 	assert_true(player.velocity.length() <= 201.0, "diagonal speed still capped")
 	Input.action_release("move_right")
 	Input.action_release("move_up")
@@ -1585,6 +1593,7 @@ func test_player_animation_stops_at_wall() -> bool:
 	root.add_child(level)
 	await process_frame
 	var player: CharacterBody2D = level.get_node("Player")
+	var stack = player.get_node("Stack")
 	# Push into the west hull at y=1050 (stops at x=246).
 	player.global_position = Vector2(270, 1050)
 	player.velocity = Vector2.ZERO
@@ -1593,31 +1602,38 @@ func test_player_animation_stops_at_wall() -> bool:
 	for i in 60:
 		await physics_frame
 	Input.action_release("move_left")
-	assert_true(str(player.get_node("Sprite2D").animation).begins_with("idle_"), "pushing into a wall returns to idle (got %s)" % player.get_node("Sprite2D").animation)
+	assert_true(not player.is_moving, "pushing into a wall stops movement")
+	assert_true(absf(wrapf(stack.turn - (PI / 2.0), -PI, PI)) < 0.2, "stack keeps its left heading at the wall (turn=%s)" % stack.turn)
 	assert_eq(player.facing_direction, "left", "facing is left after pushing the west wall")
 	level.queue_free()
 	return true
 
 
-func test_player_spriteframes_complete() -> bool:
+func test_player_stack_complete() -> bool:
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
-	var sprite: AnimatedSprite2D = level.get_node("Player/Sprite2D")
-	for anim in ["idle_down", "idle_up", "idle_left", "idle_right", "walk_down", "walk_up", "walk_left", "walk_right"]:
-		assert_true(sprite.sprite_frames.has_animation(anim), "animation exists: " + anim)
-	for anim in ["walk_down", "walk_up", "walk_left", "walk_right"]:
-		assert_eq(sprite.sprite_frames.get_frame_count(anim), 4, "walk animation has 4 frames: " + anim)
-		assert_eq(sprite.sprite_frames.get_animation_speed(anim), 8.0, "walk animation runs at 8 FPS: " + anim)
-	for anim in ["idle_down", "idle_up", "idle_left", "idle_right"]:
-		assert_eq(sprite.sprite_frames.get_frame_count(anim), 1, "idle animation has 1 frame: " + anim)
-	# Walk frames must be genuinely different images, not the same frame 4x.
-	var f0: Texture2D = sprite.sprite_frames.get_frame_texture("walk_down", 0)
-	var f1: Texture2D = sprite.sprite_frames.get_frame_texture("walk_down", 1)
-	var f2: Texture2D = sprite.sprite_frames.get_frame_texture("walk_down", 2)
-	assert_true(f0 != f1 and f1 != f2 and f0 != f2, "walk_down frames are distinct textures")
+	var stack = level.get_node("Player/Stack")
+	assert_true(stack != null, "player has a Stack node")
+	assert_true(stack.get_script() != null, "Stack has a script")
+	var sheet: Texture2D = stack.sheet
+	assert_true(sheet != null, "Stack has a slice sheet")
+	assert_true(sheet.resource_path.ends_with("astronaut_stack.png"), "Stack sheet is the astronaut stack")
+	assert_eq(stack.slices, 32, "Stack has 32 slices")
+	assert_eq(sheet.get_width() % stack.slices, 0, "sheet width divides evenly by slices")
+	assert_eq(stack.squash, 0.75, "Stack squash is 0.75")
 	level.queue_free()
+	return true
+
+
+func test_player_stack_heading_angles() -> bool:
+	var script: GDScript = load("res://scripts/characters/player.gd")
+	assert_true(absf(script._heading_angle(Vector2(0, 1)) - 0.0) < 0.001, "down is turn 0")
+	assert_true(absf(script._heading_angle(Vector2(1, 0)) - (-PI / 2.0)) < 0.001, "right is turn -PI/2")
+	assert_true(absf(script._heading_angle(Vector2(0, -1)) - (-PI)) < 0.001, "up is turn -PI")
+	assert_true(absf(script._heading_angle(Vector2(-1, 0)) - (PI / 2.0)) < 0.001, "left is turn +PI/2")
+	assert_true(absf(script._heading_angle(Vector2(1, -1)) - (-3.0 * PI / 4.0)) < 0.001, "diagonal right-up is turn -3PI/4")
 	return true
 
 
@@ -2488,21 +2504,45 @@ func test_menu_backdrop_animates() -> bool:
 	return true
 
 
-func test_side_walk_uses_profile_frames() -> bool:
-	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
-	var level: Node2D = scene.instantiate()
-	root.add_child(level)
-	await process_frame
-	var sprite: AnimatedSprite2D = level.get_node("Player/Sprite2D")
-	var side: Texture2D = sprite.sprite_frames.get_frame_texture("walk_right", 0)
-	var front: Texture2D = sprite.sprite_frames.get_frame_texture("walk_down", 0)
-	assert_true(side != front, "side walk frames are not the front-facing frames")
-	assert_true(sprite.sprite_frames.get_frame_texture("walk_left", 1) == sprite.sprite_frames.get_frame_texture("walk_right", 1), "left reuses the profile frames (flipped at runtime)")
-	var r0: Texture2D = sprite.sprite_frames.get_frame_texture("walk_right", 0)
-	var r1: Texture2D = sprite.sprite_frames.get_frame_texture("walk_right", 1)
-	var r2: Texture2D = sprite.sprite_frames.get_frame_texture("walk_right", 2)
-	assert_true(r0 != r1 and r1 != r2 and r0 != r2, "walk_right frames are distinct textures")
-	level.queue_free()
+func test_stack_slices_vary_with_height() -> bool:
+	# The stack's slices are genuinely different cross-sections (boots,
+	# torso, helmet) — the figure is not one extruded silhouette. This is
+	# the stacking equivalent of the old "side walk uses profile frames"
+	# check: the figure presents different art at different heights and
+	# headings instead of one flat pose.
+	var sheet: Texture2D = load("res://assets/sprites/characters/astronaut_stack.png")
+	var img: Image = sheet.get_image()
+	var w := img.get_width()
+	var h := img.get_height()
+	assert_eq(w % 32, 0, "stack sheet width divides by 32 slices")
+	var sw := w / 32
+	var counts := []
+	for z in 32:
+		var n := 0
+		for y in h:
+			for x in sw:
+				if img.get_pixel(z * sw + x, y).a > 0.0:
+					n += 1
+		counts.append(n)
+	assert_true(counts.max() - counts.min() > 10, "slices vary with height (boots/torso/helmet differ)")
+	assert_true(counts[0] > 0 and counts[31] > 0, "ground and top slices are non-empty")
+	# An upper slice carries the helmet's blue visor; the ground slice
+	# (boots) carries none.
+	var upper_has_blue := false
+	for z in range(24, 32):
+		for y in h:
+			for x in sw:
+				var c: Color = img.get_pixel(z * sw + x, y)
+				if c.b > 0.5 and c.b > c.r + 0.2:
+					upper_has_blue = true
+	assert_true(upper_has_blue, "upper slices have the blue visor")
+	var ground_has_blue := false
+	for y in h:
+		for x in sw:
+			var c: Color = img.get_pixel(x, y)
+			if c.b > 0.5 and c.b > c.r + 0.2:
+				ground_has_blue = true
+	assert_true(not ground_has_blue, "ground slice has no blue visor")
 	return true
 
 

@@ -1,6 +1,8 @@
 [gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/levels/rooms/engine_room/player_engine_room.gd" id="1_player"]
+[ext_resource type="Script" path="res://scripts/levels/rooms/engine_room/sprite_stack_engine_room.gd" id="2_stack"]
+[ext_resource type="Texture2D" path="res://assets/sprites/characters/astronaut_stack.png" id="3_stack_sheet"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_player"]
 size = Vector2(12, 14)
@@ -12,8 +14,11 @@ collision_mask = 1
 script = ExtResource("1_player")
 passive_drain = 0.0
 
-[node name="Sprite2D" type="AnimatedSprite2D" parent="."]
+[node name="Stack" type="Node2D" parent="."]
 position = Vector2(0, -1)
+script = ExtResource("2_stack")
+sheet = ExtResource("3_stack_sheet")
+slices = 32
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 position = Vector2(0, 1)

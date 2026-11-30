@@ -43,31 +43,21 @@ extends CharacterBody2D
 ## - HUD is looked up lazily via group "hud" and may be absent (level tests
 ##   load the level without the Main scene); all HUD calls are null-guarded.
 ##
-## Animation rework (2026-11-12, replaces the Phase 2 procedural bob as the
-## sole walk visual — the bob is kept as a 1 px supplement, not the walk):
-## - AnimatedSprite2D + SpriteFrames built in code (same pattern as the
-##   code-built floor TileSet in level_01.gd: no hand-authored .tres).
-## - 8 animations: idle_down/up/left/right (1 frame) and
-##   walk_down/up/left/right (4 frames each, 8 FPS). Direction comes from
-##   the post-collision velocity, so pushing into a wall stops the walk
-##   animation instead of moonwalking. Facing is remembered when idle.
-## - Diagonal movement picks the dominant axis (see _dominant_direction),
-##   so diagonals use a cardinal animation and never speed up.
-## - Frames: the atlas has NO walk frames for this character (full-atlas
-##   search 2026-11-12: 17 "walking scientist" rows, all single standing
-##   poses, 0 sprite sheets). The walk frames are drawn from the player's
-##   own 16x16 sprite (atlas row 952623) by moving only its leg pixels
-##   (rows 13-15) 1 px per pose; the up frames additionally recolour the
-##   face to hair (back view of the same character). No unrelated
-##   character was substituted. Left/right share the down frames with
-##   flip_h — the atlas has no side/profile frames either. See
-##   docs/KNOWN_ISSUES.md for the exact limitation.
+## Sprite stacking (2026-11-30, replaces the 2026-11-12 AnimatedSprite2D
+## system and its 8 idle/walk animations): the player is a fake-3D stack
+## (scripts/characters/sprite_stack.gd, danielwh2/sprite-stacking) carved
+## from the astronaut sheet's front/side/back views plus a drawn top view.
+## The stack turns smoothly toward the movement heading (see
+## _heading_angle) — including diagonals — and keeps its heading when idle.
+## Facing is the dominant cardinal direction, remembered when idle, for
+## logic and tests. The old walk frames (leg-shifted 16x16 atlas pixels)
+## are gone; the walk read is the turn plus the 1 px bob below.
 ## - Phase 2 additions (GodotPrompter camera-system + animation-system):
 ## - Movement state is a plain bool (is_moving). Rejected: a full state-machine
 ##   node for two states (idle/moving) — that comes with enemy AI in Phase 5.
 ## - Walk bob is code-driven (sin on distance moved), NOT an AnimationPlayer
-##   clip: the atlas has no walk frames, and a keyframed clip would need art
-##   that does not exist. Honest placeholder until real walk sprites exist.
+##   clip: the stack is one rigid figure, and a keyframed clip would need
+##   articulated art that does not exist.
 ## - Camera look-ahead: Camera2D.offset lerped toward the movement direction
 ##   (adapted from the camera-system manual-follow pattern; the camera stays
 ##   a child of the player, so no separate follow script is needed).
@@ -86,10 +76,10 @@ extends CharacterBody2D
 @export var max_battery: float = 100.0
 @export var passive_drain: float = 0.5
 @export var radar_cost: float = 15.0
-## Walk-cycle playback speed (frames per second). 8 FPS is the middle of
-## the 6-10 FPS pixel-art range; at speed 200 px/s a step lands about
-## every 25 px of travel, so there is no visible foot sliding.
-@export var walk_fps: float = 8.0
+## Stack turn rate (radians/second). The stack lerps toward the movement
+## heading at this rate, so the character turns smoothly instead of
+## snapping between four poses; 14 rad/s converges in ~0.3 s.
+@export var turn_rate: float = 14.0
 
 ## Emitted when a pulse goes out — the investigation hook for Phase 5 enemies.
 signal pulse_emitted(origin: Vector2, max_radius: float)
@@ -116,18 +106,8 @@ const ITEM_DISPLAY := {"energy_cell": "سلول انرژی", "battery": "بات�
 var _current_interactable: Node = null
 
 const INTERACT_RANGE: float = 40.0
-const WALK_FRAME_PATHS := {
-	"down": ["res://assets/sprites/characters/player_walk/walk_down_0.png", "res://assets/sprites/characters/player_walk/walk_down_1.png", "res://assets/sprites/characters/player_walk/walk_down_2.png", "res://assets/sprites/characters/player_walk/walk_down_3.png"],
-	"up": ["res://assets/sprites/characters/player_walk/walk_up_0.png", "res://assets/sprites/characters/player_walk/walk_up_1.png", "res://assets/sprites/characters/player_walk/walk_up_2.png", "res://assets/sprites/characters/player_walk/walk_up_3.png"],
-	# Side view (2026-11-24): drawn profile frames facing RIGHT; the left
-	# animations reuse them with flip_h. Before this, left/right reused the
-	# front-facing "down" frames, so the character sidestepped while
-	# looking at the camera and looked like it walked backward.
-	"right": ["res://assets/sprites/characters/player_walk/walk_right_0.png", "res://assets/sprites/characters/player_walk/walk_right_1.png", "res://assets/sprites/characters/player_walk/walk_right_2.png", "res://assets/sprites/characters/player_walk/walk_right_3.png"],
-}
-const IDLE_SIDE_PATH := "res://assets/sprites/characters/player_walk/idle_right.png"
 
-@onready var sprite: AnimatedSprite2D = $Sprite2D
+@onready var stack: Node2D = $Stack
 @onready var camera: Camera2D = $Camera2D
 
 var _bob_phase: float = 0.0
@@ -151,10 +131,9 @@ const RADAR_PULSE_SCENE: PackedScene = preload("res://scenes/levels/rooms/comman
 
 func _ready() -> void:
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
-	_build_sprite_frames()
-	_sprite_base_y = sprite.position.y
+	_sprite_base_y = stack.position.y
 	_prev_position = global_position
-	sprite.play("idle_down")
+	stack.turn = _heading_angle(_facing_vector())
 
 
 func _physics_process(delta: float) -> void:
@@ -171,7 +150,7 @@ func _physics_process(delta: float) -> void:
 		_real_velocity = (global_position - _prev_position) / delta
 	_prev_position = global_position
 	is_moving = _real_velocity.length() > 10.0
-	_update_animation()
+	_update_stack_turn(delta)
 	_update_interaction()
 	_update_radar(delta)
 	_update_battery(delta)
@@ -179,40 +158,38 @@ func _physics_process(delta: float) -> void:
 	_update_look_ahead(delta)
 
 
-## Builds the 8-animation SpriteFrames from the walk-frame PNGs. Runs once
-## in _ready; no textures are loaded per frame. Left/right reuse the down
-## frames (flipped at runtime) — the atlas has no side-profile frames.
-func _build_sprite_frames() -> void:
-	var frames := SpriteFrames.new()
-	for dir in ["down", "up", "left", "right"]:
-		var is_side: bool = dir == "left" or dir == "right"
-		var base_paths: Array = WALK_FRAME_PATHS["right" if is_side else dir]
-		frames.add_animation("idle_" + dir)
-		frames.set_animation_loop("idle_" + dir, true)
-		frames.set_animation_speed("idle_" + dir, walk_fps)
-		frames.add_frame("idle_" + dir, load(IDLE_SIDE_PATH if is_side else base_paths[0]))
-		frames.add_animation("walk_" + dir)
-		frames.set_animation_loop("walk_" + dir, true)
-		frames.set_animation_speed("walk_" + dir, walk_fps)
-		for path in base_paths:
-			frames.add_frame("walk_" + dir, load(path))
-	sprite.sprite_frames = frames
-
-
-## Animation state lives here, separate from movement: direction comes
-## from the post-collision velocity, facing is remembered when idle, and
-## play() is only called when the animation actually changes (replaying
-## every frame would restart the cycle and stutter).
-func _update_animation() -> void:
-	var wanted: String
+## Stack heading lives here, separate from movement: the turn lerps
+## toward the REQUESTED velocity's heading (the player's intent), so the
+## character turns smoothly (including diagonals) instead of snapping
+## between four poses, and faces the wall it pushes into. is_moving (from
+## the real, post-collision velocity) gates the update, so pushing into a
+## wall freezes the turn instead of spinning in place. Facing is the
+## dominant cardinal direction, remembered when idle, for logic and tests.
+func _update_stack_turn(delta: float) -> void:
 	if is_moving:
 		facing_direction = _dominant_direction(velocity)
-		wanted = "walk_" + facing_direction
-	else:
-		wanted = "idle_" + facing_direction
-	sprite.flip_h = facing_direction == "left"
-	if sprite.animation != wanted or not sprite.is_playing():
-		sprite.play(wanted)
+		var target := _heading_angle(velocity)
+		stack.turn = lerp_angle(stack.turn, target, minf(turn_rate * delta, 1.0))
+
+
+## The stack sheet's front points down (+y), so the heading for a
+## velocity v is atan2(v.y, v.x) - PI/2. Down is turn 0 (the sheet's
+## native orientation), right -PI/2, up -PI, left +PI/2. Pure helper,
+## unit-tested by scripts/tests/test_runner.gd.
+static func _heading_angle(v: Vector2) -> float:
+	return atan2(v.y, v.x) - PI / 2.0
+
+
+## Cardinal facing direction as a unit vector (for the stack's initial turn).
+func _facing_vector() -> Vector2:
+	match facing_direction:
+		"up":
+			return Vector2(0, -1)
+		"left":
+			return Vector2(-1, 0)
+		"right":
+			return Vector2(1, 0)
+	return Vector2(0, 1)
 
 
 ## Dominant axis wins, so diagonals get a consistent cardinal animation.
@@ -352,9 +329,9 @@ func _play_sound(sound_name: String) -> void:
 func _update_bob(delta: float) -> void:
 	if is_moving:
 		_bob_phase += _real_velocity.length() * delta * bob_cycles_per_pixel
-		sprite.position.y = _sprite_base_y + sin(_bob_phase) * bob_amplitude
+		stack.position.y = _sprite_base_y + sin(_bob_phase) * bob_amplitude
 	else:
-		sprite.position.y = _sprite_base_y
+		stack.position.y = _sprite_base_y
 
 
 func _update_look_ahead(delta: float) -> void:
