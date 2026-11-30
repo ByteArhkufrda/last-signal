@@ -291,6 +291,12 @@ func _emit_radar_pulse() -> void:
 	_play_sound("pulse")
 
 
+## Current E-interact target (null when none). Read by MedbayMission
+## so its S prompt never overwrites the player's E prompt.
+func current_interactable() -> Node:
+	return _current_interactable
+
+
 func _update_interaction() -> void:
 	var nearest: Node = _find_nearest_interactable()
 	if nearest != _current_interactable:

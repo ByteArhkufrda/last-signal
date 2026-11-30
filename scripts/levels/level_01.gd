@@ -26,6 +26,7 @@ extends Node2D
 const MapData := preload("res://scripts/levels/ship_map_data.gd")
 const MedbayData := preload("res://scripts/levels/medbay_clinic_data.gd")
 const LabData := preload("res://scripts/levels/lab_block_data.gd")
+const MedbayMissionScript := preload("res://scripts/systems/medbay_mission.gd")
 const FLOOR_MEDBAY_TEXTURE: Texture2D = preload("res://assets/sprites/medbay/floor_medbay.png")
 const WALL_SHEET_TEXTURE: Texture2D = preload("res://assets/sprites/medbay/wall_sheet.png")
 const FLOOR_LAB_TEXTURE: Texture2D = preload("res://assets/sprites/lab/floor_lab.png")
@@ -89,7 +90,7 @@ func _ready() -> void:
 	# MedbayMission.new_game_enabled is true (set by the main menu's
 	# Start button, or by tests / shot scripts). Otherwise it stays
 	# dormant and the level behaves exactly as before.
-	var medbay_mission := preload("res://scripts/systems/medbay_mission.gd").new()
+	var medbay_mission := MedbayMissionScript.new()
 	medbay_mission.name = "MedbayMissions"
 	add_child(medbay_mission)
 	_wire_interactables()
@@ -120,7 +121,21 @@ func _get_hud() -> CanvasLayer:
 func _update_objective_hud() -> void:
 	var hud: CanvasLayer = _get_hud()
 	if hud != null:
-		hud.set_objective(mission.current_text())
+		_set_objective_text(hud)
+
+
+## Objective source of truth: while the new-game medbay mission is
+## active, its text wins — the old mission tracker still says "solve
+## the puzzles" (stage 0) and would otherwise overwrite the medbay
+## objective. (Deferred-call FIFO: this runs after the mission's own
+## _apply_objective, so an unconditional write here used to clobber
+## the medbay text at wake until the medicine was taken.)
+func _set_objective_text(hud: CanvasLayer) -> void:
+	var medbay: Node = get_node_or_null("MedbayMissions")
+	if medbay != null and MedbayMissionScript.new_game_enabled and bool(medbay.get("_active")):
+		hud.set_objective(medbay.current_text())
+		return
+	hud.set_objective(mission.current_text())
 
 
 ## Show the hint for the mission's current stage (the standing guide:
@@ -464,6 +479,14 @@ func _wire_interactables() -> void:
 	for node in get_tree().get_nodes_in_group("interactable"):
 		if not is_ancestor_of(node):
 			continue
+		# Medbay clue notes are NOT wired here: the mission controller
+		# already connects their `interacted` signal (to record the
+		# clue), and wiring them here too would show every clue text
+		# twice. The notes exist by the time this runs (the mission
+		# spawns them in its _ready, during add_child above), so the
+		# exclusion has to be explicit — it cannot rely on ordering.
+		if node is MedbayNote:
+			continue
 		if node.has_signal("interacted"):
 			node.interacted.connect(_on_interacted)
 		if node.has_signal("collected"):
@@ -498,7 +521,7 @@ func _on_puzzle_solved(puzzle: Node) -> void:
 	var hud: CanvasLayer = _get_hud()
 	if hud != null:
 		hud.set_puzzles_solved(_puzzles_solved, PUZZLE_TOTAL)
-		hud.set_objective(mission.current_text())
+		_set_objective_text(hud)
 		var display: String = tower.tower_name if tower != null else tower_name
 		hud.show_message("پازل حل شد! برق %s وصل شد." % display)
 	_update_stage_hint()
@@ -510,7 +533,7 @@ func _on_tower_activated(tower: Node) -> void:
 	_spawn_ring(tower.global_position, Color(0.3, 0.9, 1.0), 48.0)
 	var hud: CanvasLayer = _get_hud()
 	if hud != null:
-		hud.set_objective(mission.current_text())
+		_set_objective_text(hud)
 		hud.show_message("%s روشن شد! (%d/3 دکل)" % [tower.tower_name, mission.towers_active])
 	_update_stage_hint()
 

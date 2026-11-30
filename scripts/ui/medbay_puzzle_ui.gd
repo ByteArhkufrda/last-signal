@@ -54,6 +54,13 @@ func open(p_mode: String, p_state: Dictionary) -> void:
 	state = p_state
 	_sel = 0
 	_done = false
+	# Fresh open, fresh message: a fail hint / valve error left over
+	# from the previous visit is stale and must not already be
+	# showing when the panel reopens (Esc out, then back in).
+	if p_mode == "prescription":
+		p_state["fail_hint"] = ""
+	elif p_mode == "valve":
+		p_state["error"] = ""
 	visible = true
 	mouse_filter = MOUSE_FILTER_IGNORE
 	queue_redraw()
@@ -72,6 +79,41 @@ func _notification(what: int) -> void:
 
 func _font() -> Font:
 	return get_theme_default_font()
+
+
+## Word-wrap text to fit max_width px at font_size (splits on spaces;
+## Persian words contain no spaces, so no word is ever split). A
+## single over-long word is returned as its own line regardless.
+func _wrap_text(f: Font, text: String, font_size: int, max_width: float) -> Array[String]:
+	var lines: Array[String] = []
+	var current := ""
+	for word in text.split(" "):
+		var trial: String = word if current == "" else current + " " + word
+		if f.get_string_size(trial, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= max_width:
+			current = trial
+		else:
+			if current != "":
+				lines.append(current)
+			current = word
+	if current != "":
+		lines.append(current)
+	return lines
+
+
+## Draw text that may wrap, at absolute position (x, y baseline).
+## When it wraps to N lines the block starts higher (one step/line)
+## so the last line still clears the hint bar at the panel bottom.
+## NOTE on size: between the button (bottom 274) and the hint bar
+## (top ~304) there are only 30 px — two 15 px lines (ascent 17 +
+## descent 5 each) provably do not fit there, so the result lines
+## are drawn at 13 px, where the real messages fit on one line
+## (the valve error is 506 px at 13 px vs a 520 px interior).
+func _draw_wrapped(f: Font, text: String, x: float, y: float, font_size: int, color: Color) -> void:
+	var lines := _wrap_text(f, text, font_size, PANEL_SIZE.x - 40.0)
+	var step := 18.0 if font_size >= 15 else 16.0
+	var y0 := y - step * float(lines.size() - 1)
+	for i in lines.size():
+		draw_string(f, Vector2(x, y0 + i * step), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 func _compound_name(cid: String) -> String:
@@ -142,7 +184,7 @@ func _draw_prescription(f: Font, pr: Rect2) -> void:
 		var dose_sel := _sel == i * 2 + 1
 		draw_rect(comp_rect, Color(0.1, 0.12, 0.2))
 		draw_rect(comp_rect, BORDER if comp_sel else DIM, false, 3.0 if comp_sel else 1.0)
-		draw_string(f, comp_rect.position + Vector2(10, 26), _compound_name(str(slot.get("compound", ""))), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+		draw_string(f, comp_rect.position + Vector2(10, 26), _compound_name(str(slot.get("compound", ""))), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
 		draw_rect(dose_rect, Color(0.1, 0.12, 0.2))
 		draw_rect(dose_rect, BORDER if dose_sel else DIM, false, 3.0 if dose_sel else 1.0)
 		draw_string(f, dose_rect.position + Vector2(10, 26), "%d میلی‌گرم" % int(slot.get("dose", 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
@@ -152,11 +194,11 @@ func _draw_prescription(f: Font, pr: Rect2) -> void:
 	draw_rect(mix_rect, GREEN if made else Color(0.1, 0.12, 0.2))
 	draw_rect(mix_rect, BORDER, false, 3.0 if _sel == 6 else 1.0)
 	draw_string(f, mix_rect.position + Vector2(20, 25), "خوردن دارو" if made else "ترکیب دارو", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE if made else DIM)
-	# Result line.
+	# Result line (wrapped: the fail hint used to run past the panel).
 	if made:
 		draw_string(f, pr.position + Vector2(20, 296.0), "دارو ساخته شد! Enter: خوردن دارو", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, GREEN)
 	elif str(state.get("fail_hint", "")) != "":
-		draw_string(f, pr.position + Vector2(20, 296.0), str(state.get("fail_hint", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, AMBER)
+		_draw_wrapped(f, str(state.get("fail_hint", "")), pr.position.x + 20.0, pr.position.y + 296.0, 13, AMBER)
 
 
 func _draw_valve(f: Font, pr: Rect2) -> void:
@@ -187,7 +229,14 @@ func _draw_valve(f: Font, pr: Rect2) -> void:
 	draw_rect(open_rect, BORDER, false, 3.0 if _sel == 0 else 1.0)
 	draw_string(f, open_rect.position + Vector2(24, 25), "باز کردن شیر", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
 	if str(state.get("error", "")) != "":
-		draw_string(f, pr.position + Vector2(20, 296.0), str(state.get("error", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, RED)
+		# Wrapped at 13 px: the full error at 15 px is 583 px wide,
+		# wider than the 520 px panel interior — drawn as one line
+		# it ran past the panel's right border and off-screen. At
+		# 13 px it fits on one line (506 px); the wrap is the
+		# fallback for longer text. (Two 15 px lines cannot fit
+		# vertically between the button and the hint bar — see
+		# _draw_wrapped — so the size drop is part of the fix.)
+		_draw_wrapped(f, str(state.get("error", "")), pr.position.x + 20.0, pr.position.y + 296.0, 13, RED)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
