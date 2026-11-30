@@ -91,6 +91,17 @@ func _ready() -> void:
 	var puzzles_label: Label = hud.get_node_or_null("PuzzlesLabel") as Label
 	if puzzles_label != null:
 		puzzles_label.hide()
+	# No minimap in this room (2026-11-30): the shared HUD's minimap,
+	# area label and legend are hidden on this instance only — the
+	# shared hud.tscn itself is untouched, and other rooms and the
+	# assembled level keep theirs. Unhandled input is off too, so M
+	# (toggle_minimap) cannot bring the map back here; the HUD handles
+	# nothing else that way.
+	for minimap_node in ["Minimap", "MinimapLabel", "MinimapLegend"]:
+		var node: Node = hud.get_node_or_null(minimap_node)
+		if node != null:
+			(node as CanvasItem).hide()
+	hud.set_process_unhandled_input(false)
 	# The shared HUD's labels are plain white, which is unreadable
 	# on this room's pale floor. A dark outline on this
 	# instance's labels only — again, the shared scene is untouched.

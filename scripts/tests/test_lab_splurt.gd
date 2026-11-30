@@ -56,7 +56,8 @@ func run_tests() -> void:
 	for t in ["test_room_geometry", "test_floor_and_sprites",
 			"test_solid_props_on_floor", "test_spawn_is_safe",
 			"test_mobs_present", "test_no_robots",
-			"test_standalone_has_hud", "test_mission_objective",
+			"test_standalone_has_hud", "test_standalone_has_no_minimap",
+			"test_mission_objective",
 			"test_bright_lighting", "test_seals_close_borders"]:
 		paused = false
 		_setup_room()
@@ -750,6 +751,30 @@ func test_standalone_has_hud() -> bool:
 	var hud: CanvasLayer = play.get_node("HUD")
 	assert_not_null(hud, "standalone HUD exists")
 	assert_true(hud.visible, "HUD is visible")
+	play.queue_free()
+	return true
+
+func test_standalone_has_no_minimap() -> bool:
+	# Minimap removed from this room only (2026-11-30): the HUD stays
+	# (objective, hints, battery), but the map, its area label and its
+	# legend are hidden on this room's HUD instance — other rooms and
+	# the assembled level keep theirs (see the test_runner minimap
+	# tests, which still assert the shared map).
+	var play: Node2D = PLAY_SCENE.instantiate()
+	root.add_child(play)
+	await process_frame
+	var hud: CanvasLayer = play.get_node("HUD")
+	assert_not_null(hud, "standalone HUD exists")
+	for node_name in ["Minimap", "MinimapLabel", "MinimapLegend"]:
+		var node: CanvasItem = hud.get_node_or_null(node_name) as CanvasItem
+		assert_not_null(node, "HUD still has %s node" % node_name)
+		if node != null:
+			assert_false(node.visible, "%s is hidden in the lab" % node_name)
+	# The radar itself stays: Q still emits the pulse the ring and the
+	# enemy-investigation hook use — only the map display is gone.
+	var player: CharacterBody2D = play.get_node("Player")
+	assert_true(player.has_signal("pulse_emitted"), "player still emits radar pulses")
+	assert_eq(play.wiring.has_method("_setup_minimap"), false, "lab wiring no longer feeds a minimap")
 	play.queue_free()
 	return true
 
