@@ -666,13 +666,15 @@ func test_hud_battery_and_inventory() -> bool:
 
 
 func test_breaker_wrong_order_resets() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
 	var panel: StaticBody2D = level.get_node("BreakerPanel")
 	var player: CharacterBody2D = level.get_node("Player")
-	player.global_position = Vector2(64, 180)
+	# BreakerPanel (2160, 705); Switch1 stand 24 px west of the panel.
+	player.global_position = Vector2(2136, 681)
 	for i in 5:
 		await physics_frame
 	Input.action_press("interact")
@@ -747,13 +749,15 @@ func test_wire_panel_solves() -> bool:
 
 
 func test_fuse_box_needs_fuse() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
 	var box: StaticBody2D = level.get_node("FuseBox")
 	var player: CharacterBody2D = level.get_node("Player")
-	player.global_position = Vector2(320, 312)
+	# FuseBox (2460, 750): stand 24 px north of it.
+	player.global_position = Vector2(2460, 726)
 	for i in 5:
 		await physics_frame
 	Input.action_press("interact")
@@ -874,22 +878,6 @@ func _teleport_and_press(player: CharacterBody2D, pos: Vector2) -> void:
 	Input.action_release("interact")
 
 
-func _complete_mission_flow(level: Node2D, player: CharacterBody2D) -> void:
-	# The robot's vision is disabled for mission-flow tests: they test
-	# the mission logic, not stealth (Phase 5 covers the robot).
-	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
-	enemy.player = null
-	for pos in [Vector2(64, 204), Vector2(64, 180), Vector2(64, 228)]:
-		await _teleport_and_press(player, pos)
-	for round in 2:
-		for pos in [Vector2(576, 180), Vector2(576, 204), Vector2(576, 228)]:
-			await _teleport_and_press(player, pos)
-	player.add_item("fuse", 1, 0.0)
-	await _teleport_and_press(player, Vector2(320, 312))
-	for pos in [Vector2(80, 72), Vector2(320, 72), Vector2(480, 296)]:
-		await _teleport_and_press(player, pos)
-
-
 func test_tower_blocked_without_power() -> bool:
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
@@ -936,11 +924,8 @@ func test_mission_objectives_advance() -> bool:
 	var mission: Node = level.get_node("Mission")
 	var player: CharacterBody2D = level.get_node("Player")
 	assert_true(mission.current_text().contains("وصل کردن برق"), "mission starts on the puzzles stage")
-	# Mission flow, inlined here with the new-map positions: the shared
-	# _complete_mission_flow helper still holds the old level's
-	# coordinates (see report-t1.md). The robot's vision is disabled,
-	# exactly as the helper did: these tests cover mission logic, not
-	# stealth.
+	# Mission flow, inlined here with the new-map positions. The robot's
+	# vision is disabled: these tests cover mission logic, not stealth.
 	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
 	enemy.player = null
 	# Breaker order 2, 1, 3; wire terminals x2; fuse; then the 3 towers.
@@ -967,11 +952,8 @@ func test_transmission_completes_mission() -> bool:
 	await process_frame
 	var mission: Node = level.get_node("Mission")
 	var player: CharacterBody2D = level.get_node("Player")
-	# Mission flow, inlined here with the new-map positions: the shared
-	# _complete_mission_flow helper still holds the old level's
-	# coordinates (see report-t1.md). The robot's vision is disabled,
-	# exactly as the helper did: these tests cover mission logic, not
-	# stealth.
+	# Mission flow, inlined here with the new-map positions. The robot's
+	# vision is disabled: these tests cover mission logic, not stealth.
 	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
 	enemy.player = null
 	# Breaker order 2, 1, 3; wire terminals x2; fuse; then the 3 towers.
@@ -993,13 +975,15 @@ func test_transmission_completes_mission() -> bool:
 
 
 func test_transmit_blocked_early() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
 	var mission: Node = level.get_node("Mission")
 	var player: CharacterBody2D = level.get_node("Player")
-	await _teleport_and_press(player, Vector2(320, 124))
+	# TransmitConsole (2460, 690): stand 24 px south of it.
+	await _teleport_and_press(player, Vector2(2460, 714))
 	assert_true(mission.is_complete == false, "transmitter does nothing before the towers are online")
 	assert_true(mission.current_text().contains("وصل کردن برق"), "mission still on the puzzles stage")
 	level.queue_free()
@@ -1234,11 +1218,8 @@ func test_win_screen_shows() -> bool:
 	var level: Node2D = main.get_node("Level01")
 	var mission: Node = level.get_node("Mission")
 	var player: CharacterBody2D = level.get_node("Player")
-	# Mission flow, inlined here with the new-map positions: the shared
-	# _complete_mission_flow helper still holds the old level's
-	# coordinates (see report-t1.md). The robot's vision is disabled,
-	# exactly as the helper did: these tests cover mission logic, not
-	# stealth.
+	# Mission flow, inlined here with the new-map positions. The robot's
+	# vision is disabled: these tests cover mission logic, not stealth.
 	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
 	enemy.player = null
 	# Breaker order 2, 1, 3; wire terminals x2; fuse; then the 3 towers.
@@ -1311,11 +1292,8 @@ func test_win_screen_blocks_pause() -> bool:
 	await process_frame
 	var level: Node2D = main.get_node("Level01")
 	var player: CharacterBody2D = level.get_node("Player")
-	# Mission flow, inlined here with the new-map positions: the shared
-	# _complete_mission_flow helper still holds the old level's
-	# coordinates (see report-t1.md). The robot's vision is disabled,
-	# exactly as the helper did: these tests cover mission logic, not
-	# stealth.
+	# Mission flow, inlined here with the new-map positions. The robot's
+	# vision is disabled: these tests cover mission logic, not stealth.
 	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
 	enemy.player = null
 	# Breaker order 2, 1, 3; wire terminals x2; fuse; then the 3 towers.
