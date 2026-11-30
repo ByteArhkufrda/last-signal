@@ -72,19 +72,24 @@ func test_compute_velocity() -> bool:
 	return true
 
 
+## Orion map (2026-11-30 rewrite): the world is 3840x2160 now, and there
+## is no TileMapLayer floor by design — the flat ship_map.png render +
+## polygon collision replaced the tile floor. So this test asserts the new
+## camera limits and that no Floor node exists, instead of the old 80x58
+## tile grid and 1280x928 limits.
 func test_level_loads_camera_limits() -> bool:
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
-	var floor_layer: TileMapLayer = level.get_node("Floor")
-	assert_true(floor_layer.tile_set != null, "floor TileSet built")
-	assert_true(floor_layer.get_used_cells().size() == 80 * 58, "floor has 80x58 cells")
+	assert_true(level.get_node_or_null("Floor") == null, "no TileMapLayer floor on the ship map (flat render by design)")
 	var player: CharacterBody2D = level.get_node("Player")
 	assert_true(player != null, "level has Player")
 	var camera: Camera2D = player.get_node("Camera2D")
-	assert_eq(camera.limit_right, 1280, "camera limit_right 1280")
-	assert_eq(camera.limit_bottom, 928, "camera limit_bottom 928")
+	assert_eq(camera.limit_left, 0, "camera limit_left 0")
+	assert_eq(camera.limit_top, 0, "camera limit_top 0")
+	assert_eq(camera.limit_right, 3840, "camera limit_right 3840")
+	assert_eq(camera.limit_bottom, 2160, "camera limit_bottom 2160")
 	level.queue_free()
 	return true
 
@@ -163,23 +168,42 @@ func test_interactables_present() -> bool:
 	return true
 
 
+## Orion map (2026-11-30 rewrite): no tile floor exists to vary — the
+## floor is the flat ship_map.png render, and its collision is the traced
+## polygon outline in ship_map_data.gd. The equivalent check: the ship
+## render is present at world size, and the ShipWalls collision outlines
+## match the traced polygons exactly.
 func test_floor_variation() -> bool:
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
-	var floor_layer: TileMapLayer = level.get_node("Floor")
-	var variant := 0
-	var used := 0
-	for x in 40:
-		for y in 23:
-			var coords := floor_layer.get_cell_atlas_coords(Vector2i(x, y))
-			if coords != Vector2i(-1, -1):
-				used += 1
-				if coords == Vector2i(1, 0):
-					variant += 1
-	assert_eq(used, 920, "floor covers all 920 cells")
-	assert_true(variant > 50 and variant < 250, "cracked variant scattered (~15%%, got %d)" % variant)
+	var ship: Sprite2D = level.get_node("ShipMap")
+	var ship_tex: Texture2D = load("res://assets/sprites/environment/ship_map.png")
+	assert_true(ship != null, "ship render present")
+	assert_true(ship.texture == ship_tex, "ship render uses ship_map.png")
+	assert_eq(ship_tex.get_width(), 3840, "ship render is 3840 px wide")
+	assert_eq(ship_tex.get_height(), 2160, "ship render is 2160 px tall")
+	var map_data: GDScript = load("res://scripts/levels/ship_map_data.gd")
+	var outlines: Array = map_data.polygons(false)
+	var holes: Array = map_data.polygons(true)
+	var walls: Node = level.get_node_or_null("ShipWalls")
+	assert_true(walls != null, "ship walls built")
+	if walls == null:
+		level.queue_free()
+		return true
+	var shapes: Array[CollisionPolygon2D] = []
+	for child in walls.get_children():
+		if child is CollisionPolygon2D:
+			shapes.append(child)
+	assert_eq(shapes.size(), outlines.size() + holes.size(), "one collision outline per traced polygon")
+	var matched := 0
+	for shape in shapes:
+		for poly in outlines + holes:
+			if shape.polygon == poly:
+				matched += 1
+				break
+	assert_eq(matched, shapes.size(), "every collision outline matches a traced polygon")
 	level.queue_free()
 	return true
 
@@ -204,29 +228,33 @@ func test_console_interact() -> bool:
 	return true
 
 
+## Orion map (2026-11-30 rewrite): the manual toggle Door is gone by
+## design — the eight doors are automatic sensor doors (AutoDoor1-8).
+## The equivalent check: an AutoDoor opens when the player comes in
+## sensor range and closes again once the player leaves.
 func test_door_toggle() -> bool:
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
 	var player: CharacterBody2D = level.get_node("Player")
-	var door: StaticBody2D = level.get_node("Door")
+	# AutoDoor6 guards the Medical Wing (world 1254,1224); the player
+	# starts at the spawn, far outside its sensor.
+	var door: StaticBody2D = level.get_node("AutoDoor6")
 	var shape: CollisionShape2D = door.get_node("CollisionShape2D")
-	player.global_position = Vector2(568, 100)
+	assert_true(not door.is_open, "auto door starts closed")
+	assert_true(not shape.disabled, "door collision enabled while closed")
+	player.global_position = Vector2(1254, 1150)
+	player.velocity = Vector2.ZERO
 	for i in 5:
 		await physics_frame
-	assert_true(player._current_interactable == door, "door is the nearest interactable")
-	Input.action_press("interact")
-	for i in 3:
-		await physics_frame
-	Input.action_release("interact")
-	assert_true(door.is_open, "door opens after E")
+	assert_true(door.is_open, "auto door opens for the player in sensor range")
 	assert_true(shape.disabled, "door collision disabled while open")
-	Input.action_press("interact")
-	for i in 3:
+	player.global_position = Vector2(1560, 1050)
+	player.velocity = Vector2.ZERO
+	for i in 40:
 		await physics_frame
-	Input.action_release("interact")
-	assert_true(not door.is_open, "door closes after second E")
+	assert_true(not door.is_open, "auto door closes after the player leaves")
 	assert_true(not shape.disabled, "door collision enabled while closed")
 	level.queue_free()
 	return true
@@ -1464,11 +1492,14 @@ func test_enemy_path_avoids_crate() -> bool:
 	await process_frame
 	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
 	assert_true(enemy.nav_grid != null, "level assigns a nav grid to the enemy")
-	var path: Array[Vector2] = enemy._compute_path(Vector2(100, 88))
+	# SecurityRobot patrols Central Control from (2220,570); the crate
+	# sits at (2370,720) — cell (148,45) — and the target (2550,870)
+	# lies beyond it on the same diagonal.
+	var path: Array[Vector2] = enemy._compute_path(Vector2(2550, 870))
 	assert_true(not path.is_empty(), "a path around the crate exists")
 	for wp in path:
 		var cell := Vector2i(int(wp.x / 16.0), int(wp.y / 16.0))
-		assert_true(cell != Vector2i(10, 5), "path never crosses the crate cell (10,5)")
+		assert_true(cell != Vector2i(148, 45), "path never crosses the crate cell (148,45)")
 	level.queue_free()
 	return true
 
@@ -1499,18 +1530,20 @@ func test_enemy_path_through_doorway() -> bool:
 	root.add_child(level)
 	await process_frame
 	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
-	enemy.global_position = Vector2(500, 256)
-	var path: Array[Vector2] = enemy._compute_path(Vector2(760, 256))
+	# Corridor (1254,1150) -> Medical Wing (1350,1400) through AutoDoor6
+	# at world (1254,1224); the doorway neck is x 1224-1284, y 1194-1254.
+	enemy.global_position = Vector2(1254, 1150)
+	var path: Array[Vector2] = enemy._compute_path(Vector2(1350, 1400))
 	var through_door := false
 	for wp in path:
-		if wp.x > 624.0 and wp.x < 656.0 and wp.y >= 240.0 and wp.y < 272.0:
+		if wp.x > 1224.0 and wp.x < 1284.0 and wp.y >= 1194.0 and wp.y < 1254.0:
 			through_door = true
 	assert_true(through_door, "path to Medical Wing goes through the doorway, not the wall")
-	enemy.investigate(Vector2(760, 256), 300.0)
+	enemy.investigate(Vector2(1350, 1400), 300.0)
 	var reached := false
 	for i in 600:
 		await physics_frame
-		if enemy.global_position.distance_to(Vector2(760, 256)) < 24.0:
+		if enemy.global_position.distance_to(Vector2(1350, 1400)) < 24.0:
 			reached = true
 			break
 	assert_true(reached, "enemy reaches Medical Wing through the doorway (at %s)" % enemy.global_position)
@@ -1538,10 +1571,12 @@ func test_area_medical_entry() -> bool:
 	root.add_child(level)
 	await process_frame
 	var player: CharacterBody2D = level.get_node("Player")
-	player.global_position = Vector2(600, 256)
+	# Corridor -> Medical Wing through AutoDoor6 (world 1254,1224): walk
+	# south from (1254,1150); the Medical Wing rect starts at y=1236.
+	player.global_position = Vector2(1254, 1150)
 	player.velocity = Vector2.ZERO
 	await physics_frame
-	Input.action_press("move_right")
+	Input.action_press("move_down")
 	var entered := false
 	for i in 120:
 		await physics_frame
@@ -1549,12 +1584,12 @@ func test_area_medical_entry() -> bool:
 			entered = true
 			break
 	assert_true(entered, "walking through the doorway enters Medical Wing")
-	# The zone fires when the player's leading edge crosses x=640, so
-	# keep walking a few frames to get the center fully through.
+	# Keep walking a few frames; the ward bed at (1250,1330) stops the
+	# player just inside the wing.
 	for i in 20:
 		await physics_frame
-	Input.action_release("move_right")
-	assert_true(player.global_position.x > 660.0, "player crossed into Medical Wing (x=%s)" % player.global_position.x)
+	Input.action_release("move_down")
+	assert_true(player.global_position.y > 1260.0, "player crossed into Medical Wing (y=%s)" % player.global_position.y)
 	level.queue_free()
 	return true
 
@@ -1565,15 +1600,18 @@ func test_area_wall_blocks_except_doorway() -> bool:
 	root.add_child(level)
 	await process_frame
 	var player: CharacterBody2D = level.get_node("Player")
-	player.global_position = Vector2(600, 100)
+	# Corridor -> Medical Wing wall away from any doorway: walk south at
+	# x=1100 (AutoDoor6 is at x=1254); the wall runs at y~1232 and the
+	# Medical Wing rect starts at y=1236.
+	player.global_position = Vector2(1100, 1150)
 	player.velocity = Vector2.ZERO
 	await physics_frame
-	Input.action_press("move_right")
+	Input.action_press("move_down")
 	for i in 60:
 		await physics_frame
-	Input.action_release("move_right")
-	assert_true(player.global_position.x < 640.0, "wall blocks entry away from the doorway (x=%s)" % player.global_position.x)
-	assert_eq(level.current_area, "کنترل مرکزی", "player is still in Central Control")
+	Input.action_release("move_down")
+	assert_true(player.global_position.y < 1236.0, "wall blocks entry away from the doorway (y=%s)" % player.global_position.y)
+	assert_eq(level.current_area, "راهروی مرکزی", "player is still in the central corridor")
 	level.queue_free()
 	return true
 
@@ -1584,38 +1622,42 @@ func test_areas_reachable_by_walking() -> bool:
 	root.add_child(level)
 	await process_frame
 	var player: CharacterBody2D = level.get_node("Player")
-	# Central -> Research Laboratory (doorway x 288-320, y 352-368).
-	player.global_position = Vector2(300, 330)
+	# Corridor -> Research Laboratory through AutoDoor2 (world 1251,789):
+	# walk north from (1251,850); the lab rect starts at y=804.
+	player.global_position = Vector2(1251, 850)
+	player.velocity = Vector2.ZERO
+	await physics_frame
+	Input.action_press("move_up")
+	for i in 120:
+		await physics_frame
+		if level.current_area == "آزمایشگاه تحقیقاتی":
+			break
+	Input.action_release("move_up")
+	assert_eq(level.current_area, "آزمایشگاه تحقیقاتی", "walked into Research Laboratory")
+	# Laboratory -> Power Station has no direct door on the ship map —
+	# both rooms open onto the corridor, so cross the corridor and enter
+	# through AutoDoor7 (world 2475,1317): walk south from (2475,1240).
+	player.global_position = Vector2(2475, 1240)
 	player.velocity = Vector2.ZERO
 	await physics_frame
 	Input.action_press("move_down")
 	for i in 120:
 		await physics_frame
-		if level.current_area == "آزمایشگاه تحقیقاتی":
+		if level.current_area == "نیروگاه":
 			break
 	Input.action_release("move_down")
-	assert_eq(level.current_area, "آزمایشگاه تحقیقاتی", "walked into Research Laboratory")
-	# Laboratory -> Power Station (doorway y 528-560, x 624-640).
-	player.global_position = Vector2(600, 544)
+	assert_eq(level.current_area, "نیروگاه", "walked into Power Station")
+	# Power Station -> Communication Yard: the yard opens off the east
+	# end of the corridor (no door there): walk east from (2900,1050).
+	player.global_position = Vector2(2900, 1050)
 	player.velocity = Vector2.ZERO
 	await physics_frame
 	Input.action_press("move_right")
 	for i in 120:
 		await physics_frame
-		if level.current_area == "نیروگاه":
-			break
-	Input.action_release("move_right")
-	assert_eq(level.current_area, "نیروگاه", "walked into Power Station")
-	# Power Station -> Communication Yard (doorway x 928-960, y 728-736).
-	player.global_position = Vector2(944, 700)
-	player.velocity = Vector2.ZERO
-	await physics_frame
-	Input.action_press("move_down")
-	for i in 120:
-		await physics_frame
 		if level.current_area == "محوطه‌ی مخابرات":
 			break
-	Input.action_release("move_down")
+	Input.action_release("move_right")
 	assert_eq(level.current_area, "محوطه‌ی مخابرات", "walked into Communication Yard")
 	level.queue_free()
 	return true
@@ -1644,8 +1686,10 @@ func test_scanner_chases_visible_player() -> bool:
 	await process_frame
 	var scanner: CharacterBody2D = level.get_node("ScannerRobot")
 	var player: CharacterBody2D = level.get_node("Player")
+	# Scanner post is (1500,1600) in the Medical Wing; facing down, its
+	# wide cone covers the clear line of sight south to (1500,1680).
 	scanner._facing = Vector2.DOWN
-	player.global_position = Vector2(900, 200)
+	player.global_position = Vector2(1500, 1680)
 	var chased := false
 	for i in 60:
 		await physics_frame
@@ -1665,7 +1709,7 @@ func test_scanner_returns_to_post() -> bool:
 	var scanner: CharacterBody2D = level.get_node("ScannerRobot")
 	var player: CharacterBody2D = level.get_node("Player")
 	scanner._facing = Vector2.DOWN
-	player.global_position = Vector2(900, 200)
+	player.global_position = Vector2(1500, 1680)
 	for i in 60:
 		await physics_frame
 		if scanner.state == E_CHASE:
@@ -1674,7 +1718,7 @@ func test_scanner_returns_to_post() -> bool:
 	var home := false
 	for i in 900:
 		await physics_frame
-		if scanner.state == E_PATROL and scanner.global_position.distance_to(Vector2(900, 120)) < 24.0:
+		if scanner.state == E_PATROL and scanner.global_position.distance_to(Vector2(1500, 1600)) < 24.0:
 			home = true
 			break
 	assert_true(home, "scanner returns to its post after losing the player (at %s, state %s)" % [scanner.global_position, scanner.state])
@@ -1689,11 +1733,13 @@ func test_radar_blocked_by_crate() -> bool:
 	await process_frame
 	var hidden_scene: PackedScene = load("res://scenes/interaction/hidden_object.tscn")
 	var hidden: Node2D = hidden_scene.instantiate()
-	hidden.position = Vector2(168, 40)
+	# The crate sits at (2370,720) in Central Control: hide the cache
+	# just north of it and put the player just south, on the same line.
+	hidden.position = Vector2(2370, 670)
 	level.add_child(hidden)
 	await process_frame
 	var player: CharacterBody2D = level.get_node("Player")
-	player.global_position = Vector2(168, 140)
+	player.global_position = Vector2(2370, 780)
 	player.velocity = Vector2.ZERO
 	for i in 2:
 		await physics_frame
@@ -1767,32 +1813,61 @@ func test_environment_props_exist() -> bool:
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
-	assert_true(level.get_node_or_null("AreaWalls") != null, "area walls built")
+	assert_true(level.get_node_or_null("ShipWalls") != null, "ship walls built")
+	var walls: Node = level.get_node_or_null("ShipWalls")
+	var polys := 0
+	if walls != null:
+		for child in walls.get_children():
+			if child is CollisionPolygon2D:
+				polys += 1
+	assert_true(polys >= 1, "ship walls hold collision polygons")
 	assert_true(level.get_node_or_null("ScannerRobot") != null, "scanner robot placed in the level")
 	level.queue_free()
 	return true
 
 
-## Medical Wing pack (2026-11-15): the wing's floor comes from the
-## pack's 12-tile atlas, not the old two-tile atlas; Central is untouched.
+## Orion map (2026-11-30 rewrite): there is no tile floor, so no floor
+## atlas — the medical atlas lives on the Medical Wing *props*. The
+## equivalent check: the placed medical prop nodes actually carry the
+## medical-wing textures (solid furniture via their Sprite2D child,
+## wall/floor decor directly).
 func test_medical_floor_uses_medical_atlas() -> bool:
+	var script: GDScript = load("res://scripts/levels/level_01.gd")
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
-	var floor_layer: TileMapLayer = level.get_node("Floor")
-	var central_source: int = floor_layer.get_cell_source_id(Vector2i(5, 5))
-	var med_source: int = floor_layer.get_cell_source_id(Vector2i(50, 10))
-	assert_true(central_source != med_source, "medical floor uses its own atlas source")
-	var wrong := 0
-	var seen := {}
-	for x in range(40, 80):
-		for y in 23:
-			if floor_layer.get_cell_source_id(Vector2i(x, y)) != med_source:
-				wrong += 1
-			seen[floor_layer.get_cell_atlas_coords(Vector2i(x, y))] = true
-	assert_eq(wrong, 0, "all 920 medical floor cells use the medical atlas")
-	assert_true(seen.size() >= 10, "medical floor shows at least 10 of its 12 tiles (got %d)" % seen.size())
+	# Node name -> MED_PROP_PATHS key.
+	var checks := {
+		"MedBedStandard": "bed_standard", "MedBedEmpty": "bed_empty",
+		"MedExamBed": "exam_bed", "MedBedDisorganized": "bed_disorganized",
+		"MedStretcher": "stretcher", "MedDeskDoctor": "desk_doctor",
+		"MedCabinetOpen": "cabinet_open", "MedShelfMedicine": "shelf_medicine",
+		"MedOxygen": "oxygen_cylinder", "MedIvStand": "iv_stand",
+		"MedClock": "clock_wall", "MedWindowObservation": "window_observation",
+		"MedCornerSW": "wall_corner_inner", "MedCornerSE": "wall_corner_outer",
+		"MedFlashlight": "flashlight", "MedNoteDoctor": "note_doctor",
+	}
+	for node_name in checks:
+		var node: Node = level.get_node_or_null(node_name)
+		assert_true(node != null, "medical prop placed: " + node_name)
+		if node == null:
+			continue
+		var tex: Texture2D = null
+		if node is Sprite2D:
+			tex = (node as Sprite2D).texture
+		else:
+			# Solid props are StaticBody2D built in code; their sprite
+			# child has no scene-given name (it is "@Sprite2D@N"), so
+			# find it by type, not by name.
+			for child in node.get_children():
+				if child is Sprite2D:
+					tex = (child as Sprite2D).texture
+					break
+		var path: String = str(script.MED_PROP_PATHS[checks[node_name]])
+		var expected: Texture2D = load(path)
+		assert_true(tex == expected, "medical prop uses the medical atlas texture: " + node_name)
+		assert_true(path.contains("medical-wing/"), "medical prop texture comes from the medical-wing pack: " + node_name)
 	level.queue_free()
 	return true
 
@@ -1816,7 +1891,7 @@ func test_medical_props_exist() -> bool:
 	var monitor_tex: Texture2D = load("res://assets/sprites/medical-wing/monitor_vitals.png")
 	var found := false
 	for child in level.get_children():
-		if child is Node2D and (child as Node2D).position == Vector2(760, 80):
+		if child is Node2D and (child as Node2D).position == Vector2(1200, 1350):
 			var sprite: Sprite2D = (child as Node2D).get_node_or_null("Sprite2D")
 			if sprite != null and sprite.texture == monitor_tex:
 				found = true
@@ -1835,7 +1910,13 @@ func test_medical_doorways_stay_open() -> bool:
 	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
 	assert_true(enemy.nav_grid != null, "level assigns a nav grid to the enemy")
 	var grid: AStarGrid2D = enemy.nav_grid
-	for cell in [Vector2i(39, 15), Vector2i(39, 16), Vector2i(58, 22), Vector2i(59, 22)]:
+	# AutoDoor6 (world 1254,1224, cell 78,76) and AutoDoor8 (world
+	# 1812,1470, cell 113,91) are the Medical Wing's two doorways; the
+	# cells in each door gap — plus the approach cells either side —
+	# must stay open in the nav grid.
+	for cell in [Vector2i(77, 76), Vector2i(78, 76), Vector2i(79, 76), Vector2i(78, 75), Vector2i(78, 77)]:
+		assert_true(not grid.is_point_solid(cell), "medical doorway cell stays open: %s" % cell)
+	for cell in [Vector2i(113, 90), Vector2i(113, 91), Vector2i(113, 92), Vector2i(112, 91), Vector2i(114, 91)]:
 		assert_true(not grid.is_point_solid(cell), "medical doorway cell stays open: %s" % cell)
 	level.queue_free()
 	return true
@@ -1875,7 +1956,7 @@ func test_minimap_in_hud() -> bool:
 	var minimap: Control = hud.get_node("Minimap")
 	assert_true(minimap != null, "HUD has a Minimap node")
 	assert_true(minimap.visible, "minimap visible by default")
-	assert_true(minimap.size == Vector2(208, 151), "minimap is 208x151")
+	assert_true(minimap.size == Vector2(208, 117), "minimap is 208x117")
 	assert_true(hud.get_node_or_null("MinimapLabel") != null, "HUD has a MinimapLabel")
 	assert_true(hud.get_node_or_null("MinimapLegend") != null, "HUD has a MinimapLegend")
 	main.queue_free()
@@ -1886,8 +1967,8 @@ func test_minimap_world_to_map() -> bool:
 	var script: GDScript = load("res://scripts/ui/minimap.gd")
 	var minimap: Control = script.new()
 	assert_true((minimap.world_to_map(Vector2.ZERO) - Vector2.ZERO).length() < 0.01, "map origin is (0,0)")
-	assert_true((minimap.world_to_map(Vector2(1280, 928)) - Vector2(208, 150.8)).length() < 0.01, "map far corner is (208,150.8)")
-	assert_true((minimap.world_to_map(Vector2(640, 464)) - Vector2(104, 75.4)).length() < 0.01, "map center is (104,75.4)")
+	assert_true((minimap.world_to_map(Vector2(3840, 2160)) - Vector2(208, 117)).length() < 0.01, "map far corner is (208,117)")
+	assert_true((minimap.world_to_map(Vector2(1920, 1080)) - Vector2(104, 58.5)).length() < 0.01, "map center is (104,58.5)")
 	minimap.queue_free()
 	return true
 
@@ -1899,10 +1980,11 @@ func test_minimap_tracks_player() -> bool:
 	var hud: CanvasLayer = main.get_node("HUD")
 	var minimap: Control = hud.get_node("Minimap")
 	var player: CharacterBody2D = main.get_node("Level01/Player")
-	player.global_position = Vector2(320, 184)
-	assert_true((minimap.player_map_position() - Vector2(52, 29.9)).length() < 0.05, "player dot follows the player on the map")
-	player.global_position = Vector2(960, 800)
-	assert_true((minimap.player_map_position() - Vector2(156, 130)).length() < 0.05, "player dot follows into the Power Station")
+	# Spawn (1560,1050) in the central corridor; Power Station (2400,1500).
+	player.global_position = Vector2(1560, 1050)
+	assert_true((minimap.player_map_position() - Vector2(84.5, 56.875)).length() < 0.05, "player dot follows the player on the map")
+	player.global_position = Vector2(2400, 1500)
+	assert_true((minimap.player_map_position() - Vector2(130, 81.25)).length() < 0.05, "player dot follows into the Power Station")
 	main.queue_free()
 	return true
 
@@ -1933,7 +2015,10 @@ func test_minimap_enemies_revealed_by_pulse() -> bool:
 	var robot: Node = main.get_node("Level01/SecurityRobot")
 	var scanner: Node = main.get_node("Level01/ScannerRobot")
 	assert_eq(minimap.revealed_enemy_count(), 0, "no enemy on the map before any pulse")
-	player.global_position = Vector2(320, 184)
+	# Pulse from just south of the SecurityRobot's post (2220,570): the
+	# robot is 80 px away (inside the 160 px pulse), the ScannerRobot in
+	# the Medical Wing is ~1190 px away (far outside it).
+	player.global_position = Vector2(2220, 650)
 	Input.action_press("radar_pulse")
 	for i in 20:
 		await physics_frame
@@ -1980,7 +2065,7 @@ func test_minimap_area_label() -> bool:
 	var main: Node = _load_main()
 	await process_frame
 	var hud: CanvasLayer = main.get_node("HUD")
-	assert_eq(hud.get_node("MinimapLabel").text, "کنترل مرکزی", "area label starts at Central Control")
+	assert_eq(hud.get_node("MinimapLabel").text, "راهروی مرکزی", "area label starts at the central corridor")
 	hud.set_minimap_area("بخش پزشکی")
 	assert_eq(hud.get_node("MinimapLabel").text, "بخش پزشکی", "area label follows the player")
 	main.queue_free()
@@ -1996,35 +2081,41 @@ func test_wall_texture_file() -> bool:
 	return true
 
 
+## Orion map (2026-11-30 rewrite): there are no Polygon2D wall visuals
+## and no AreaWalls node — the walls are the ShipWalls collision body
+## (segment-mode polygons traced from ship_map_data.gd) and the visual
+## is the ship_map.png render. The equivalent check: ShipWalls exists
+## with the traced polygons, and the ship texture is present as the visual.
 func test_wall_texture_applied() -> bool:
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
-	var tex: Texture2D = load("res://assets/sprites/environment/wall_metal.png")
-	# .tscn ring + alcove walls.
-	for node_name in ["Walls/WallTopVisual", "Walls/WallLeftVisual", "AlcoveWalls/WallVVisual", "AlcoveWalls/WallHLeftVisual", "AlcoveWalls/WallHRightVisual"]:
-		var poly: Polygon2D = level.get_node(node_name)
-		assert_true(poly.texture == tex, "textured wall visual: " + node_name)
-		assert_eq(poly.texture_repeat, CanvasItem.TEXTURE_REPEAT_ENABLED, "wall texture repeats: " + node_name)
-		assert_true(poly.color == Color.WHITE, "wall visual color is white (no dark multiply): " + node_name)
-	# Code-built area walls: every Polygon2D under AreaWalls is textured.
-	# The Medical Wing's own walls use the pack's wall tiles instead of
-	# wall_metal (2026-11-15); the rest keep wall_metal.
-	var med_h: Texture2D = load("res://assets/sprites/medical-wing/wall_h.png")
-	var med_v: Texture2D = load("res://assets/sprites/medical-wing/wall_v.png")
-	var area_walls: Node2D = level.get_node("AreaWalls")
-	var textured := 0
-	var med_textured := 0
-	for child in area_walls.get_children():
-		if child is Polygon2D:
-			var t: Texture2D = (child as Polygon2D).texture
-			if t == tex or t == med_h or t == med_v:
-				textured += 1
-			if t == med_h or t == med_v:
-				med_textured += 1
-	assert_true(textured >= 16, "code-built area walls textured (%d)" % textured)
-	assert_eq(med_textured, 5, "five Medical Wing wall visuals use the pack's wall tiles")
+	var ship_tex: Texture2D = load("res://assets/sprites/environment/ship_map.png")
+	var ship: Sprite2D = level.get_node("ShipMap")
+	assert_true(ship != null and ship.texture == ship_tex, "ship texture is the wall visual")
+	var map_data: GDScript = load("res://scripts/levels/ship_map_data.gd")
+	var outlines: Array = map_data.polygons(false)
+	var holes: Array = map_data.polygons(true)
+	var walls: Node = level.get_node_or_null("ShipWalls")
+	assert_true(walls != null, "ShipWalls built")
+	if walls == null:
+		level.queue_free()
+		return true
+	assert_eq((walls as StaticBody2D).collision_layer, 1, "ShipWalls on the wall layer")
+	var shapes: Array[CollisionPolygon2D] = []
+	for child in walls.get_children():
+		if child is CollisionPolygon2D:
+			shapes.append(child)
+	assert_eq(shapes.size(), outlines.size() + holes.size(), "one wall shape per traced polygon")
+	for shape in shapes:
+		assert_eq(shape.build_mode, CollisionPolygon2D.BUILD_SEGMENTS, "wall shapes are segments")
+		var matched := false
+		for poly in outlines + holes:
+			if shape.polygon == poly:
+				matched = true
+				break
+		assert_true(matched, "wall shape matches a traced polygon")
 	level.queue_free()
 	return true
 
@@ -2111,8 +2202,12 @@ func test_one_robot_per_area() -> bool:
 	root.add_child(level)
 	await process_frame
 	var rects: Array[Rect2] = [
-		Rect2(0, 0, 640, 368), Rect2(640, 0, 640, 368), Rect2(0, 368, 640, 368),
-		Rect2(640, 368, 640, 368), Rect2(640, 736, 640, 192),
+		# New ship AREAS, image px x3 (level_01.gd AREAS): Central Control
+		# (710,158,240,168), Research Lab (360,130,256,138), Medical Wing
+		# (342,412,264,182), Power Station (702,438,254,142), Comms Yard
+		# (1030,232,160,240). The corridor and pilot cabin have no robot.
+		Rect2(2130, 474, 720, 504), Rect2(1080, 390, 768, 414), Rect2(1026, 1236, 792, 546),
+		Rect2(2106, 1314, 762, 426), Rect2(3090, 696, 480, 720),
 	]
 	var enemies: Array = []
 	for node in get_nodes_in_group("enemies"):
@@ -2140,8 +2235,12 @@ func test_robots_patrol_own_area() -> bool:
 	root.add_child(level)
 	await process_frame
 	var rects: Array[Rect2] = [
-		Rect2(0, 0, 640, 368), Rect2(640, 0, 640, 368), Rect2(0, 368, 640, 368),
-		Rect2(640, 368, 640, 368), Rect2(640, 736, 640, 192),
+		# New ship AREAS, image px x3 (level_01.gd AREAS): Central Control
+		# (710,158,240,168), Research Lab (360,130,256,138), Medical Wing
+		# (342,412,264,182), Power Station (702,438,254,142), Comms Yard
+		# (1030,232,160,240). The corridor and pilot cabin have no robot.
+		Rect2(2130, 474, 720, 504), Rect2(1080, 390, 768, 414), Rect2(1026, 1236, 792, 546),
+		Rect2(2106, 1314, 762, 426), Rect2(3090, 696, 480, 720),
 	]
 	for node in get_nodes_in_group("enemies"):
 		if not level.is_ancestor_of(node):
@@ -2187,17 +2286,19 @@ func test_area_entry_shows_hint() -> bool:
 	var level: Node2D = main.get_node("Level01")
 	var hud: CanvasLayer = main.get_node("HUD")
 	var player: CharacterBody2D = level.get_node("Player")
-	player.global_position = Vector2(600, 256)
+	# Corridor -> Medical Wing through AutoDoor6 (world 1254,1224): walk
+	# south from (1254,1150); the Medical Wing rect starts at y=1236.
+	player.global_position = Vector2(1254, 1150)
 	player.velocity = Vector2.ZERO
 	await physics_frame
-	Input.action_press("move_right")
+	Input.action_press("move_down")
 	var entered := false
 	for i in 120:
 		await physics_frame
 		if level.current_area == "بخش پزشکی":
 			entered = true
 			break
-	Input.action_release("move_right")
+	Input.action_release("move_down")
 	assert_true(entered, "walking through the doorway enters Medical Wing")
 	assert_true(hud.get_node("HintLabel").text.contains("اسکنر"), "entering Medical Wing shows its robot hint")
 	main.queue_free()
