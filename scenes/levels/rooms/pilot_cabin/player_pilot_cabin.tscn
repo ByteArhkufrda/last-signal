@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/levels/rooms/pilot_cabin/player_pilot_cabin.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/levels/rooms/pilot_cabin/sprite_stack_pilot_cabin.gd" id="2_stack"]
-[ext_resource type="Texture2D" path="res://assets/sprites/characters/astronaut_stack.png" id="3_stack_sheet"]
+[ext_resource type="Texture2D" path="res://assets/sprites/characters/voidsuit_stack.png" id="3_stack_sheet"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_player"]
 size = Vector2(12, 14)

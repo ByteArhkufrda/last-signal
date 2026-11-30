@@ -2,10 +2,10 @@ extends Node2D
 ## Last Signal — sprite-stacked character renderer, central_corridor copy (2026-11-30).
 ## Verbatim copy of scripts/characters/sprite_stack.gd (room separation rule).
 ##
-## danielwh2/sprite-stacking: the astronaut is a horizontal strip of flat
+## danielwh2/sprite-stacking: the voidsuit is a horizontal strip of flat
 ## top-down slices (ground slice left, helmet slice right), carved from the
 ## front/side/back views of the user's sheet plus a drawn top view
-## (assets/sprites/characters/astronaut_stack.png, 32 slices of 21x18).
+## (assets/sprites/characters/voidsuit_stack.png, 32 slices of 15x13).
 ## Every frame the same loop runs, bottom to top: rotate the slice by
 ## `turn`, squash it vertically for the camera pitch, lift it 1 px.
 ## One sheet gives every heading in crisp pixels — the character turns

@@ -1,15 +1,15 @@
 extends SceneTree
-## Diagnostic: screenshot the astronaut sprite stack in the clinic,
+## Diagnostic: screenshot the voidsuit sprite stack in the clinic,
 ## one shot per heading. Run under Xvfb:
 ##   Xvfb :99 -screen 0 1920x1080x24 &
 ##   DISPLAY=:99 godot --path . --resolution 1920x1080 \
-##     --script res://scripts/tests/shot_astronaut_stack.gd
+##     --script res://scripts/tests/shot_voidsuit_stack.gd
 ## The player is placed at the mission wake cell (treatment centre,
 ## open floor); the mission is dormant (no menu), so nothing moves it.
 ## The stack turn is set directly; with no input the player is idle,
 ## so _update_stack_turn does not override it.
 
-const OUT_DIR := "/home/hatch/workspace/your_files/astronaut-player/work/renders/"
+const OUT_DIR := "/home/hatch/workspace/your_files/voidsuit-player/work/renders/"
 const MedbayMission := preload("res://scripts/systems/medbay_mission.gd")
 
 # name, turn (radians): down=0, right=-PI/2, up=-PI, left=+PI/2,
@@ -55,5 +55,5 @@ func _initialize() -> void:
 		var img: Image = root.get_texture().get_image()
 		img.save_png(path)
 		print("saved " + path)
-	print("astronaut stack shots saved")
+	print("voidsuit stack shots saved")
 	quit()

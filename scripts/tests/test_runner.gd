@@ -1619,7 +1619,7 @@ func test_player_stack_complete() -> bool:
 	assert_true(stack.get_script() != null, "Stack has a script")
 	var sheet: Texture2D = stack.sheet
 	assert_true(sheet != null, "Stack has a slice sheet")
-	assert_true(sheet.resource_path.ends_with("astronaut_stack.png"), "Stack sheet is the astronaut stack")
+	assert_true(sheet.resource_path.ends_with("voidsuit_stack.png"), "Stack sheet is the voidsuit stack")
 	assert_eq(stack.slices, 32, "Stack has 32 slices")
 	assert_eq(sheet.get_width() % stack.slices, 0, "sheet width divides evenly by slices")
 	assert_eq(stack.squash, 0.75, "Stack squash is 0.75")
@@ -2510,7 +2510,7 @@ func test_stack_slices_vary_with_height() -> bool:
 	# the stacking equivalent of the old "side walk uses profile frames"
 	# check: the figure presents different art at different heights and
 	# headings instead of one flat pose.
-	var sheet: Texture2D = load("res://assets/sprites/characters/astronaut_stack.png")
+	var sheet: Texture2D = load("res://assets/sprites/characters/voidsuit_stack.png")
 	var img: Image = sheet.get_image()
 	var w := img.get_width()
 	var h := img.get_height()
@@ -2526,23 +2526,41 @@ func test_stack_slices_vary_with_height() -> bool:
 		counts.append(n)
 	assert_true(counts.max() - counts.min() > 10, "slices vary with height (boots/torso/helmet differ)")
 	assert_true(counts[0] > 0 and counts[31] > 0, "ground and top slices are non-empty")
-	# An upper slice carries the helmet's blue visor; the ground slice
-	# (boots) carries none.
-	var upper_has_blue := false
+	# The voidsuit's upper slices carry its red shell (r>100, g<60, b<60);
+	# the ground slice (boots) carries none. Its mid slices carry the
+	# gold chest trim (r>180, g>120, b<100); upper and ground slices do
+	# not — so the colours, not just the silhouettes, vary with height.
+	var upper_has_red := false
 	for z in range(24, 32):
 		for y in h:
 			for x in sw:
 				var c: Color = img.get_pixel(z * sw + x, y)
-				if c.b > 0.5 and c.b > c.r + 0.2:
-					upper_has_blue = true
-	assert_true(upper_has_blue, "upper slices have the blue visor")
-	var ground_has_blue := false
+				if c.r > 0.4 and c.g < 0.24 and c.b < 0.24:
+					upper_has_red = true
+	assert_true(upper_has_red, "upper slices have the red voidsuit shell")
+	var ground_has_red := false
 	for y in h:
 		for x in sw:
 			var c: Color = img.get_pixel(x, y)
-			if c.b > 0.5 and c.b > c.r + 0.2:
-				ground_has_blue = true
-	assert_true(not ground_has_blue, "ground slice has no blue visor")
+			if c.r > 0.4 and c.g < 0.24 and c.b < 0.24:
+				ground_has_red = true
+	assert_true(not ground_has_red, "ground slice has no red shell")
+	var mid_has_gold := false
+	for z in range(8, 24):
+		for y in h:
+			for x in sw:
+				var c2: Color = img.get_pixel(z * sw + x, y)
+				if c2.r > 0.7 and c2.g > 0.47 and c2.b < 0.4:
+					mid_has_gold = true
+	assert_true(mid_has_gold, "mid slices have the gold chest trim")
+	var upper_has_gold := false
+	for z in range(24, 32):
+		for y in h:
+			for x in sw:
+				var c3: Color = img.get_pixel(z * sw + x, y)
+				if c3.r > 0.7 and c3.g > 0.47 and c3.b < 0.4:
+					upper_has_gold = true
+	assert_true(not upper_has_gold, "upper slices have no gold trim")
 	return true
 
 
