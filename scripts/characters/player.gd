@@ -93,6 +93,14 @@ signal pulse_emitted(origin: Vector2, max_radius: float)
 
 ## True while the body is actually moving (after collision resolution).
 var is_moving: bool = false
+## NEW GAME, missions 1-2: true while a first-person puzzle panel is
+## open — movement, E-interact and radar are ignored (the panel owns
+## the keyboard). Set by MedbayMission; the stale suite never sets it.
+var input_frozen: bool = false
+## NEW GAME, missions 1-2: dizziness 0..1 (0.7 at wake, 0 after the
+## medicine). Drives the slow camera sway in _update_look_ahead.
+## Set by MedbayMission; 0 by default, so the old game is unaffected.
+var sway_strength: float = 0.0
 
 ## Last cardinal facing direction ("down", "up", "left", "right").
 ## Idle animations use this, so stopping keeps the direction faced.
@@ -155,7 +163,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var input_dir: Vector2 = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var input_dir: Vector2 = Vector2.ZERO if input_frozen else Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var target: Vector2 = compute_target_velocity(input_dir, speed)
 	if input_dir != Vector2.ZERO:
 		velocity = velocity.move_toward(target, acceleration * delta)
@@ -169,8 +177,9 @@ func _physics_process(delta: float) -> void:
 	_prev_position = global_position
 	is_moving = _real_velocity.length() > 10.0
 	_update_animation()
-	_update_interaction()
-	_update_radar(delta)
+	if not input_frozen:
+		_update_interaction()
+		_update_radar(delta)
 	_update_battery(delta)
 	_update_bob(delta)
 	_update_look_ahead(delta)
@@ -358,6 +367,11 @@ func _update_look_ahead(delta: float) -> void:
 	var desired := Vector2.ZERO
 	if velocity.length() > 20.0:
 		desired = velocity.normalized() * look_ahead_distance
+	# Dizziness sway (missions 1-2): a slow drift on top of the
+	# look-ahead, scaled by sway_strength (0 = off, as before).
+	if sway_strength > 0.0:
+		var t := Time.get_ticks_msec() / 1000.0
+		desired += Vector2(sin(t * 0.9) * 5.0, cos(t * 0.7) * 4.0) * sway_strength
 	camera.offset = camera.offset.lerp(desired, look_ahead_speed * delta)
 
 
