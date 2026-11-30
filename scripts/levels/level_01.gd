@@ -17,13 +17,19 @@ extends Node2D
 ##   storage, rest, rear, cryo, psychology)
 ##   rearranged as rigid units and scaled 0.60 into the clinic
 ##   (بخش پزشکی); see _build_medbay().
+## - Lab block (2026-12-01): seventeen Research Lab areas rearranged
+##   as rigid units and scaled 0.45 into the laboratory
+##   (آزمایشگاه تحقیقاتی); see _build_lab().
 ## The level contains no puzzles or robots: only the player, the
-## walls, the automatic doors, and the medbay clinic block.
+## walls, the automatic doors, and the medbay clinic and lab blocks.
 
 const MapData := preload("res://scripts/levels/ship_map_data.gd")
 const MedbayData := preload("res://scripts/levels/medbay_clinic_data.gd")
+const LabData := preload("res://scripts/levels/lab_block_data.gd")
 const FLOOR_MEDBAY_TEXTURE: Texture2D = preload("res://assets/sprites/medbay/floor_medbay.png")
 const WALL_SHEET_TEXTURE: Texture2D = preload("res://assets/sprites/medbay/wall_sheet.png")
+const FLOOR_LAB_TEXTURE: Texture2D = preload("res://assets/sprites/lab/floor_lab.png")
+const WALL_LAB_SHEET_TEXTURE: Texture2D = preload("res://assets/sprites/lab/wall_sheet.png")
 const DOOR_SCENE: PackedScene = preload("res://scenes/interaction/door.tscn")
 const FX_RING_SCENE: PackedScene = preload("res://scenes/effects/fx_ring.tscn")
 const SHIP_TEXTURE: Texture2D = preload("res://assets/sprites/environment/ship_map.png")
@@ -76,6 +82,7 @@ func _ready() -> void:
 	_build_ship_visual()
 	_build_walls()
 	_build_medbay()
+	_build_lab()
 	_build_doors()
 	_apply_camera_limits()
 	# NEW GAME, missions 1-2: the mission controller spawns only when
@@ -288,6 +295,124 @@ func _build_medbay() -> void:
 			sprite2.name = "Decor_%s_%d" % [key, i]
 			sprite2.texture = tex
 			sprite2.position = pos
+			sprite2.scale = Vector2.ONE * s
+			props_layer.add_child(sprite2)
+
+
+## Lab block (2026-12-01): seventeen Research Lab areas (xenobiology,
+## ordnance, explab, robotics, RD office, genetics, lab, ordnance
+## storage, testlab, firing range, breakroom, mechbay, cytology,
+## checkpoint, server, burn chamber, freezer chamber) extracted from
+## the SPLURT BoxStation map, rearranged as rigid units and scaled
+## 0.45 into the laboratory (آزمایشگاه تحقیقاتی); see _build_lab()
+## and scripts/levels/lab_block_data.gd. At the medbay's 0.60 the
+## slot holds only 712 walkable cells; a 240 s search at 0.50 placed
+## only 8/17 pieces. At 0.45 the slot holds 1251 and the search found
+## a full connected placement in 6 passes — so the lab is drawn at
+## 0.45, the whole lab smaller rather than half the lab at medbay
+## scale. The R corridor (137 cells, 25 items) and the 31 no-area
+## props are not part of this block; the mobs are not placed (the
+## assembled level has no mobs). Z-order: floor -5 (over the ship map
+## at -10), walls/props -1 (under the player at 0).
+## Verified (see test_lab_block.gd): 948/948 placed cells sit inside
+## the laboratory's real walkable shape (rasterized from the ship
+## polygons). Both door gaps stay clear of block walls.
+func _build_lab() -> void:
+	var s: float = LabData.LAB_SCALE
+	var block := Node2D.new()
+	block.name = "LabBlock"
+	add_child(block)
+	# Floor: one sprite per placed MAP cell, cut from the floor art.
+	var floor_layer := Node2D.new()
+	floor_layer.name = "LabFloor"
+	floor_layer.z_index = -5
+	block.add_child(floor_layer)
+	for letter in LabData.LAB_PARTS:
+		for cell in LabData.part_cells(letter):
+			var cx: int = cell.x
+			var cy: int = cell.y
+			var src: Vector2i = LabData.cell_source(cell)
+			var tex := AtlasTexture.new()
+			tex.atlas = FLOOR_LAB_TEXTURE
+			tex.region = Rect2(src.x * LabData.CELL, src.y * LabData.CELL, LabData.CELL, LabData.CELL)
+			var spr := Sprite2D.new()
+			spr.name = "Cell_%s_%d_%d" % [letter, cx, cy]
+			spr.texture = tex
+			spr.position = LabData.to_world(Vector2(cx * LabData.CELL + LabData.CELL / 2, cy * LabData.CELL + LabData.CELL / 2))
+			spr.scale = Vector2.ONE * s
+			floor_layer.add_child(spr)
+	# Walls: the block's own perimeter walls as merged rects
+	# (collision) + one real SS13 wall sprite per wall cell.
+	var walls := StaticBody2D.new()
+	walls.name = "LabWalls"
+	walls.collision_layer = 1
+	walls.collision_mask = 0
+	walls.z_index = -1
+	block.add_child(walls)
+	for r in LabData.perimeter_wall_rects():
+		var wr: Rect2 = LabData.to_world_rect(r)
+		var shape := CollisionShape2D.new()
+		var rect := RectangleShape2D.new()
+		rect.size = wr.size
+		shape.shape = rect
+		shape.position = wr.get_center()
+		walls.add_child(shape)
+	for cell in LabData.perimeter_wall_cells():
+		var cx: int = cell.x
+		var cy: int = cell.y
+		var row: int = LabData.wall_sheet_row(cx, cy)
+		var tex := AtlasTexture.new()
+		tex.atlas = WALL_LAB_SHEET_TEXTURE
+		tex.region = Rect2(0, row * LabData.CELL, LabData.CELL, LabData.CELL)
+		var spr := Sprite2D.new()
+		spr.name = "Wall_%d_%d" % [cx, cy]
+		spr.texture = tex
+		spr.position = LabData.to_world(Vector2(cx * LabData.CELL + LabData.CELL / 2, cy * LabData.CELL + LabData.CELL / 2))
+		spr.scale = Vector2.ONE * s
+		walls.add_child(spr)
+	# Props: the 701 PROPS rows whose centre cell is a placed part,
+	# at their exact source positions, moved with their part's
+	# rigid transform (scaled). Solid props get a 32x32 (scaled)
+	# collision rect, like the source room; tall sprites (closets,
+	# chambers, railings) hang above their body centre by
+	# SPRITE_Y_OFFSET so their bottom edge lands on the cell's
+	# bottom edge.
+	var props_layer := Node2D.new()
+	props_layer.name = "LabProps"
+	props_layer.z_index = -1
+	block.add_child(props_layer)
+	var lab_props: Array = LabData.lab_props()
+	for i in range(lab_props.size()):
+		var prow: Array = lab_props[i]
+		var key: String = prow[0]
+		var pos: Vector2 = LabData.to_world(LabData.transform_point(LabData.prop_part(prow), Vector2(prow[1], prow[2])))
+		var solid: bool = prow[3]
+		var tex: Texture2D = load(LabData.PROP_TEXTURES[key])
+		var yoff: float = 0.0
+		if LabData.SPRITE_Y_OFFSET.has(key):
+			yoff = float(LabData.SPRITE_Y_OFFSET[key]) * s
+		if solid:
+			var body := StaticBody2D.new()
+			body.name = "Prop_%s_%d" % [key, i]
+			body.position = pos
+			body.collision_layer = 1
+			body.collision_mask = 0
+			var sprite := Sprite2D.new()
+			sprite.texture = tex
+			sprite.scale = Vector2.ONE * s
+			sprite.position = Vector2(0, yoff)
+			body.add_child(sprite)
+			var shape := CollisionShape2D.new()
+			var rect := RectangleShape2D.new()
+			rect.size = Vector2(LabData.CELL, LabData.CELL) * s
+			shape.shape = rect
+			body.add_child(shape)
+			block.add_child(body)
+		else:
+			var sprite2 := Sprite2D.new()
+			sprite2.name = "Decor_%s_%d" % [key, i]
+			sprite2.texture = tex
+			sprite2.position = pos + Vector2(0, yoff)
 			sprite2.scale = Vector2.ONE * s
 			props_layer.add_child(sprite2)
 
