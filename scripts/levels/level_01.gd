@@ -27,6 +27,7 @@ const MapData := preload("res://scripts/levels/ship_map_data.gd")
 const MedbayData := preload("res://scripts/levels/medbay_clinic_data.gd")
 const LabData := preload("res://scripts/levels/lab_block_data.gd")
 const MedbayMissionScript := preload("res://scripts/systems/medbay_mission.gd")
+const LabPuzzlesMissionScript := preload("res://scripts/systems/lab_puzzles_mission.gd")
 const FLOOR_MEDBAY_TEXTURE: Texture2D = preload("res://assets/sprites/medbay/floor_medbay.png")
 const WALL_SHEET_TEXTURE: Texture2D = preload("res://assets/sprites/medbay/wall_sheet.png")
 const FLOOR_LAB_TEXTURE: Texture2D = preload("res://assets/sprites/lab/floor_lab.png")
@@ -93,6 +94,11 @@ func _ready() -> void:
 	var medbay_mission := MedbayMissionScript.new()
 	medbay_mission.name = "MedbayMissions"
 	add_child(medbay_mission)
+	# ORION lab puzzles 1-3: same dormancy rule as the medbay
+	# mission (spawns only when MedbayMission.new_game_enabled).
+	var lab_mission := LabPuzzlesMissionScript.new()
+	lab_mission.name = "LabPuzzles"
+	add_child(lab_mission)
 	_wire_interactables()
 	current_area = _area_name_at(player.global_position)
 	player.pulse_emitted.connect(_on_pulse_for_minimap)
