@@ -154,6 +154,7 @@ func test_interact_action_exists() -> bool:
 
 
 func test_interactables_present() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
@@ -163,7 +164,7 @@ func test_interactables_present() -> bool:
 		# Switches/terminals are grandchildren (children of their panels).
 		if level.is_ancestor_of(node):
 			count += 1
-	assert_eq(count, 19, "level has 19 interactables (6 consoles + 1 door + 1 visible pickup + 3 switches + 3 terminals + 1 fuse box + 3 towers + 1 transmit console)")
+	assert_eq(count, 18, "level has 18 interactables (6 consoles + 1 visible pickup + 3 switches + 3 terminals + 1 fuse box + 3 towers + 1 transmit console)")
 	level.queue_free()
 	return true
 
@@ -209,13 +210,15 @@ func test_floor_variation() -> bool:
 
 
 func test_console_interact() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
 	var player: CharacterBody2D = level.get_node("Player")
 	var console: Node2D = level.get_node("ConsoleA")
-	player.global_position = Vector2(120, 130)
+	# ConsoleA stands at (2190, 690) under Tower 1; stand 24 px east of it.
+	player.global_position = Vector2(2214, 690)
 	for i in 5:
 		await physics_frame
 	assert_true(player._current_interactable == console, "console is the nearest interactable")
@@ -261,6 +264,7 @@ func test_door_toggle() -> bool:
 
 
 func test_hud_prompt() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	var main: Node = scene.instantiate()
 	root.add_child(main)
@@ -268,12 +272,14 @@ func test_hud_prompt() -> bool:
 	var hud: CanvasLayer = main.get_node("HUD")
 	var prompt: Label = hud.get_node("PromptLabel")
 	var player: CharacterBody2D = main.get_node("Level01/Player")
-	player.global_position = Vector2(120, 130)
+	# ConsoleA (2190, 690): stand 24 px east of it.
+	player.global_position = Vector2(2214, 690)
 	for i in 5:
 		await physics_frame
 	assert_true(prompt.visible, "HUD prompt visible near console")
 	assert_true(prompt.text.contains("استفاده از کنسول"), "HUD prompt names the console")
-	player.global_position = Vector2(320, 240)
+	# Spawn (1560, 1050) is far from every interactable.
+	player.global_position = Vector2(1560, 1050)
 	for i in 5:
 		await physics_frame
 	assert_true(not prompt.visible, "HUD prompt hidden when far from interactables")
@@ -304,6 +310,7 @@ func test_hidden_objects_start_hidden() -> bool:
 
 
 func test_pulse_reveals_near_hidden() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
@@ -311,7 +318,9 @@ func test_pulse_reveals_near_hidden() -> bool:
 	var player: CharacterBody2D = level.get_node("Player")
 	var near_cache: Node2D = level.get_node("HiddenEnergyCell")
 	var far_cache: Node2D = level.get_node("HiddenBattery")
-	player.global_position = Vector2(96, 240)
+	# HiddenEnergyCell (2200, 760): pulse 40 px north of it. HiddenBattery
+	# (1740, 450) is ~530 px away, far beyond the 160 px radar radius.
+	player.global_position = Vector2(2200, 720)
 	Input.action_press("radar_pulse")
 	for i in 20:
 		await physics_frame
@@ -398,6 +407,7 @@ func test_enemy_patrols() -> bool:
 
 
 func test_enemy_investigates_pulse() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
@@ -407,8 +417,12 @@ func test_enemy_investigates_pulse() -> bool:
 	# The previous test's level is freed on the first idle frame; until then
 	# its player overlaps this one at the spawn and physics pushes this
 	# player aside. Reset the position after that frame so the pulse origin
-	# is exactly the spawn.
-	player.global_position = Vector2(320, 184)
+	# is exact.
+	# SecurityRobot patrols (2220, 570)-(2640, 640). The pulse origin
+	# (2220, 720) is 150 px south of its start: outside its 100 px vision
+	# (so it investigates instead of chasing) but inside the 160 px radar
+	# radius (so investigate() reacts at all).
+	player.global_position = Vector2(2220, 720)
 	for i in 2:
 		await physics_frame
 	Input.action_press("radar_pulse")
@@ -416,25 +430,28 @@ func test_enemy_investigates_pulse() -> bool:
 		await physics_frame
 	Input.action_release("radar_pulse")
 	assert_eq(enemy.state, E_INVESTIGATE, "enemy investigates the radar pulse")
-	assert_true(enemy._investigate_target.distance_to(Vector2(320, 184)) < 1.0, "investigate target is the pulse origin")
+	assert_true(enemy._investigate_target.distance_to(Vector2(2220, 720)) < 1.0, "investigate target is the pulse origin")
 	level.queue_free()
 	return true
 
 
 func test_enemy_chases_when_player_visible() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
 	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
-	var points: Array[Vector2] = [Vector2(300, 120)]
+	# Patrol point inside the Central Control patrol band, clear of the
+	# tower row; the player stands 60 px east of it in plain sight.
+	var points: Array[Vector2] = [Vector2(2300, 600)]
 	enemy.patrol_points = points
 	for i in 150:
 		await physics_frame
-		if enemy.global_position.distance_to(Vector2(300, 120)) < 10.0:
+		if enemy.global_position.distance_to(Vector2(2300, 600)) < 10.0:
 			break
 	var player: CharacterBody2D = level.get_node("Player")
-	player.global_position = Vector2(360, 120)
+	player.global_position = Vector2(2360, 600)
 	for i in 30:
 		await physics_frame
 	assert_eq(enemy.state, E_CHASE, "enemy chases the player in plain sight")
@@ -443,23 +460,26 @@ func test_enemy_chases_when_player_visible() -> bool:
 
 
 func test_enemy_loses_player() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
 	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
-	var points: Array[Vector2] = [Vector2(300, 120)]
+	var points: Array[Vector2] = [Vector2(2300, 600)]
 	enemy.patrol_points = points
 	for i in 150:
 		await physics_frame
-		if enemy.global_position.distance_to(Vector2(300, 120)) < 10.0:
+		if enemy.global_position.distance_to(Vector2(2300, 600)) < 10.0:
 			break
 	var player: CharacterBody2D = level.get_node("Player")
-	player.global_position = Vector2(360, 120)
+	player.global_position = Vector2(2360, 600)
 	for i in 30:
 		await physics_frame
 	assert_eq(enemy.state, E_CHASE, "enemy chases before the escape")
-	player.global_position = Vector2(560, 40)
+	# Escape to the spawn in the central corridor, ~870 px away and out
+	# of the robot's vision and lose radius.
+	player.global_position = Vector2(1560, 1050)
 	for i in 180:
 		await physics_frame
 	assert_eq(enemy.state, E_PATROL, "enemy gives up and returns to patrol after losing sight")
@@ -489,6 +509,7 @@ func test_enemy_does_not_see_through_walls() -> bool:
 
 
 func test_player_caught_respawn() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
@@ -498,13 +519,14 @@ func test_player_caught_respawn() -> bool:
 	player.global_position = enemy.global_position + Vector2(10, 0)
 	for i in 10:
 		await physics_frame
-	assert_true(player.global_position.distance_to(Vector2(320, 184)) < 5.0, "caught player respawns at the entrance")
+	assert_true(player.global_position.distance_to(Vector2(1560, 1050)) < 5.0, "caught player respawns at the entrance")
 	assert_eq(enemy.state, E_PATROL, "enemy returns to patrol after a catch")
 	level.queue_free()
 	return true
 
 
 func test_battery_drains() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
@@ -552,22 +574,26 @@ func test_radar_blocked_when_battery_low() -> bool:
 
 
 func test_hidden_pickup_collects() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
 	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
-	var far_points: Array[Vector2] = [Vector2(520, 120)]
+	# Send the robot to the far end of the Comms Yard so it cannot catch
+	# the player mid-test.
+	var far_points: Array[Vector2] = [Vector2(3300, 1200)]
 	enemy.patrol_points = far_points
 	var player: CharacterBody2D = level.get_node("Player")
 	var cache: Node2D = level.get_node("HiddenEnergyCell")
-	player.global_position = Vector2(96, 240)
+	# HiddenEnergyCell (2200, 760): pulse 40 px north of it.
+	player.global_position = Vector2(2200, 720)
 	Input.action_press("radar_pulse")
 	for i in 20:
 		await physics_frame
 	Input.action_release("radar_pulse")
 	assert_true(cache.is_revealed, "cache revealed by the pulse")
-	player.global_position = Vector2(96, 280)
+	player.global_position = Vector2(2200, 760)
 	for i in 5:
 		await physics_frame
 	assert_true(player._current_interactable == cache, "revealed cache is interactable")
@@ -583,16 +609,19 @@ func test_hidden_pickup_collects() -> bool:
 
 
 func test_visible_pickup_collects() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
 	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
-	var far_points: Array[Vector2] = [Vector2(120, 120)]
+	# Park the robot at the far corner of its own patrol rect.
+	var far_points: Array[Vector2] = [Vector2(2640, 640)]
 	enemy.patrol_points = far_points
 	var player: CharacterBody2D = level.get_node("Player")
 	var pickup: Node2D = level.get_node("VisiblePickup")
-	player.global_position = Vector2(120, 320)
+	# VisiblePickup stands at (2280, 750).
+	player.global_position = Vector2(2280, 750)
 	for i in 5:
 		await physics_frame
 	assert_true(player._current_interactable == pickup, "visible pickup is interactable")
@@ -607,6 +636,7 @@ func test_visible_pickup_collects() -> bool:
 
 
 func test_hud_battery_and_inventory() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	var main: Node = scene.instantiate()
 	root.add_child(main)
@@ -615,14 +645,15 @@ func test_hud_battery_and_inventory() -> bool:
 	var bar: ProgressBar = hud.get_node("BatteryBar")
 	var label: Label = hud.get_node("InventoryLabel")
 	var enemy: CharacterBody2D = main.get_node("Level01/SecurityRobot")
-	var far_points: Array[Vector2] = [Vector2(120, 120)]
+	var far_points: Array[Vector2] = [Vector2(2640, 640)]
 	enemy.patrol_points = far_points
 	var player: CharacterBody2D = main.get_node("Level01/Player")
 	for i in 3:
 		await physics_frame
 	assert_true(bar.value > 99.0 and bar.value <= 100.0, "HUD battery bar shows the charge")
 	assert_eq(label.text, "وسایل: —", "HUD inventory starts empty")
-	player.global_position = Vector2(120, 320)
+	# VisiblePickup stands at (2280, 750).
+	player.global_position = Vector2(2280, 750)
 	for i in 5:
 		await physics_frame
 	Input.action_press("interact")
@@ -656,13 +687,16 @@ func test_breaker_wrong_order_resets() -> bool:
 
 
 func test_breaker_correct_order_solves() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
 	var panel: StaticBody2D = level.get_node("BreakerPanel")
 	var player: CharacterBody2D = level.get_node("Player")
-	for pos in [Vector2(64, 204), Vector2(64, 180), Vector2(64, 228)]:
+	# BreakerPanel (2160, 705); switches stand 24 px west of the panel:
+	# order 2, 1, 3 = middle, top, bottom.
+	for pos in [Vector2(2136, 705), Vector2(2136, 681), Vector2(2136, 729)]:
 		player.global_position = pos
 		for i in 5:
 			await physics_frame
@@ -673,7 +707,7 @@ func test_breaker_correct_order_solves() -> bool:
 	assert_true(panel.is_solved, "switches 2, 1, 3 solve the breaker panel")
 	assert_eq(level._puzzles_solved, 1, "level counts the solved puzzle")
 	assert_true(panel.switch2.is_on, "switches stay on after solving")
-	player.global_position = Vector2(64, 204)
+	player.global_position = Vector2(2136, 705)
 	for i in 5:
 		await physics_frame
 	Input.action_press("interact")
@@ -686,14 +720,16 @@ func test_breaker_correct_order_solves() -> bool:
 
 
 func test_wire_panel_solves() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
 	var panel: StaticBody2D = level.get_node("WirePanel")
 	var player: CharacterBody2D = level.get_node("Player")
+	# WirePanel (2805, 705); terminals stand 24 px east of the panel.
 	for round in 2:
-		for pos in [Vector2(576, 180), Vector2(576, 204), Vector2(576, 228)]:
+		for pos in [Vector2(2829, 681), Vector2(2829, 705), Vector2(2829, 729)]:
 			player.global_position = pos
 			for i in 5:
 				await physics_frame
@@ -730,6 +766,7 @@ func test_fuse_box_needs_fuse() -> bool:
 
 
 func test_fuse_box_solves_with_fuse() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
@@ -737,7 +774,8 @@ func test_fuse_box_solves_with_fuse() -> bool:
 	var box: StaticBody2D = level.get_node("FuseBox")
 	var player: CharacterBody2D = level.get_node("Player")
 	player.add_item("fuse", 1, 0.0)
-	player.global_position = Vector2(320, 312)
+	# FuseBox (2460, 750): stand 24 px north of it.
+	player.global_position = Vector2(2460, 726)
 	for i in 5:
 		await physics_frame
 	Input.action_press("interact")
@@ -752,19 +790,22 @@ func test_fuse_box_solves_with_fuse() -> bool:
 
 
 func test_fuse_pickup_collects() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
 	var player: CharacterBody2D = level.get_node("Player")
 	var fuse: Node2D = level.get_node("HiddenFuse")
-	player.global_position = Vector2(576, 180)
+	# HiddenFuse (2700, 660): pulse 80 px west of it, inside the 160 px
+	# radar radius.
+	player.global_position = Vector2(2620, 660)
 	Input.action_press("radar_pulse")
 	for i in 20:
 		await physics_frame
 	Input.action_release("radar_pulse")
 	assert_true(fuse.is_revealed, "pulse reveals the hidden fuse")
-	player.global_position = Vector2(600, 100)
+	player.global_position = Vector2(2700, 660)
 	for i in 5:
 		await physics_frame
 	Input.action_press("interact")
@@ -778,6 +819,7 @@ func test_fuse_pickup_collects() -> bool:
 
 
 func test_hud_puzzle_counter() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	var main: Node = scene.instantiate()
 	root.add_child(main)
@@ -786,7 +828,8 @@ func test_hud_puzzle_counter() -> bool:
 	var label: Label = hud.get_node("PuzzlesLabel")
 	var player: CharacterBody2D = main.get_node("Level01/Player")
 	assert_eq(label.text, "پازل‌های حل‌شده: 0/3", "HUD puzzle counter starts at 0/3")
-	for pos in [Vector2(64, 204), Vector2(64, 180), Vector2(64, 228)]:
+	# Breaker order 2, 1, 3: switches stand 24 px west of the panel.
+	for pos in [Vector2(2136, 705), Vector2(2136, 681), Vector2(2136, 729)]:
 		player.global_position = pos
 		for i in 5:
 			await physics_frame
@@ -797,6 +840,28 @@ func test_hud_puzzle_counter() -> bool:
 	assert_eq(label.text, "پازل‌های حل‌شده: 1/3", "HUD counter updates when a puzzle is solved")
 	main.queue_free()
 	return true
+
+
+## Test isolation: free levels leaked by aborted tests.
+##
+## An aborted test never reaches its queue_free, so its whole level stays
+## in the tree. The leaked level's interactables sit at the same positions
+## as the fresh level's, and the nearest-interactable search ties on the
+## leaked copies — E presses then hit the leaked level instead of the one
+## under test, and its player overlaps the fresh one at the spawn. (The
+## aborting tests are the old camera-limits / floor / door tests, which
+## crash on nodes the Orion map no longer has; they are being rewritten
+## separately. Once they are fixed this finds nothing and is a no-op.)
+## Match by script, not by name: Godot auto-renames a duplicate root to
+## "@Node2D@NN", so a name check misses every leak after the first.
+## Call it first in every test that builds a level. New helper, used only
+## by the T1 tests; the shared helpers below are untouched.
+func _free_leaked_levels() -> void:
+	for node in root.get_children():
+		var s: Script = node.get_script()
+		if s != null and (s.resource_path == "res://scripts/levels/level_01.gd" or s.resource_path == "res://scripts/main.gd"):
+			node.queue_free()
+	await process_frame
 
 
 func _teleport_and_press(player: CharacterBody2D, pos: Vector2) -> void:
@@ -832,7 +897,8 @@ func test_tower_blocked_without_power() -> bool:
 	await process_frame
 	var tower: StaticBody2D = level.get_node("Tower1")
 	var player: CharacterBody2D = level.get_node("Player")
-	await _teleport_and_press(player, Vector2(80, 72))
+	# Tower1 (2190, 610): stand 24 px south of it.
+	await _teleport_and_press(player, Vector2(2190, 634))
 	assert_true(tower.is_active == false, "tower stays offline before its puzzle is solved")
 	assert_true(tower.power_restored == false, "tower has no power yet")
 	level.queue_free()
@@ -840,6 +906,7 @@ func test_tower_blocked_without_power() -> bool:
 
 
 func test_tower_activates_after_puzzle() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
@@ -848,11 +915,12 @@ func test_tower_activates_after_puzzle() -> bool:
 	var tower2: StaticBody2D = level.get_node("Tower2")
 	var mission: Node = level.get_node("Mission")
 	var player: CharacterBody2D = level.get_node("Player")
-	for pos in [Vector2(64, 204), Vector2(64, 180), Vector2(64, 228)]:
+	# Breaker order 2, 1, 3: switches stand 24 px west of the panel.
+	for pos in [Vector2(2136, 705), Vector2(2136, 681), Vector2(2136, 729)]:
 		await _teleport_and_press(player, pos)
 	assert_true(tower1.power_restored, "solving the breaker powers Tower 1")
 	assert_true(tower2.power_restored == false, "Tower 2 is still unpowered")
-	await _teleport_and_press(player, Vector2(80, 72))
+	await _teleport_and_press(player, Vector2(2190, 634))
 	assert_true(tower1.is_active, "powered tower activates on interact")
 	assert_eq(mission.towers_active, 1, "mission counts the active tower")
 	level.queue_free()
@@ -860,6 +928,7 @@ func test_tower_activates_after_puzzle() -> bool:
 
 
 func test_mission_objectives_advance() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
@@ -867,7 +936,23 @@ func test_mission_objectives_advance() -> bool:
 	var mission: Node = level.get_node("Mission")
 	var player: CharacterBody2D = level.get_node("Player")
 	assert_true(mission.current_text().contains("وصل کردن برق"), "mission starts on the puzzles stage")
-	await _complete_mission_flow(level, player)
+	# Mission flow, inlined here with the new-map positions: the shared
+	# _complete_mission_flow helper still holds the old level's
+	# coordinates (see report-t1.md). The robot's vision is disabled,
+	# exactly as the helper did: these tests cover mission logic, not
+	# stealth.
+	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
+	enemy.player = null
+	# Breaker order 2, 1, 3; wire terminals x2; fuse; then the 3 towers.
+	for pos in [Vector2(2136, 705), Vector2(2136, 681), Vector2(2136, 729)]:
+		await _teleport_and_press(player, pos)
+	for round in 2:
+		for pos in [Vector2(2829, 681), Vector2(2829, 705), Vector2(2829, 729)]:
+			await _teleport_and_press(player, pos)
+	player.add_item("fuse", 1, 0.0)
+	await _teleport_and_press(player, Vector2(2460, 726))
+	for pos in [Vector2(2190, 634), Vector2(2460, 634), Vector2(2760, 634)]:
+		await _teleport_and_press(player, pos)
 	assert_eq(mission.towers_active, 3, "all 3 towers active")
 	assert_true(mission.current_text().contains("سیگنال"), "mission advances to the transmit stage")
 	level.queue_free()
@@ -875,14 +960,32 @@ func test_mission_objectives_advance() -> bool:
 
 
 func test_transmission_completes_mission() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
 	var mission: Node = level.get_node("Mission")
 	var player: CharacterBody2D = level.get_node("Player")
-	await _complete_mission_flow(level, player)
-	await _teleport_and_press(player, Vector2(320, 124))
+	# Mission flow, inlined here with the new-map positions: the shared
+	# _complete_mission_flow helper still holds the old level's
+	# coordinates (see report-t1.md). The robot's vision is disabled,
+	# exactly as the helper did: these tests cover mission logic, not
+	# stealth.
+	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
+	enemy.player = null
+	# Breaker order 2, 1, 3; wire terminals x2; fuse; then the 3 towers.
+	for pos in [Vector2(2136, 705), Vector2(2136, 681), Vector2(2136, 729)]:
+		await _teleport_and_press(player, pos)
+	for round in 2:
+		for pos in [Vector2(2829, 681), Vector2(2829, 705), Vector2(2829, 729)]:
+			await _teleport_and_press(player, pos)
+	player.add_item("fuse", 1, 0.0)
+	await _teleport_and_press(player, Vector2(2460, 726))
+	for pos in [Vector2(2190, 634), Vector2(2460, 634), Vector2(2760, 634)]:
+		await _teleport_and_press(player, pos)
+	# TransmitConsole (2460, 690): stand 24 px south of it.
+	await _teleport_and_press(player, Vector2(2460, 714))
 	assert_true(mission.is_complete, "transmitting with all towers online completes the mission")
 	assert_eq(mission.current_text(), "مأموریت کامل شد!", "mission text after completion")
 	level.queue_free()
@@ -904,6 +1007,7 @@ func test_transmit_blocked_early() -> bool:
 
 
 func test_hud_objective() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	var main: Node = scene.instantiate()
 	root.add_child(main)
@@ -912,7 +1016,8 @@ func test_hud_objective() -> bool:
 	var label: Label = hud.get_node("ObjectiveLabel")
 	var player: CharacterBody2D = main.get_node("Level01/Player")
 	assert_true(label.text.contains("وصل کردن برق") and label.text.contains("(0/3)"), "HUD shows the first objective with progress")
-	for pos in [Vector2(64, 204), Vector2(64, 180), Vector2(64, 228)]:
+	# Breaker order 2, 1, 3: switches stand 24 px west of the panel.
+	for pos in [Vector2(2136, 705), Vector2(2136, 681), Vector2(2136, 729)]:
 		await _teleport_and_press(player, pos)
 	assert_true(label.text.contains("(1/3)"), "HUD objective progress updates when a puzzle is solved")
 	main.queue_free()
@@ -1048,9 +1153,17 @@ func test_battery_bar_red_when_low() -> bool:
 
 
 func test_full_playthrough() -> bool:
+	await _free_leaked_levels()
 	# The capstone: the whole mission through real interactions only —
 	# no add_item shortcuts. Radar reveals the hidden fuse, E collects
 	# it, E inserts it, towers activate, the signal is sent.
+	# New-map positions (Orion ship, world 3840x2160): the SecurityRobot
+	# patrols the tower row itself (y 570-640), so before each tower
+	# press the player waits at the fuse-box stand (2460, 726) — a spot
+	# the robot never sees (outside its vision cone on every patrol leg,
+	# 86 px from its closest approach) — until the robot is far from
+	# that tower. The transmit stand (2460, 714) is always >150 px from
+	# the patrol loop, so its wait exits at once.
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	var main: Node = scene.instantiate()
 	root.add_child(main)
@@ -1059,14 +1172,17 @@ func test_full_playthrough() -> bool:
 	var mission: Node = level.get_node("Mission")
 	var player: CharacterBody2D = level.get_node("Player")
 	var hud: CanvasLayer = main.get_node("HUD")
+	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
 	assert_true(hud.get_node("ObjectiveLabel").text.contains("وصل کردن برق"), "playthrough starts on the puzzles stage")
-	for pos in [Vector2(64, 204), Vector2(64, 180), Vector2(64, 228)]:
+	# Breaker order 2, 1, 3: switches stand 24 px west of the panel.
+	for pos in [Vector2(2136, 705), Vector2(2136, 681), Vector2(2136, 729)]:
 		await _teleport_and_press(player, pos)
+	# Wire panel: terminals stand 24 px east of the panel, two rounds.
 	for round in 2:
-		for pos in [Vector2(576, 180), Vector2(576, 204), Vector2(576, 228)]:
+		for pos in [Vector2(2829, 681), Vector2(2829, 705), Vector2(2829, 729)]:
 			await _teleport_and_press(player, pos)
 	# Real fuse flow: radar reveals it, E collects it, E inserts it.
-	player.global_position = Vector2(576, 100)
+	player.global_position = Vector2(2620, 660)
 	for i in 5:
 		await physics_frame
 	Input.action_press("radar_pulse")
@@ -1079,25 +1195,27 @@ func test_full_playthrough() -> bool:
 			break
 		await physics_frame
 	assert_true(fuse.visible, "radar reveals the hidden fuse")
-	await _teleport_and_press(player, Vector2(576, 100))
+	await _teleport_and_press(player, Vector2(2700, 660))
 	assert_true(int(player.inventory.get("fuse", 0)) >= 1, "fuse collected")
 	assert_true(hud.get_node("InventoryLabel").text.contains("فیوز"), "inventory label names the fuse")
-	await _teleport_and_press(player, Vector2(320, 312))
+	await _teleport_and_press(player, Vector2(2460, 726))
 	assert_eq(level._puzzles_solved, 3, "all 3 puzzles solved in the playthrough")
 	assert_true(mission.current_text().contains("دکل"), "mission advances to the towers stage")
-	for pos in [Vector2(80, 72), Vector2(320, 72), Vector2(480, 296)]:
-		await _teleport_and_press(player, pos)
+	# Towers: wait at the safe fuse-box stand until the patrolling robot
+	# is far from the tower, then step in and press.
+	for tower_pos in [Vector2(2190, 634), Vector2(2460, 634), Vector2(2760, 634)]:
+		player.global_position = Vector2(2460, 726)
+		for i in 600:
+			if enemy.global_position.distance_to(tower_pos) > 150.0:
+				break
+			await physics_frame
+		await _teleport_and_press(player, tower_pos)
 	assert_eq(mission.towers_active, 3, "all 3 towers active in the playthrough")
-	# The transmit console's stand position (320, 124) sits 4 px below
-	# the robot's top patrol edge: if the robot happens to be passing
-	# there, it catches the player mid-press and the E never lands.
-	# Wait until it is far away before the final press.
-	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
 	for i in 600:
-		if enemy.global_position.distance_to(Vector2(320, 124)) > 150.0:
+		if enemy.global_position.distance_to(Vector2(2460, 714)) > 150.0:
 			break
 		await physics_frame
-	await _teleport_and_press(player, Vector2(320, 124))
+	await _teleport_and_press(player, Vector2(2460, 714))
 	assert_true(mission.is_complete, "playthrough completes the mission")
 	assert_eq(hud.get_node("ObjectiveLabel").text, "مأموریت کامل شد!", "HUD shows mission complete")
 	var win: CanvasLayer = main.get_node("WinScreen")
@@ -1108,6 +1226,7 @@ func test_full_playthrough() -> bool:
 
 
 func test_win_screen_shows() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	var main: Node = scene.instantiate()
 	root.add_child(main)
@@ -1115,8 +1234,25 @@ func test_win_screen_shows() -> bool:
 	var level: Node2D = main.get_node("Level01")
 	var mission: Node = level.get_node("Mission")
 	var player: CharacterBody2D = level.get_node("Player")
-	await _complete_mission_flow(level, player)
-	await _teleport_and_press(player, Vector2(320, 124))
+	# Mission flow, inlined here with the new-map positions: the shared
+	# _complete_mission_flow helper still holds the old level's
+	# coordinates (see report-t1.md). The robot's vision is disabled,
+	# exactly as the helper did: these tests cover mission logic, not
+	# stealth.
+	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
+	enemy.player = null
+	# Breaker order 2, 1, 3; wire terminals x2; fuse; then the 3 towers.
+	for pos in [Vector2(2136, 705), Vector2(2136, 681), Vector2(2136, 729)]:
+		await _teleport_and_press(player, pos)
+	for round in 2:
+		for pos in [Vector2(2829, 681), Vector2(2829, 705), Vector2(2829, 729)]:
+			await _teleport_and_press(player, pos)
+	player.add_item("fuse", 1, 0.0)
+	await _teleport_and_press(player, Vector2(2460, 726))
+	for pos in [Vector2(2190, 634), Vector2(2460, 634), Vector2(2760, 634)]:
+		await _teleport_and_press(player, pos)
+	# TransmitConsole (2460, 690): stand 24 px south of it.
+	await _teleport_and_press(player, Vector2(2460, 714))
 	assert_true(mission.is_complete, "mission completes before the win screen check")
 	var win: CanvasLayer = main.get_node("WinScreen")
 	assert_true(win.visible, "win screen is visible after the mission completes")
@@ -1168,14 +1304,32 @@ func test_effect_spam_stress() -> bool:
 
 
 func test_win_screen_blocks_pause() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	var main: Node = scene.instantiate()
 	root.add_child(main)
 	await process_frame
 	var level: Node2D = main.get_node("Level01")
 	var player: CharacterBody2D = level.get_node("Player")
-	await _complete_mission_flow(level, player)
-	await _teleport_and_press(player, Vector2(320, 124))
+	# Mission flow, inlined here with the new-map positions: the shared
+	# _complete_mission_flow helper still holds the old level's
+	# coordinates (see report-t1.md). The robot's vision is disabled,
+	# exactly as the helper did: these tests cover mission logic, not
+	# stealth.
+	var enemy: CharacterBody2D = level.get_node("SecurityRobot")
+	enemy.player = null
+	# Breaker order 2, 1, 3; wire terminals x2; fuse; then the 3 towers.
+	for pos in [Vector2(2136, 705), Vector2(2136, 681), Vector2(2136, 729)]:
+		await _teleport_and_press(player, pos)
+	for round in 2:
+		for pos in [Vector2(2829, 681), Vector2(2829, 705), Vector2(2829, 729)]:
+			await _teleport_and_press(player, pos)
+	player.add_item("fuse", 1, 0.0)
+	await _teleport_and_press(player, Vector2(2460, 726))
+	for pos in [Vector2(2190, 634), Vector2(2460, 634), Vector2(2760, 634)]:
+		await _teleport_and_press(player, pos)
+	# TransmitConsole (2460, 690): stand 24 px south of it.
+	await _teleport_and_press(player, Vector2(2460, 714))
 	var win: CanvasLayer = main.get_node("WinScreen")
 	assert_true(win.visible, "win screen is up for this test")
 	var pause_menu: CanvasLayer = main.get_node("PauseMenu")
@@ -1191,6 +1345,7 @@ func test_win_screen_blocks_pause() -> bool:
 
 
 func test_player_moves_and_wall_blocks() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
@@ -1202,16 +1357,17 @@ func test_player_moves_and_wall_blocks() -> bool:
 		await physics_frame
 	Input.action_release("move_right")
 	assert_true(player.global_position.x > start_x + 10.0, "player moves right")
-	# Push into the left wall: position must never cross the wall inner edge (x=16 + half width 6 = 22).
-	player.global_position = Vector2(30, 184)
+	# Push into the west hull: the ship outline at y=1050 is x=240, so the
+	# player (half width 6) stops at x=246. Stand 30 px east of it.
+	player.global_position = Vector2(270, 1050)
 	player.velocity = Vector2.ZERO
 	await physics_frame
 	Input.action_press("move_left")
 	for i in 60:
 		await physics_frame
 	Input.action_release("move_left")
-	assert_true(player.global_position.x >= 21.0, "left wall blocks player (x=%s)" % player.global_position.x)
-	assert_true(player.global_position.x <= 640.0 and player.global_position.y <= 368.0, "player stays in room")
+	assert_true(player.global_position.x >= 240.0, "left wall blocks player (x=%s)" % player.global_position.x)
+	assert_true(player.global_position.x <= 3840.0 and player.global_position.y <= 2160.0, "player stays in the world")
 	level.queue_free()
 	return true
 
@@ -1445,12 +1601,14 @@ func test_player_diagonal_uses_cardinal_animation() -> bool:
 
 
 func test_player_animation_stops_at_wall() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
 	await process_frame
 	var player: CharacterBody2D = level.get_node("Player")
-	player.global_position = Vector2(30, 184)
+	# Push into the west hull at y=1050 (stops at x=246).
+	player.global_position = Vector2(270, 1050)
 	player.velocity = Vector2.ZERO
 	await physics_frame
 	Input.action_press("move_left")
@@ -2320,6 +2478,7 @@ func test_battery_reserve_prevents_softlock() -> bool:
 
 
 func test_battery_recovers_to_reserve() -> bool:
+	await _free_leaked_levels()
 	var scene: PackedScene = load("res://scenes/levels/level_01.tscn")
 	var level: Node2D = scene.instantiate()
 	root.add_child(level)
