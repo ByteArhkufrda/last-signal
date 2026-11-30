@@ -197,6 +197,12 @@ func _test_room_standalone(room_key: String) -> bool:
 	assert_eq(_count_in_subtree("towers", room), check["towers"], "%s towers in room" % room_key)
 	assert_eq(_count_in_subtree("puzzles", room), check["puzzles"], "%s puzzles in room" % room_key)
 	assert_eq(_count_in_subtree("enemies", room), check["enemies"], "%s enemies in room" % room_key)
+	# No minimap in this room (2026-11-30): the medical wing's wiring
+	# feeds no map — no setup, no pulse-to-map handler — while the
+	# radar ring itself (pulse -> enemy.investigate) stays wired.
+	if room_key == "medical_wing":
+		assert_true(not play.wiring.has_method("_setup_minimap"), "%s wiring has no minimap setup" % room_key)
+		assert_true(not play.wiring.has_method("_on_pulse_for_minimap"), "%s wiring has no pulse-to-minimap handler" % room_key)
 	# Robot patrol stays inside the room.
 	for enemy in get_nodes_in_group("enemies"):
 		if not room.is_ancestor_of(enemy):

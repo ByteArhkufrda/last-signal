@@ -24,8 +24,8 @@ var _blocked: Array[Rect2] = []
 var _puzzles_solved: int = 0
 ## The single room being played standalone (the room's play_<room>.gd passes its
 ## own root, which carries `.room`); null in the assembled level.
-## Standalone, every position the wiring sees is a LOCAL one, so area,
-## patrol and minimap all come from this room instead of the station
+## Standalone, every position the wiring sees is a LOCAL one, so area
+## and patrol come from this room instead of the station
 ## layout in LevelData.
 var _standalone_room: Node2D = null
 
@@ -50,9 +50,6 @@ func setup(root: Node2D, player: CharacterBody2D, mission: Node, nav_grid: AStar
 	for zone in _root.find_children("AreaZone_*", "Area2D", true, false):
 		zone.body_entered.connect(_on_area_body_entered.bind(str(zone.get_meta("area_name"))))
 	_root.set("current_area", _area_name_at(_player.global_position))
-	# The minimap reads the pulse signal too: enemies inside the radius
-	# are marked on the map for a few seconds (see minimap.gd).
-	_player.pulse_emitted.connect(_on_pulse_for_minimap)
 
 
 func puzzles_solved() -> int:
@@ -101,40 +98,6 @@ func _update_stage_hint() -> void:
 		hud.clear_hint()
 
 
-## Feed the minimap its static layout + live node refs. Null-safe in
-## level-only tests (no HUD there). Scoped to the wired root's subtree
-## so a freed level's nodes can't leak in.
-func _setup_minimap() -> void:
-	var hud: CanvasLayer = _get_hud()
-	if hud == null:
-		return
-	var tower_nodes: Array = []
-	var hidden_nodes: Array = []
-	var enemy_nodes: Array = []
-	for node in _root.get_tree().get_nodes_in_group("towers"):
-		if _root.is_ancestor_of(node):
-			tower_nodes.append(node)
-	for node in _root.get_tree().get_nodes_in_group("hidden"):
-		if _root.is_ancestor_of(node):
-			hidden_nodes.append(node)
-	for node in _root.get_tree().get_nodes_in_group("enemies"):
-		if _root.is_ancestor_of(node):
-			enemy_nodes.append(node)
-	# Standalone only: the minimap shows only this room (local rect,
-	# local walls).
-	var areas: Array = [{"name": _standalone_room.area_name,
-		"rect": _standalone_room.room_rect,
-		"tint": _standalone_room.tint_color}]
-	hud.setup_minimap(areas, _blocked, _player, tower_nodes, hidden_nodes, enemy_nodes)
-	hud.set_minimap_area(str(_root.get("current_area")))
-
-
-func _on_pulse_for_minimap(origin: Vector2, radius: float) -> void:
-	var hud: CanvasLayer = _get_hud()
-	if hud != null:
-		hud.mark_minimap_enemies(origin, radius)
-
-
 func _on_area_body_entered(body: Node2D, area_name: String) -> void:
 	if body != _player or area_name == str(_root.get("current_area")):
 		return
@@ -142,7 +105,6 @@ func _on_area_body_entered(body: Node2D, area_name: String) -> void:
 	var hud: CanvasLayer = _get_hud()
 	if hud != null:
 		hud.show_message(area_name)
-		hud.set_minimap_area(area_name)
 		hud.show_area_hint(AREA_HINT)
 
 
