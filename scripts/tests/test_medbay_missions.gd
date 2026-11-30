@@ -17,6 +17,7 @@ extends SceneTree
 
 const MedbayPuzzles := preload("res://scripts/systems/medbay_puzzles.gd")
 const MedbayMission := preload("res://scripts/systems/medbay_mission.gd")
+const MedbayPuzzleUI := preload("res://scripts/ui/medbay_puzzle_ui.gd")
 const MedbayData := preload("res://scripts/levels/medbay_clinic_data.gd")
 const LEVEL_SCENE: PackedScene = preload("res://scenes/levels/level_01.tscn")
 
@@ -46,12 +47,42 @@ func _check(ok: bool, label: String, detail: String = "") -> void:
 		print("FAIL: " + label + (" — " + detail if detail != "" else ""))
 
 
+## Minimal HUD stand-in for prompt / objective / message assertions.
+## Only the methods the level, mission and player actually call.
+class StubHUD extends CanvasLayer:
+	var objective_text := ""
+	var prompt_text := ""
+	var prompt_visible := false
+	var message_text := ""
+	var message_calls := 0
+
+	func show_prompt(t: String) -> void:
+		prompt_text = t
+		prompt_visible = true
+
+	func hide_prompt() -> void:
+		prompt_visible = false
+
+	func show_message(t: String) -> void:
+		message_text = t
+		message_calls += 1
+
+	func set_objective(t: String) -> void:
+		objective_text = t
+
+	func set_minimap_area(_a: String) -> void:
+		pass
+
+
 func _initialize() -> void:
 	_test_puzzle_logic()
 	_test_valve_logic()
 	_test_blur_logic()
 	_test_clue_coverage()
+	_test_door_copy_drift()
+	_test_panel_wrap_and_slots()
 	await _test_scene()
+	await _test_no_player_crash()
 	_finish()
 
 
@@ -167,6 +198,90 @@ func _test_clue_coverage() -> void:
 	_check(log_text.contains("اول مسکن، بعد ضدالتهاب، آخر تثبیت‌کننده"), "clues: doctor's log repeats the prescription order")
 
 
+## --- bug fix 4: the medical_wing door copy must stay verbatim ---
+
+func _test_door_copy_drift() -> void:
+	var room_door: Script = load("res://scripts/levels/rooms/medical_wing/door_medical_wing.gd")
+	var room_text := FileAccess.get_file_as_string("res://scripts/levels/rooms/medical_wing/door_medical_wing.gd")
+	var canon_text := FileAccess.get_file_as_string("res://scripts/interaction/door.gd")
+	# Strip the room copy's leading header comment lines, then the
+	# rest must be byte-identical to door.gd.
+	var lines := room_text.split("\n")
+	var i := 0
+	while i < lines.size() and lines[i].begins_with("##"):
+		i += 1
+	var body := "\n".join(lines.slice(i))
+	_check(body == canon_text, "door copy: room door is verbatim door.gd after its header")
+	var prop_names: Array[String] = []
+	for p in room_door.get_script_property_list():
+		prop_names.append(str(p["name"]))
+	_check("locked" in prop_names, "door copy: room door exposes locked")
+	var method_names: Array[String] = []
+	for m in room_door.get_script_method_list():
+		method_names.append(str(m["name"]))
+	_check("set_locked" in method_names, "door copy: room door exposes set_locked")
+	# Behaviour parity: set_locked on a stubbed door node (the
+	# CollisionShape2D + leaves the script's _ready expects).
+	var door := StaticBody2D.new()
+	door.set_script(room_door)
+	var col := CollisionShape2D.new()
+	col.name = "CollisionShape2D"
+	door.add_child(col)
+	var ll := Polygon2D.new()
+	ll.name = "LeafLeft"
+	door.add_child(ll)
+	var lr := Polygon2D.new()
+	lr.name = "LeafRight"
+	door.add_child(lr)
+	root.add_child(door)
+	door.set_locked(true)
+	_check(bool(door.get("locked")), "door copy: set_locked(true) locks the room door")
+	door.set_locked(false)
+	_check(not bool(door.get("locked")), "door copy: set_locked(false) unlocks the room door")
+	door.queue_free()
+
+
+## --- bug fixes 8 + 9: panel text fits (wrap + slot padding) ---
+
+func _test_panel_wrap_and_slots() -> void:
+	var ui := MedbayPuzzleUI.new()
+	root.add_child(ui)
+	var f := ui._font()
+	# Fix 8: the valve error at 15 px is 583 px wide — wider than the
+	# 520 px panel interior — so it must wrap, and every wrapped
+	# line must fit.
+	var err := "جهش فشار! ترتیب اشتباه است — شیر ریست شد. فشارها را از کم به زیاد باز کن."
+	_check(f.get_string_size(err, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x > 520.0, "wrap: valve error is wider than the panel interior unwrapped", str(f.get_string_size(err, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x))
+	var lines := ui._wrap_text(f, err, 15, 520.0)
+	_check(lines.size() >= 2, "wrap: valve error wraps to 2+ lines", str(lines))
+	var all_fit := true
+	for ln in lines:
+		if f.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x > 520.0:
+			all_fit = false
+	_check(all_fit, "wrap: every wrapped error line fits the panel interior")
+	_check(" ".join(lines) == err, "wrap: wrapping preserves the error text")
+	# The panel actually draws the error at 13 px (two 15 px lines
+	# cannot fit vertically between the button and the hint bar), so
+	# the real error must fit on ONE line at 13 px: 506 <= 520.
+	_check(f.get_string_size(err, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x <= 520.0, "wrap: valve error fits on one line at the drawn 13 px", str(f.get_string_size(err, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x))
+	# The same wrap path covers the prescription fail hint.
+	var hint := "ترکیب اشتباه است — ترتیب داروها درست نیست؛ اول مسکن، بعد ضدالتهاب، آخر تثبیت‌کننده‌ی عصبی را بگذار."
+	var hint_lines := ui._wrap_text(f, hint, 15, 520.0)
+	var hint_fit := true
+	for ln in hint_lines:
+		if f.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x > 520.0:
+			hint_fit = false
+	_check(hint_fit, "wrap: a long fail hint also wraps inside the panel")
+	# Fix 9: the longest compound name at 15 px leaves padding inside
+	# its 160 px slot box (text starts at +10, so it must be <= 150
+	# to stay inside; at 15 px the longest name is 143, leaving 7 px
+	# — at 16 px it was 152 and ran 2 px past the box edge).
+	for c in MedbayPuzzles.COMPOUNDS:
+		var w := f.get_string_size(str(c["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		_check(w <= 150.0, "slot: compound name fits its box at 15 px with padding", str(c["name"]) + " " + str(w))
+	ui.queue_free()
+
+
 ## --- scene: the live flow ---
 
 func _test_scene() -> void:
@@ -188,6 +303,7 @@ func _test_scene() -> void:
 	_check(_mission.current_text().contains("ساخت دارو"), "scene: objective is mission 1 at wake", _mission.current_text())
 	_check(_mission.get_node_or_null("BlurOverlay") != null, "scene: blur overlay exists")
 	_check(is_equal_approx(_player.get("sway_strength"), 4.2), "scene: camera sway on at wake", str(_player.get("sway_strength")))
+	await _test_hud_wiring()
 	_test_station_placement()
 	_test_clue_read()
 	await _test_door_blocked(door6)
@@ -195,6 +311,49 @@ func _test_scene() -> void:
 	await _test_valve_flow(door6, door8)
 	await _test_door_walkthrough(door6)
 	_level.queue_free()
+
+
+func _test_hud_wiring() -> void:
+	# Bug fixes 1, 2, 6 — all need a HUD present. The stub is a
+	# sibling named "HUD" (the level's lookup) in group "hud" (the
+	# player/mission lookup); it is freed before the cabinet flow.
+	var stub := StubHUD.new()
+	stub.name = "HUD"
+	root.add_child(stub)
+	stub.add_to_group("hud")
+	# Fix 1: the level's deferred objective write must use the medbay
+	# mission-1 text, not the old puzzle text.
+	_level._update_objective_hud()
+	_check(stub.objective_text == _mission.current_text(), "hud: objective at wake is the medbay mission-1 text", stub.objective_text)
+	_check(stub.objective_text.contains("ساخت دارو"), "hud: objective at wake names making the medicine", stub.objective_text)
+	_check(not stub.objective_text.contains("وصل کردن برق"), "hud: objective at wake is not the old puzzle text", stub.objective_text)
+	# Fix 2: a clue note's signal has exactly one connection (the
+	# mission's) and one E-read shows the message exactly once.
+	var board: Node2D = _mission.get_node("Clue_board")
+	var conns := board.get_signal_connection_list("interacted")
+	_check(conns.size() == 1, "clues: note signal has exactly one connection", str(conns.size()))
+	if conns.size() == 1:
+		_check(conns[0]["callable"].get_object() == _mission, "clues: the one connection is the mission's")
+	var calls_before := stub.message_calls
+	board.interact()
+	_check(stub.message_calls == calls_before + 1, "clues: one E-read shows the message exactly once", str(stub.message_calls - calls_before))
+	# Fix 6: midway between the cabinet (15,11) and the shelf label
+	# (15,15) — 38.4 px from each — the E prompt must win over S.
+	_player.global_position = MedbayMission.cell_world(Vector2i(15, 13))
+	_player.velocity = Vector2.ZERO
+	for i in 3:
+		await physics_frame
+	_check(stub.prompt_visible and stub.prompt_text == "E — خواندن برچسب قفسه", "prompt: E prompt wins near both a note and a station", stub.prompt_text)
+	# Walking out of station range while standing at the note: after
+	# exactly ONE physics frame the E prompt must still be showing
+	# (the old code erased it for one frame via the stale
+	# _s_prompt_visible flag).
+	_player.global_position = _mission.get_node("Clue_label").global_position
+	_player.velocity = Vector2.ZERO
+	await physics_frame
+	_check(stub.prompt_visible and stub.prompt_text == "E — خواندن برچسب قفسه", "prompt: E prompt survives leaving station range (no 1-frame flicker)", stub.prompt_text)
+	stub.queue_free()
+	await process_frame
 
 
 func _solid_prop_cells() -> Dictionary:
@@ -320,7 +479,16 @@ func _test_cabinet_flow(door6: Node, door8: Node) -> void:
 	_check(is_equal_approx(_mission.blur_level, 0.85), "cabinet: failed mix worsens the blur 0.7 -> 0.85", str(_mission.blur_level))
 	_check(_panel().visible, "cabinet: panel stays open after a failed mix")
 	_check(not bool(_mission._rx_state["made"]), "cabinet: wrong mix does not make the medicine")
+	# Fix 3: Esc out and back in — the stale fail hint must be gone.
+	await _press_key(KEY_ESCAPE)
+	_check(not _panel().visible, "cabinet: Esc closes the panel after a failed mix")
+	await _press_s_near(cabinet.global_position)
+	_check(_panel().visible, "cabinet: S reopens the panel")
+	_check(str(_mission._rx_state["fail_hint"]) == "", "cabinet: reopening clears the stale fail hint")
 	# Right mix: made, then Enter again takes it — blur clears, stage 1.
+	# (Reopen reset _sel to 0, so re-select MIX first: 6x D, 0 -> 6.)
+	for i in 6:
+		await _press_key(KEY_D)
 	_set_slots(GOOD_MIX)
 	await _press_key(KEY_ENTER)
 	_check(bool(_mission._rx_state["made"]), "cabinet: correct mix makes the medicine")
@@ -351,6 +519,11 @@ func _test_valve_flow(door6: Node, door8: Node) -> void:
 	_check(str(_mission._valve_states["storage"]["error"]) != "", "valve: wrong order shows the pressure-spike error")
 	await _press_key(KEY_ESCAPE)
 	_check(not _panel().visible, "valve: Esc closes the panel")
+	# Fix 3: reopening the same valve clears the stale error.
+	await _open_valve_panel("storage")
+	_check(str(_mission._valve_states["storage"]["error"]) == "", "valve: reopening clears the stale error")
+	await _press_key(KEY_ESCAPE)
+	_check(not _panel().visible, "valve: Esc closes the reopened panel")
 	# Correct order: rear -> storage -> cryo.
 	await _open_valve_panel("rear")
 	await _press_key(KEY_ENTER)
@@ -383,3 +556,19 @@ func _test_door_walkthrough(door6: Node) -> void:
 		await physics_frame
 	Input.action_release("move_up")
 	_check(_player.global_position.y < 1195.0, "door: player walks through the open north door", "y=" + str(_player.global_position.y))
+
+
+## --- bug fix 5: mission with the flag on but no Player ---
+## must stay dormant, not crash on the wake-up dereference.
+
+func _test_no_player_crash() -> void:
+	MedbayMission.new_game_enabled = true
+	var bare := Node2D.new()
+	root.add_child(bare)
+	var m := MedbayMission.new()
+	bare.add_child(m)
+	await process_frame
+	_check(not bool(m.get("_active")), "no-player: mission stays dormant without a Player")
+	_check(m.stage == 0, "no-player: mission stays at stage 0 without a Player")
+	bare.queue_free()
+	await process_frame

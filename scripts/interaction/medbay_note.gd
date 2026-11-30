@@ -6,7 +6,10 @@ class_name MedbayNote
 ## interact_label, interact() emits `interacted`, set_highlighted):
 ## the player reads it with E. The mission controller connects the
 ## signal to record the clue as found AND show the text; the level's
-## own wiring runs before these notes exist, so it never sees them.
+## own wiring EXCLUDES MedbayNote nodes on purpose (see
+## level_01._wire_interactables) — the notes exist by the time it runs
+## (the mission spawns them in its _ready, during add_child), so
+## without the exclusion every E-read would show the clue text twice.
 ## The visual is code-drawn (a small board/terminal rect) — no new art.
 
 signal interacted(note: Node2D)

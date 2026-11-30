@@ -97,6 +97,9 @@ func _ready() -> void:
 	_player = _level.get_node_or_null("Player") as CharacterBody2D
 	if not new_game_enabled:
 		return  # dormant: the stale suite sees no change at all
+	if _player == null:
+		return  # no Player to wake (level without one): stay dormant
+		# instead of crashing on the wake-up dereference below.
 	_active = true
 	# Wake up in the treatment centre, dizzy.
 	_player.global_position = cell_world(WAKE_CELL)
@@ -279,22 +282,46 @@ func _on_note_interacted(note: Node2D) -> void:
 	_play_sound("blip")
 
 
-## --- S prompt polling (runs after the player's _physics_process, so
-## the S prompt wins over the E prompt when both apply). ---
+## --- S prompt polling. ---
+## The S prompt and the player's E prompt share the HUD's single
+## PromptLabel, and this runs AFTER the player's _physics_process —
+## so an unconditional show_prompt here would overwrite the E prompt
+## every frame whenever both apply (e.g. cabinet vs shelf label,
+## 76.8 px apart, E range 40 / S range 48). Rule: when the player
+## has a current E target, the E prompt owns the label — the mission
+## neither shows nor hides anything, it only keeps its flag truthful.
+## The station still opens on a fresh S press (see below).
+## The same deference kills the one-frame flicker: walking out of
+## station range while standing at a note used to call hide_prompt()
+## (guarded only by the stale _s_prompt_visible flag) and erase the
+## E prompt for a frame; now hide_prompt() only runs when no E
+## target is showing.
 func _physics_process(_delta: float) -> void:
 	if not _active or _panel_open or _player == null:
 		return
 	var station: Dictionary = _nearest_station()
 	var hud: CanvasLayer = _get_hud()
+	var e_target: Node = null
+	if _player.has_method("current_interactable"):
+		e_target = _player.current_interactable()
 	if station.is_empty():
 		if _s_prompt_visible:
 			_s_prompt_visible = false
-			if hud != null:
+			# Do not erase an E prompt the player is showing.
+			if e_target == null and hud != null:
 				hud.hide_prompt()
 		return
-	if hud != null:
-		hud.show_prompt(str(station["label"]))
+	if e_target == null:
+		if hud != null:
+			hud.show_prompt(str(station["label"]))
 		_s_prompt_visible = true
+	else:
+		# E prompt owns the label; the S station still opens on S.
+		_s_prompt_visible = false
+	# S must be FRESHLY pressed after walking into range: holding S
+	# to walk south must never accidentally open a panel, so a held
+	# key does nothing here — the player has to release and press S
+	# again. (That is deliberate interaction design, not a bug.)
 	if Input.is_action_just_pressed("move_down"):
 		_open_station(station)
 
@@ -323,6 +350,13 @@ func _nearest_station() -> Dictionary:
 func _open_station(station: Dictionary) -> void:
 	_panel_open = true
 	_player.input_frozen = true
+	# Stop the opening-frame step dead: the player's physics already
+	# ran this frame (it moves before the mission freezes it), so
+	# zeroing the velocity keeps the residual slide from carrying
+	# the player further south while the panel is open. The ~1-frame
+	# displacement from the opening press itself cannot be undone
+	# from here — the player's move_and_slide() already happened.
+	_player.velocity = Vector2.ZERO
 	if _blur_layer != null:
 		_blur_layer.visible = false
 	var hud: CanvasLayer = _get_hud()
