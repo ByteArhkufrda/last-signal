@@ -1,0 +1,46 @@
+extends Node2D
+## Last Signal — standalone launcher for laboratory (self-contained copy, 2026-11-30).
+##
+## Play this room as its own game:
+##   godot --path . scenes/levels/rooms/laboratory/play_laboratory.tscn
+## (add --headless to load and wire it without a window.)
+## The room sits at its true global position; the camera is limited to
+## the room's floor bbox. The room's own player + mission + wiring are
+## added here; the room itself never spawns them.
+
+const PLAYER_SCENE: PackedScene = preload("res://scenes/levels/rooms/laboratory/player_laboratory.tscn")
+const MISSION_SCRIPT: Script = preload("res://scripts/levels/rooms/laboratory/mission_laboratory.gd")
+const WIRING_SCRIPT: Script = preload("res://scripts/levels/rooms/laboratory/wiring_laboratory.gd")
+const ROOM_SCENE := "res://scenes/levels/rooms/laboratory/laboratory.tscn"
+
+## Area the player is currently in (test hook + HUD naming).
+var current_area: String = ""
+## Solved-puzzle count, mirrored here by the wiring (same test hook as
+## the full level's _puzzles_solved).
+var _puzzles_solved: int = 0
+var room: Node2D = null
+var player: CharacterBody2D = null
+var mission: Node = null
+var wiring = null
+
+
+func _ready() -> void:
+	room = load(ROOM_SCENE).instantiate()
+	room.standalone = true
+	add_child(room)
+	player = PLAYER_SCENE.instantiate()
+	player.name = "Player"
+	add_child(player)
+	player.position = room.spawn_world()
+	mission = MISSION_SCRIPT.new()
+	mission.name = "Mission"
+	add_child(mission)
+	var bbox: Rect2 = room.room_bbox()
+	var camera: Camera2D = player.get_node("Camera2D")
+	camera.limit_left = int(bbox.position.x)
+	camera.limit_top = int(bbox.position.y)
+	camera.limit_right = int(bbox.end.x)
+	camera.limit_bottom = int(bbox.end.y)
+	wiring = WIRING_SCRIPT.new()
+	add_child(wiring)
+	wiring.setup(self, player, mission, room.spawn_world())
