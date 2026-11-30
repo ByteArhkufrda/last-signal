@@ -78,6 +78,13 @@ func _ready() -> void:
 	_build_medbay()
 	_build_doors()
 	_apply_camera_limits()
+	# NEW GAME, missions 1-2: the mission controller spawns only when
+	# MedbayMission.new_game_enabled is true (set by the main menu's
+	# Start button, or by tests / shot scripts). Otherwise it stays
+	# dormant and the level behaves exactly as before.
+	var medbay_mission := preload("res://scripts/systems/medbay_mission.gd").new()
+	medbay_mission.name = "MedbayMissions"
+	add_child(medbay_mission)
 	_wire_interactables()
 	current_area = _area_name_at(player.global_position)
 	player.pulse_emitted.connect(_on_pulse_for_minimap)

@@ -22,6 +22,9 @@ func _ready() -> void:
 
 func _on_start_pressed() -> void:
 	audio.play("click")
+	# NEW GAME, missions 1-2: Start begins the new game — the mission
+	# controller in level_01 enables itself when this flag is set.
+	MedbayMission.new_game_enabled = true
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 
