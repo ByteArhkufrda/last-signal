@@ -15,7 +15,7 @@ const MISSION_SCRIPT: Script = preload("res://scripts/levels/rooms/core_chamber/
 ## (0, 0), so every global position in standalone play is a LOCAL one.
 const ROOM_TILE_OFFSET := Vector2i(40, 46)
 const ROOM_SCENE := "res://scenes/levels/rooms/core_chamber/core_chamber.tscn"
-## Test tool (F9, standalone launcher only): a trial popup.
+## Test tool (backtick key, standalone launcher only): a trial popup.
 const POPUP_SCENE: PackedScene = preload("res://scenes/levels/rooms/core_chamber/popup_core_chamber.tscn")
 const TEST_POPUP_TITLE := "معمای آزمایشی"
 const TEST_BUTTON_TEXT := "حل کن"
@@ -32,7 +32,7 @@ var player: CharacterBody2D = null
 var mission: Node = null
 var wiring = null
 var nav_grid: AStarGrid2D = null
-## The trial popup of the F9 tool (null until first used).
+## The trial popup of the backtick tool (null until first used).
 var test_popup: CanvasLayer = null
 
 
@@ -98,12 +98,14 @@ const WIRING_SCRIPT: Script = preload("res://scripts/levels/rooms/core_chamber/w
 
 
 
-## Test tool (standalone launcher only, never in the full game): F9 opens
-## a trial popup whose single button "solves" it on click (or Enter/Space
-## while focused). No Input Map action: the key is read from the event.
+## Test tool (standalone launcher only, never in the full game): the
+## backtick key (`) opens a trial popup whose single button "solves" it on
+## click (or Enter/Space while focused). No Input Map action: the key is
+## read from the event, by its physical position (physical_keycode), so it
+## also works with a Persian keyboard layout.
 func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key != null and key.pressed and not key.echo and key.keycode == KEY_F9:
+	if key != null and key.pressed and not key.echo and key.physical_keycode == KEY_QUOTELEFT:
 		open_test_popup()
 		get_viewport().set_input_as_handled()
 

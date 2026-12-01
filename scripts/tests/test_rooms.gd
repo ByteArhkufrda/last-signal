@@ -123,7 +123,7 @@ func run_tests() -> void:
 			"test_room_play_scene_loads", "test_standalone_room_fixes",
 			"test_rooms_are_local", "test_exits_pair_up",
 			"test_station_layout_agrees_with_rooms", "test_core_chamber_shell",
-			"test_core_chamber_popup"]:
+			"test_core_chamber_popup", "test_core_chamber_rings"]:
 		paused = false
 		var v = await call(t)
 		if v == true:
@@ -521,8 +521,8 @@ const CORE_SPAWN := Vector2(304, 24)
 const CORE_ROBOT_POS := Vector2(160, 104)
 const CORE_TARGET_CELL := Vector2i(15, 4)
 const CORE_WALL_CHILDREN := 15
-const CORE_GD_FILES := 10
-const CORE_TSCN_FILES := 8
+const CORE_GD_FILES := 14
+const CORE_TSCN_FILES := 11
 
 
 ## True when `obj`'s script is one of core_chamber's own scripts.
@@ -563,7 +563,7 @@ func test_core_chamber_shell() -> bool:
 	assert_eq(play.player.global_position, CORE_SPAWN, "core_chamber player spawn")
 	assert_eq(play.current_area, CORE_AREA, "core_chamber current area")
 	assert_eq(_count_in_subtree("towers", room), 0, "core_chamber towers in room")
-	assert_eq(_count_in_subtree("puzzles", room), 0, "core_chamber puzzles in room")
+	assert_eq(_count_in_subtree("puzzles", room), 1, "core_chamber puzzles in room (the gate panel)")
 	assert_eq(_count_in_subtree("enemies", room), 1, "core_chamber enemies in room")
 	# Robot patrol stays inside the room; a nav path exists from the spawn.
 	for enemy in get_nodes_in_group("enemies"):
@@ -591,7 +591,7 @@ func test_core_chamber_shell() -> bool:
 			consoles += 1
 			if _script_is_core(node):
 				own_consoles += 1
-	assert_eq([consoles, own_consoles], [1, 1], "core_chamber console is its own copy")
+	assert_eq([consoles, own_consoles], [3, 3], "core_chamber console, keycard and panel are its own copies")
 	var enemies := 0
 	var own_enemies := 0
 	for node in get_nodes_in_group("enemies"):
@@ -645,7 +645,7 @@ func test_core_chamber_shell() -> bool:
 ## deliberately outside ROOM_CHECKS. Covers: open + freeze, Esc + closed,
 ## solved + auto close, no second open while open, keep_progress, no
 ## clash with the real pause menu (both node orders), direction input,
-## the F9 trial tool, and that nothing shared knows the popup.
+## the backtick trial tool, and that nothing shared knows the popup.
 const POPUP_SCENE_PATH := "res://scenes/levels/rooms/core_chamber/popup_core_chamber.tscn"
 const POPUP_SCRIPT_PATH := "res://scripts/levels/rooms/core_chamber/popup_core_chamber.gd"
 const PLAY_SCRIPT_PATH := "res://scripts/levels/rooms/core_chamber/play_core_chamber.gd"
@@ -791,20 +791,28 @@ func test_core_chamber_popup() -> bool:
 	assert_eq(paused, true, "closing restores a tree that was already paused")
 	paused = false
 
-	# F9 trial tool (standalone launcher only): opens a popup with one
-	# RTL button; the click solves it and it closes.
+	# Backtick trial tool (standalone launcher only): opens a popup with one
+	# RTL button; the click solves it and it closes. The key is matched by
+	# its physical position, so the event below has no keycode (as with a
+	# Persian layout); F9 does nothing any more.
 	var f9 := InputEventKey.new()
 	f9.keycode = KEY_F9
+	f9.physical_keycode = KEY_F9
 	f9.pressed = true
-	assert_eq(play.test_popup, null, "no trial popup before F9")
+	assert_eq(play.test_popup, null, "no trial popup before the backtick key")
 	play._unhandled_input(f9)
+	assert_eq(play.test_popup, null, "F9 no longer opens the trial popup")
+	var tick := InputEventKey.new()
+	tick.physical_keycode = KEY_QUOTELEFT
+	tick.pressed = true
+	play._unhandled_input(tick)
 	var trial: CanvasLayer = play.test_popup
-	assert_true(trial != null and trial.is_open, "F9 opens the trial popup")
+	assert_true(trial != null and trial.is_open, "the backtick key opens the trial popup")
 	var button: Button = null
 	if trial != null:
 		button = trial.content.get_child(0) as Button
 	assert_true(button != null, "the trial popup has a solve button")
-	assert_eq(play.open_test_popup(), false, "F9 while the trial popup is open does nothing")
+	assert_eq(play.open_test_popup(), false, "opening the trial popup while it is open does nothing")
 	if button != null:
 		assert_eq(button.text_direction, Control.TEXT_DIRECTION_RTL, "the trial button is explicit RTL")
 		button.pressed.emit()
@@ -812,15 +820,15 @@ func test_core_chamber_popup() -> bool:
 	trial.step(1.0)
 	assert_eq([trial.is_open, trial.is_solved, paused], [false, true, false], "the trial popup solves on click and closes")
 
-	# Nothing shared knows the popup; F9 exists only in the launcher.
+	# Nothing shared knows the popup; the backtick key exists only in the launcher.
 	var leaks := 0
 	for script_path in POPUP_SHARED_SCRIPTS:
 		if FileAccess.get_file_as_string(script_path).contains("popup_core_chamber"):
 			leaks += 1
 	assert_eq(leaks, 0, "no shared script references the popup")
-	var popup_has_f9: bool = FileAccess.get_file_as_string(POPUP_SCRIPT_PATH).contains("KEY_F9")
-	var play_has_f9: bool = FileAccess.get_file_as_string(PLAY_SCRIPT_PATH).contains("KEY_F9")
-	assert_eq([popup_has_f9, play_has_f9], [false, true], "F9 lives only in the standalone launcher")
+	var popup_has_tick: bool = FileAccess.get_file_as_string(POPUP_SCRIPT_PATH).contains("KEY_QUOTELEFT")
+	var play_text: String = FileAccess.get_file_as_string(PLAY_SCRIPT_PATH)
+	assert_eq([popup_has_tick, play_text.contains("KEY_QUOTELEFT"), play_text.contains("KEY_F9")], [false, true, false], "the backtick key lives only in the standalone launcher and F9 is gone")
 
 	popup.queue_free()
 	play.queue_free()
@@ -848,4 +856,319 @@ func test_core_chamber_popup() -> bool:
 		p.queue_free()
 		await process_frame
 		await process_frame
+	return true
+
+
+## core_chamber gate-ring puzzle (mission 4, step 3 of 6). Outside
+## ROOM_CHECKS like the other core_chamber tests. Part 1 is the pure
+## logic of the rings (coupling, wrap, solvability, the AI slip, keys and
+## mouse); part 2 is the room: the card requirement, the popup flow, the
+## gate opening and the mission count, through the real wiring.
+const RINGS_SCRIPT_PATH := "res://scripts/levels/rooms/core_chamber/rings_core_chamber.gd"
+const GATE_NEW_SCRIPTS := [
+	"res://scripts/levels/rooms/core_chamber/rings_core_chamber.gd",
+	"res://scripts/levels/rooms/core_chamber/panel_core_chamber.gd",
+	"res://scripts/levels/rooms/core_chamber/keycard_core_chamber.gd",
+	"res://scripts/levels/rooms/core_chamber/gate_core_chamber.gd",
+]
+const GATE_SEEDS := 40
+const GATE_DENIED_TEXT := "کارت دسترسی لازم است"
+
+
+func _units(rings: Control) -> Array:
+	return [rings.angles[0], rings.angles[1], rings.angles[2]]
+
+
+func _set_units(rings: Control, a: int, b: int, c: int) -> void:
+	rings.angles[0] = a
+	rings.angles[1] = b
+	rings.angles[2] = c
+
+
+func _rings_mouse(rings: Control, pos: Vector2, pressed: bool) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = pressed
+	ev.position = pos
+	rings._gui_input(ev)
+
+
+func _rings_motion(rings: Control, pos: Vector2) -> void:
+	var ev := InputEventMouseMotion.new()
+	ev.position = pos
+	rings._gui_input(ev)
+
+
+func _rings_wheel(rings: Control, pos: Vector2, button: MouseButton) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
+	ev.pressed = true
+	ev.position = pos
+	rings._gui_input(ev)
+
+
+func test_core_chamber_rings() -> bool:
+	# ---- Part 1: the rings alone -------------------------------------
+	var rings: Control = (load(RINGS_SCRIPT_PATH) as GDScript).new()
+	root.add_child(rings)
+	rings.size = Vector2(416, 180)
+	var aligned_count := [0]
+	var slip_count := [0]
+	rings.aligned.connect(func(): aligned_count[0] += 1)
+	rings.slipped.connect(func(): slip_count[0] += 1)
+
+	# Coupling: one key step turns the ring by 30 deg and the next ring by
+	# half of that (15 deg); the innermost ring has no next ring.
+	assert_true(rings.is_solved(), "fresh rings start in the solved state")
+	assert_eq(rings.rotate_ring(0, 1), true, "rotate_ring turns a ring")
+	assert_eq(_units(rings), [2, 1, 0], "turning ring 0 also turns ring 1 by half")
+	assert_eq([rings.angle_deg(0), rings.angle_deg(1)], [30.0, 15.0], "the coupled ring turns half as far in degrees")
+	rings.rotate_ring(1, 1)
+	assert_eq(_units(rings), [2, 3, 1], "turning ring 1 also turns ring 2 by half")
+	rings.rotate_ring(2, 1)
+	assert_eq(_units(rings), [2, 3, 3], "the innermost ring turns alone")
+	_set_units(rings, 0, 0, 0)
+	rings.rotate_ring(0, -1)
+	assert_eq(_units(rings), [22, 23, 0], "counter-clockwise turns wrap around")
+	rings.rotate_ring(0, 1)
+	assert_true(rings.is_solved(), "a move and its opposite cancel out")
+	rings.locked = false
+	_set_units(rings, 1, 0, 0)
+	assert_eq(rings.is_ring_aligned(0), false, "one unit off is outside the tolerance")
+	assert_true(rings.TOLERANCE_DEG > 0.0 and rings.TOLERANCE_DEG < rings.UNIT_DEG, "the tolerance is positive and smaller than one unit")
+	assert_eq([rings.rotate_ring(5, 1), rings.rotate_ring(0, 0)], [false, false], "bad ring or zero direction is ignored")
+
+	# Always solvable: 40 seeds, never already solved, every start state is
+	# reachable (independent lattice check) and the logged solution works.
+	var seen := {}
+	var all_unsolved := true
+	var all_reachable := true
+	var all_solved_by_log := true
+	for seed_value in range(1, GATE_SEEDS + 1):
+		rings.scramble(seed_value)
+		seen[str(_units(rings))] = true
+		if rings.is_solved():
+			all_unsolved = false
+		if not rings.reachable(_units(rings)):
+			all_reachable = false
+		var moves: Array = rings.solution_moves()
+		for m in moves:
+			rings.rotate_ring(m.x, m.y)
+		if not rings.is_solved():
+			all_solved_by_log = false
+	assert_true(all_unsolved, "no scrambled start is already solved")
+	assert_true(all_reachable, "every scrambled start is solvable")
+	assert_true(all_solved_by_log, "undoing the scramble in reverse solves it")
+	assert_true(seen.size() >= 10, "different seeds give different starts")
+	assert_eq([rings.reachable([0, 0, 0]), rings.reachable([2, 1, 0]), rings.reachable([1, 0, 0]), rings.reachable([0, 0, 1])], [true, true, false, false], "reachable() knows solvable and unsolvable states")
+	rings.scramble(7)
+	var first: Array = _units(rings)
+	rings.scramble(7)
+	assert_eq(_units(rings), first, "the same seed gives the same start")
+
+	# The AI slip is a normal legal move: still solvable, ring 0 moves one
+	# step, short shake; it fires on the timer, only while active and open.
+	rings.scramble(3)
+	rings.begin_session()
+	var before: Array = _units(rings)
+	rings.slip_outer()
+	var after: Array = _units(rings)
+	assert_true(rings.reachable(after), "a slipped puzzle is still solvable")
+	assert_true(after != before and posmod(int(after[0]) - int(before[0]), 24) in [2, 22], "the slip turns the outer ring by one key step")
+	assert_eq([slip_count[0], rings.shake_left], [1, rings.SHAKE_TIME], "the slip signals and starts the shake")
+	_set_units(rings, 6, 6, 6)
+	slip_count[0] = 0
+	rings.locked = false
+	rings.begin_session()
+	var ticks: Array = []
+	rings.step(rings.SLIP_INTERVAL - 0.5)
+	ticks.append(slip_count[0])
+	rings.step(1.0)
+	ticks.append(slip_count[0])
+	rings.step(rings.SLIP_INTERVAL + 0.1)
+	ticks.append(slip_count[0])
+	assert_eq(ticks, [0, 1, 2], "the slip fires every SLIP_INTERVAL seconds")
+	rings.active = false
+	rings.step(100.0)
+	assert_eq(slip_count[0], 2, "no slip while the popup is closed")
+	rings.active = true
+	rings.locked = true
+	rings.step(100.0)
+	assert_eq(slip_count[0], 2, "no slip once the rings are locked")
+
+	# Solved: aligned fires once, then the rings lock.
+	rings.locked = false
+	_set_units(rings, 2, 1, 0)
+	aligned_count[0] = 0
+	rings.rotate_ring(0, -1)
+	assert_eq([aligned_count[0], rings.locked], [1, true], "aligning all gaps emits aligned once and locks")
+	assert_eq(rings.rotate_ring(1, 1), false, "a locked puzzle ignores moves")
+	rings.handle_direction(Vector2i.RIGHT)
+	assert_eq(_units(rings), [0, 0, 0], "a locked puzzle ignores the keys too")
+	rings.reset(5)
+	assert_eq([rings.locked, rings.selected, rings.is_solved(), rings.active], [false, 0, false, true], "reset gives a fresh start with the first ring selected")
+
+	# Keyboard: up/down pick the ring (clamped), left/right turn it.
+	rings.select_ring(0)
+	for i in 3:
+		rings.handle_direction(Vector2i.DOWN)
+	assert_eq(rings.selected, 2, "down picks the next ring and stops at the last")
+	for i in 4:
+		rings.handle_direction(Vector2i.UP)
+	assert_eq(rings.selected, 0, "up picks the previous ring and stops at the first")
+	_set_units(rings, 6, 6, 6)
+	rings.select_ring(1)
+	rings.handle_direction(Vector2i.RIGHT)
+	assert_eq(_units(rings), [6, 8, 7], "right turns the selected ring clockwise (and the next by half)")
+	rings.handle_direction(Vector2i.LEFT)
+	assert_eq(_units(rings), [6, 6, 6], "left turns it back")
+
+	# Mouse: ring hit test, click selects, drag turns, wheel turns.
+	var center: Vector2 = rings.ring_center()
+	var hits: Array = []
+	for i in 3:
+		hits.append(rings.ring_at(center + Vector2(rings.RING_RADII[i], 0)))
+	assert_eq(hits, [0, 1, 2], "each ring is hit at its own radius")
+	assert_eq([rings.ring_at(center + Vector2(200, 0)), rings.ring_at(center)], [-1, -1], "outside the rings and the empty centre hit nothing")
+	rings.select_ring(0)
+	_rings_mouse(rings, center + Vector2(rings.RING_RADII[2], 0), true)
+	assert_eq(rings.selected, 2, "clicking a ring selects it")
+	var drag_to: Vector2 = Vector2(cos(deg_to_rad(31.0)), sin(deg_to_rad(31.0))) * rings.RING_RADII[2]
+	_rings_motion(rings, center + drag_to)
+	assert_eq(_units(rings), [6, 6, 8], "dragging 31 degrees clockwise turns the ring one step")
+	_rings_mouse(rings, center + drag_to, false)
+	_rings_motion(rings, center + Vector2(0, rings.RING_RADII[2]))
+	assert_eq(_units(rings), [6, 6, 8], "moving the mouse after releasing turns nothing")
+	_rings_wheel(rings, center + Vector2(rings.RING_RADII[1], 0), MOUSE_BUTTON_WHEEL_DOWN)
+	assert_eq([rings.selected, _units(rings)], [1, [6, 8, 9]], "the wheel selects the ring under the cursor and turns it")
+
+	# Labels are explicit RTL; constants sit above the first function; no
+	# global class_name; nothing shared knows the new scripts.
+	var labels: Array = rings.find_children("*", "Label", true, false)
+	var rtl := 0
+	for l in labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			rtl += 1
+	assert_eq([labels.size(), rtl], [2, 2], "the rings' labels are explicit RTL")
+	var src: String = FileAccess.get_file_as_string(RINGS_SCRIPT_PATH)
+	var first_func: int = src.find("\nfunc ")
+	var on_top: Array = []
+	for const_name in ["const SLIP_INTERVAL", "const KEY_STEP_UNITS", "const TOLERANCE_DEG"]:
+		var at: int = src.find(const_name)
+		on_top.append(at >= 0 and at < first_func)
+	assert_eq(on_top, [true, true, true], "time, step and tolerance constants are at the top of the file")
+	var class_names := 0
+	for script_path in GATE_NEW_SCRIPTS:
+		if FileAccess.get_file_as_string(script_path).contains("class_name"):
+			class_names += 1
+	assert_eq(class_names, 0, "the new scripts declare no global class_name")
+	var leaks := 0
+	for script_path in POPUP_SHARED_SCRIPTS:
+		var text: String = FileAccess.get_file_as_string(script_path)
+		if text.contains("rings_core_chamber") or text.contains("panel_core_chamber") or text.contains("gate_core_chamber") or text.contains("keycard_core_chamber"):
+			leaks += 1
+	assert_eq(leaks, 0, "no shared script references the new puzzle files")
+	rings.queue_free()
+
+	# ---- Part 2: the room ---------------------------------------------
+	# A stray player that comes first in the "player" group, like the ones
+	# a cached level leaves behind in the full test run: the panel must
+	# still use the player of its own scene.
+	var stray := CharacterBody2D.new()
+	stray.add_to_group("player")
+	root.add_child(stray)
+	var play: Node2D = (load(CORE_PLAY_SCENE) as PackedScene).instantiate()
+	root.add_child(play)
+	var room: Node2D = play.room
+	var player: CharacterBody2D = play.player
+	# The robot would catch the player during the walking checks.
+	room.get_node("CoreRobot").process_mode = Node.PROCESS_MODE_DISABLED
+	var panel: Node2D = room.get_node("Panel")
+	var keycard: Node2D = room.get_node("Keycard")
+	var gate: StaticBody2D = room.get_node("Gate")
+	assert_true(get_first_node_in_group("player") != player, "another player comes first in the group")
+	assert_eq([panel.is_in_group("interactable"), panel.is_in_group("puzzles"), keycard.is_in_group("interactable")], [true, true, true], "panel and keycard are interactable, the panel is a puzzle")
+	assert_eq([gate.collision_layer, gate.is_open], [1, false], "the gate starts closed on collision layer 1")
+	var gate_cell := Vector2i(int(gate.position.x / 16.0), int(gate.position.y / 16.0))
+	assert_eq([room.wall_rects().has(gate.gate_rect()), play.nav_grid.is_point_solid(gate_cell)], [false, false], "the gate is outside wall_rects() and the nav grid")
+
+	# Closed gate blocks the player.
+	player.global_position = Vector2(548, 100)
+	player.velocity = Vector2.ZERO
+	Input.action_press("move_right")
+	for i in 20:
+		await physics_frame
+	Input.action_release("move_right")
+	assert_true(player.global_position.x < gate.gate_rect().position.x, "the closed gate stops the player")
+
+	# No card: the panel only says so.
+	assert_eq(panel.DENIED_TEXT, GATE_DENIED_TEXT, "the denial text")
+	var denied_count := [0]
+	panel.denied.connect(func(): denied_count[0] += 1)
+	panel.interact()
+	var bubble: Label = panel.get_node("Bubble")
+	assert_eq(denied_count[0], 1, "without the card the panel emits denied")
+	assert_eq(panel.popup, null, "without the card no popup opens")
+	assert_eq(panel.message, GATE_DENIED_TEXT, "the HUD message is the denial text")
+	assert_eq(bubble.text, GATE_DENIED_TEXT, "the bubble shows the denial text")
+	assert_eq(bubble.visible, get_nodes_in_group("hud").is_empty(), "the bubble shows only when there is no HUD")
+	assert_eq(bubble.text_direction, Control.TEXT_DIRECTION_RTL, "the bubble is explicit RTL")
+
+	# Pick the card up through the real wiring.
+	assert_eq(player.ITEM_DISPLAY.get("keycard", ""), "کارت دسترسی", "the inventory knows the card's name")
+	keycard.interact()
+	assert_eq(int(player.inventory.get("keycard", 0)), 1, "picking the card up puts it in the inventory")
+	assert_true(keycard.is_queued_for_deletion(), "the card disappears from the room")
+
+	# With the card the popup opens with the rings inside.
+	panel.interact()
+	var popup: CanvasLayer = panel.popup
+	assert_true(popup != null and popup.is_open and paused, "with the card the popup opens and the game freezes")
+	assert_eq(popup.current_title, panel.POPUP_TITLE, "the popup carries the puzzle title")
+	var popup_labels: Array = popup.find_children("*", "Label", true, false)
+	var popup_rtl := 0
+	for l in popup_labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			popup_rtl += 1
+	assert_eq([popup_labels.size(), popup_rtl], [5, 5], "every label of the open puzzle is explicit RTL")
+	var puzzle_rings: Control = panel.rings
+	assert_eq(puzzle_rings.get_parent(), popup.content, "the rings live inside the popup content")
+	assert_eq([puzzle_rings.active, puzzle_rings.is_solved(), puzzle_rings.reachable(_units(puzzle_rings))], [true, false, true], "the rings start active, unsolved and solvable")
+
+	# Closing without solving: nothing opens, next time is a fresh scramble.
+	popup.close()
+	assert_eq([popup.is_open, puzzle_rings.active, paused], [false, false, false], "closing stops the rings and unfreezes the game")
+	assert_eq([gate.is_open, play.mission.puzzles_solved, panel.is_solved], [false, 0, false], "an unsolved close opens nothing")
+	assert_eq(panel._fresh_needed, true, "an unsolved close asks for a fresh scramble")
+	panel.interact()
+	assert_eq([popup.is_open, panel._fresh_needed], [true, false], "opening again scrambles again")
+
+	# Solve it with the keys' own signal: nothing happens until the
+	# confirmation ends, then the gate opens and the mission counts it.
+	var solution: Array = puzzle_rings.solution_moves()
+	for m in solution:
+		puzzle_rings.select_ring(m.x)
+		popup.direction_pressed.emit(Vector2i(m.y, 0))
+	assert_true(puzzle_rings.is_solved() and popup.is_confirming(), "the logged solution aligns the rings and starts the confirmation")
+	assert_eq([gate.is_open, play.mission.puzzles_solved], [false, 0], "nothing opens before the confirmation ends")
+	popup.step(1.0)
+	assert_eq([popup.is_open, panel.is_solved, paused], [false, true, false], "the solved popup closes and the game runs")
+	assert_eq([play.wiring.puzzles_solved(), play.mission.puzzles_solved, play._puzzles_solved], [1, 1, 1], "the wiring and the mission count one solved puzzle")
+	assert_true(play.mission.current_text().contains("1/3"), "the mission text shows 1/3")
+	assert_eq([gate.is_open, gate.collision_layer], [true, 0], "solving opens the gate and removes its collision")
+	panel.interact()
+	assert_eq([popup.is_open, panel.message], [false, panel.DONE_TEXT], "a solved panel only says the gate is open")
+
+	# Open gate lets the player through.
+	player.global_position = Vector2(548, 100)
+	player.velocity = Vector2.ZERO
+	Input.action_press("move_right")
+	for i in 40:
+		await physics_frame
+	Input.action_release("move_right")
+	assert_true(player.global_position.x > gate.gate_rect().end.x + 6.0, "the player walks through the open gate")
+	stray.queue_free()
+	play.queue_free()
+	await process_frame
+	await process_frame
 	return true

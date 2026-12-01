@@ -21,13 +21,24 @@ const MED_FLOOR_WEIGHTS := [0.70, 0.78, 0.84, 0.85, 0.87, 0.89, 0.92, 0.94, 0.97
 const MED_RECT_TILES := Rect2i(40, 0, 40, 23)
 const WALL_TEXTURE: Texture2D = preload("res://assets/sprites/environment/wall_metal.png")
 const CONSOLE_SCENE: PackedScene = preload("res://scenes/levels/rooms/core_chamber/console_core_chamber.tscn")
+const KEYCARD_SCENE: PackedScene = preload("res://scenes/levels/rooms/core_chamber/keycard_core_chamber.tscn")
+const PANEL_SCENE: PackedScene = preload("res://scenes/levels/rooms/core_chamber/panel_core_chamber.tscn")
+const GATE_SCENE: PackedScene = preload("res://scenes/levels/rooms/core_chamber/gate_core_chamber.tscn")
+## Gate-ring puzzle (step 3): the card lies in the west, the panel stands
+## in the middle, the gate closes off the east end of the room.
+const KEYCARD_POS := Vector2(120, 100)
+const PANEL_POS := Vector2(440, 100)
+const GATE_RECT := Rect2(568, 8, 16, 176)
 
 ## Last Signal — Core Chamber room (core_chamber), mission 4, step 1 of 6.
 ##
 ## Shell only: a full independent copy of another room module with new
 ## names, ids and texts. Same geometry (local rect 640x192, spawn
 ## (304, 24)), walls, area console, decor prop and security robot
-## (local (160, 104)); no new puzzle yet. The room is NOT placed in the
+## (local (160, 104)). Step 3 adds the first puzzle, "gate ring alignment":
+## a keycard on the floor (simulating the laboratory card), a panel that
+## needs it and opens the popup puzzle, and a gate that closes off the
+## east end (outside wall_rects() and the nav grid). The room is NOT placed in the
 ## station layout (level_01.gd does not know it), so it is played only
 ## through play_core_chamber.tscn. The floor-pattern tile offset (40, 46)
 ## is inherited and only feeds the seeded floor rolls.
@@ -46,6 +57,26 @@ func _ready() -> void:
 	_build_zone()
 	_add_area_console(Vector2(260, 84), "گزارش هسته‌ی مرکزی: سامانه‌ها در حالت اضطراری‌اند.")
 	_add_prop(preload("res://assets/sprites/props/tower_1_satellite.png"), Vector2(510, 84))
+	_add_gate_puzzle()
+
+
+## Keycard, panel and gate of the gate-ring puzzle. Solving the panel
+## opens the gate (the wiring counts the puzzle in the mission).
+func _add_gate_puzzle() -> void:
+	var gate: StaticBody2D = GATE_SCENE.instantiate()
+	gate.name = "Gate"
+	gate.size = GATE_RECT.size
+	gate.position = GATE_RECT.get_center()
+	add_child(gate)
+	var keycard: Node2D = KEYCARD_SCENE.instantiate()
+	keycard.name = "Keycard"
+	keycard.position = KEYCARD_POS
+	add_child(keycard)
+	var panel: Node2D = PANEL_SCENE.instantiate()
+	panel.name = "Panel"
+	panel.position = PANEL_POS
+	add_child(panel)
+	panel.solved.connect(func() -> void: gate.open())
 
 
 func wall_rects() -> Array[Rect2]:

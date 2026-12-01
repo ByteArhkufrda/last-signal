@@ -199,7 +199,9 @@ func _on_puzzle_solved(puzzle: Node) -> void:
 	# children of the root; in a standalone room they sit under the
 	# room node, and get_node_or_null only looks one level down
 	# (2026-11-19: solved puzzles never powered a tower standalone).
-	var tower: StaticBody2D = _root.find_child(tower_name, true, false) as StaticBody2D
+	var tower: StaticBody2D = null
+	if tower_name != "":
+		tower = _root.find_child(tower_name, true, false) as StaticBody2D
 	if tower != null:
 		tower.power_restored = true
 	_play_sound("chime")
@@ -207,8 +209,13 @@ func _on_puzzle_solved(puzzle: Node) -> void:
 	if hud != null:
 		hud.set_puzzles_solved(_puzzles_solved, 3)
 		hud.set_objective(_mission.current_text())
-		var display: String = tower.tower_name if tower != null else tower_name
-		hud.show_message("پازل حل شد! برق %s وصل شد." % display)
+		# A puzzle that powers no tower (the gate panel) brings its own text.
+		var done_text: Variant = puzzle.get("solved_message")
+		if tower == null and done_text != null:
+			hud.show_message(str(done_text))
+		else:
+			var display: String = tower.tower_name if tower != null else tower_name
+			hud.show_message("پازل حل شد! برق %s وصل شد." % display)
 	_update_stage_hint()
 
 
