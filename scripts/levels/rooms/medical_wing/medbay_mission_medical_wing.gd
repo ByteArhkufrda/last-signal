@@ -41,6 +41,7 @@ extends Node
 
 const Puzzles := preload("res://scripts/levels/rooms/medical_wing/medbay_puzzles_medical_wing.gd")
 const PuzzleUI := preload("res://scripts/levels/rooms/medical_wing/medbay_puzzle_ui_medical_wing.gd")
+const DestinyBoard := preload("res://scripts/levels/rooms/medical_wing/destiny_board_medical_wing.gd")
 const NoteScript := preload("res://scripts/levels/rooms/medical_wing/medbay_note_medical_wing.gd")
 
 ## S prompt range (px). The player's E-interact range is 40; S stations
@@ -59,6 +60,9 @@ const LOCKER_TEXTURE := "res://assets/sprites/medbay/locker_cabinet.png"
 ## Same world-px size as level_01 (MEDBAY_SCALE 0.6 on the 32x48
 ## locker): 19x29 world px against the same 15x32 player stack.
 const CABINET_SCALE := 0.6
+## Destiny Board title (the board itself is generic — it takes the
+## title as data on open(); the room owns its own title here).
+const BOARD_TITLE := "تابلوی سرنوشت — بخش پزشکی"
 
 
 ## Stages: 0 = mission 1 (make the medicine), 1 = mission 2 (valves),
@@ -72,10 +76,13 @@ var read_pressures: Dictionary = {"rear": false, "storage": false, "cryo": false
 
 var _active := false
 var _panel_open := false
+var _board_open := false
+var _board_shown := false
 var _s_prompt_visible := false
 var _level: Node2D
 var _player: CharacterBody2D
 var _panel: Control
+var _board: Control
 var _blur_layer: CanvasLayer
 var _blur_haze: ColorRect
 var _blur_vignette: TextureRect
@@ -110,9 +117,11 @@ func _ready() -> void:
 	_lock_medbay_doors(true)
 	_build_blur_overlay()
 	_build_panel()
+	_build_board()
 	_spawn_stations()
 	_spawn_notes()
 	call_deferred("_apply_objective")
+	call_deferred("_show_board_once")
 
 
 func current_text() -> String:
@@ -208,6 +217,72 @@ func _build_panel() -> void:
 	_panel.closed.connect(_on_panel_closed)
 
 
+## --- Destiny Board: the 8-row mission summary, shown once on room
+## entry and reopenable with B. The board is a dumb generic view —
+## it holds no mission reference; the mission passes the title and
+## the objectives in (the data contract: get_objectives() returns
+## Array of {"id", "title", "hint", "done"}).
+## Opening freezes the player (same as a puzzle panel); closing
+## unfreezes, unless a puzzle panel is open.
+func get_objectives() -> Array:
+	return [
+		{"id": "clue_board", "title": "تابلوی دوز", "hint": "روی دیوار داروخانه — دوز مسکن را می‌گوید", "done": bool(clues_found.get("board", false))},
+		{"id": "clue_label", "title": "برچسب قفسه", "hint": "کنار کابینت — دوز ضدالتهاب را می‌گوید", "done": bool(clues_found.get("label", false))},
+		{"id": "clue_log", "title": "لاگ دکتر", "hint": "ترمینال مرکز درمان — دوز تثبیت‌کننده و ترتیب را می‌گوید", "done": bool(clues_found.get("log", false))},
+		{"id": "drug_made", "title": "ساخت دارو", "hint": "مسکن ۲۵۰، ضدالتهاب ۱۵۰، تثبیت‌کننده ۵۰ میلی‌گرم", "done": bool(_rx_state.get("made", false))},
+		{"id": "drug_taken", "title": "خوردن دارو", "hint": "تاری دید از بین می‌رود", "done": bool(_rx_state.get("taken", false))},
+		{"id": "valve_rear", "title": "شیر عقب", "hint": "۱٫۲ بار — کم‌فشارترین", "done": "rear" in valves_opened},
+		{"id": "valve_storage", "title": "شیر انبار", "hint": "۲٫۸ بار", "done": "storage" in valves_opened},
+		{"id": "valve_cryo", "title": "شیر انجمادی", "hint": "۴٫۱ بار — پرفشارترین", "done": "cryo" in valves_opened},
+	]
+
+
+func _build_board() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "DestinyBoardLayer"
+	layer.layer = 2
+	add_child(layer)
+	_board = DestinyBoard.new()
+	_board.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_board.visible = false
+	layer.add_child(_board)
+	_board.closed.connect(_on_board_closed)
+
+
+func _show_board_once() -> void:
+	if _board_shown or not _active:
+		return
+	_board_shown = true
+	_open_board()
+
+
+func _open_board() -> void:
+	if _board == null or _panel_open:
+		return
+	_board.open(BOARD_TITLE, get_objectives())
+	_board_open = true
+	if _player != null:
+		_player.input_frozen = true
+		_player.velocity = Vector2.ZERO
+
+
+func _close_board() -> void:
+	if _board == null or not _board_open:
+		return
+	_board.close()
+
+
+func _on_board_closed() -> void:
+	_board_open = false
+	if _player != null and not _panel_open:
+		_player.input_frozen = false
+
+
+func _refresh_board() -> void:
+	if _board != null and _board.visible:
+		_board.refresh(get_objectives())
+
+
 func _spawn_stations() -> void:
 	# Medicine cabinet (pharmacy): a locker sprite, wall-mounted.
 	var cabinet := Node2D.new()
@@ -281,6 +356,7 @@ func _on_note_interacted(note: Node2D) -> void:
 	if hud != null:
 		hud.show_message(str(note.get("message")))
 	_play_sound("blip")
+	_refresh_board()
 
 
 ## --- S prompt polling. ---
@@ -298,7 +374,17 @@ func _on_note_interacted(note: Node2D) -> void:
 ## E prompt for a frame; now hide_prompt() only runs when no E
 ## target is showing.
 func _physics_process(_delta: float) -> void:
-	if not _active or _panel_open or _player == null:
+	if not _active or _player == null:
+		return
+	# B toggles the Destiny Board — never while a puzzle panel is
+	# open. While the board is open, station polling is skipped
+	# entirely (same guard as the panel).
+	if not _panel_open and Input.is_action_just_pressed("destiny_board"):
+		if _board_open:
+			_close_board()
+		else:
+			_open_board()
+	if _panel_open or _board_open:
 		return
 	var station: Dictionary = _nearest_station()
 	var hud: CanvasLayer = _get_hud()
@@ -349,6 +435,11 @@ func _nearest_station() -> Dictionary:
 
 
 func _open_station(station: Dictionary) -> void:
+	# A station panel replaces the board: close it first (its
+	# closed handler unfreezes the player, then this function
+	# freezes again for the panel below).
+	if _board_open:
+		_close_board()
 	_panel_open = true
 	_player.input_frozen = true
 	# Ambient hum only while solving: it resumes with the panel
@@ -414,6 +505,7 @@ func _on_panel_solved(mode: String) -> void:
 			if hud2 != null:
 				hud2.show_message("فشار یکی شد — قفل در آزاد شد! از درِ شمالی به راهرو برو.")
 		_close_panel()
+	_refresh_board()
 
 
 func _on_panel_failed(mode: String, _reason: String) -> void:
