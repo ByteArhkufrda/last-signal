@@ -61,7 +61,7 @@ func panel_rect() -> Rect2:
 
 func open(board_title: String, objectives: Array) -> void:
 	_title = board_title
-	_objectives = objectives
+	_objectives = objectives.duplicate()
 	visible = true
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_place_close_button()
@@ -71,7 +71,7 @@ func open(board_title: String, objectives: Array) -> void:
 ## Rebuild the rows from fresh state. Only redraws while visible —
 ## the mission calls this on every state change, open or not.
 func refresh(objectives: Array) -> void:
-	_objectives = objectives
+	_objectives = objectives.duplicate()
 	if visible:
 		queue_redraw()
 
@@ -88,7 +88,7 @@ func board_title() -> String:
 
 
 func objectives() -> Array:
-	return _objectives
+	return _objectives.duplicate()
 
 
 func _place_close_button() -> void:

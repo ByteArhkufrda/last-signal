@@ -281,12 +281,13 @@ func _test_destiny_board() -> void:
 	_check(_mission.get_node_or_null("DestinyBoardLayer") != null, "board: DestinyBoardLayer exists")
 	_check(bool(_mission.get("_board_shown")), "board: shown once on entry")
 	_check(_board().visible, "board: visible on room entry")
-	_check(str(_board().get("_board_title")) == "تابلوی سرنوشت — آزمایشگاه", "board: title is the lab title", str(_board().get("_board_title")))
+	_check(_board().board_title() == "تابلوی سرنوشت — آزمایشگاه", "board: title is the lab title", _board().board_title())
 	# Sizing (layout correction 2026-12-01): the viewport is only
 	# 640x360, so the panel must be 560x330 and the close button
 	# must sit inside it — a taller panel cut the footer/button off.
 	_check(_board().PANEL_SIZE == Vector2(560, 330), "board: panel is 560x330 (fits the 640x360 viewport)", str(_board().PANEL_SIZE))
-	var close_rect: Rect2 = _board().get("_close_rect")
+	var btn: Button = _board().get("_close_button")
+	var close_rect := Rect2(btn.position, btn.size)
 	var pr: Rect2 = _board().panel_rect()
 	_check(pr.has_point(close_rect.position) and pr.has_point(close_rect.end - Vector2(1, 1)), "board: close button is inside the panel", str(close_rect))
 	_check(_player.input_frozen, "board: player frozen while the board is open")
