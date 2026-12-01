@@ -16,6 +16,7 @@ extends Node2D
 ## door instances (door contract, inventory §4).
 
 const MapData := preload("res://scripts/levels/rooms/medical_wing/ship_map_data_medical_wing.gd")
+const ClinicData := preload("res://scripts/levels/rooms/medical_wing/medbay_clinic_data_medical_wing.gd")
 const DOOR_SCENE: PackedScene = preload("res://scenes/levels/rooms/medical_wing/door_medical_wing.tscn")
 const FX_RING_SCENE: PackedScene = preload("res://scenes/levels/rooms/medical_wing/fx_ring_medical_wing.tscn")
 const SHIP_TEXTURE: Texture2D = preload("res://assets/sprites/environment/ship_map.png")
@@ -39,6 +40,7 @@ func _ready() -> void:
 	_build_walls()
 	if standalone:
 		_build_doors()
+		_build_clinic_props()
 
 
 func spawn_world() -> Vector2:
@@ -109,3 +111,56 @@ func _build_doors() -> void:
 		door.scale = Vector2.ONE * MAP_SCALE
 		door.rotation_degrees = float(door_data["rot"])
 		add_child(door)
+
+
+## Standalone only: the clinic props ported from level_01's
+## _build_medbay() (2026-12-01). The room shares level_01's global
+## world frame, so each prop sits at exactly its level_01 world
+## position — ClinicData.to_world(ClinicData.transform_point(...)),
+## scale 0.60, origin (1052.4, 1248) — built from the room-local
+## copy of the clinic data (medbay_clinic_data_medical_wing.gd).
+## Same sprites (assets/, shared), same collision behaviour:
+## solid props get a 32x32 (scaled) collision rect, decor props
+## are bare sprites. 111 props (76 solid + 35 decor); none
+## dropped. Gated on standalone like the doors: in reassembly
+## (standalone == false) the level owns the single canonical
+## prop instances, and this room node is freed after flattening.
+## The flat atlas-crop floor/wall rendering is untouched.
+func _build_clinic_props() -> void:
+	var s: float = ClinicData.MEDBAY_SCALE
+	var props_layer := Node2D.new()
+	props_layer.name = "MedbayProps"
+	props_layer.z_index = -1
+	add_child(props_layer)
+	var clinic_props: Array = ClinicData.clinic_props()
+	for i in range(clinic_props.size()):
+		var prow: Array = clinic_props[i]
+		var key: String = prow[0]
+		var pos: Vector2 = ClinicData.to_world(ClinicData.transform_point(ClinicData.prop_part(prow), Vector2(prow[1], prow[2])))
+		var solid: bool = prow[3]
+		var tex: Texture2D = load(ClinicData.PROP_TEXTURES[key])
+		if solid:
+			var body := StaticBody2D.new()
+			body.name = "Prop_%s_%d" % [key, i]
+			body.position = pos
+			body.collision_layer = 1
+			body.collision_mask = 0
+			var sprite := Sprite2D.new()
+			sprite.texture = tex
+			sprite.scale = Vector2.ONE * s
+			if key.begins_with("locker_"):
+				sprite.position = Vector2(0, -8) * s
+			body.add_child(sprite)
+			var shape := CollisionShape2D.new()
+			var rect := RectangleShape2D.new()
+			rect.size = Vector2(ClinicData.CELL, ClinicData.CELL) * s
+			shape.shape = rect
+			body.add_child(shape)
+			add_child(body)
+		else:
+			var sprite2 := Sprite2D.new()
+			sprite2.name = "Decor_%s_%d" % [key, i]
+			sprite2.texture = tex
+			sprite2.position = pos
+			sprite2.scale = Vector2.ONE * s
+			props_layer.add_child(sprite2)

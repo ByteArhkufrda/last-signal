@@ -23,6 +23,8 @@ const RoomPuzzles := preload("res://scripts/levels/rooms/medical_wing/medbay_puz
 const RoomMission := preload("res://scripts/levels/rooms/medical_wing/medbay_mission_medical_wing.gd")
 const RoomPanel := preload("res://scripts/levels/rooms/medical_wing/medbay_puzzle_ui_medical_wing.gd")
 const RoomData := preload("res://scripts/levels/rooms/medical_wing/ship_map_data_medical_wing.gd")
+const RoomClinicData := preload("res://scripts/levels/rooms/medical_wing/medbay_clinic_data_medical_wing.gd")
+const LevelClinicData := preload("res://scripts/levels/medbay_clinic_data.gd")
 const PLAY_SCENE: PackedScene = preload("res://scenes/levels/rooms/medical_wing/play_medical_wing.tscn")
 
 ## Room spawn (Orion clinic image (474, 503) x 3.0).
@@ -261,6 +263,7 @@ func _test_scene() -> void:
 	_check(not _audio.is_ambient_playing(), "ambient: silent at wake — only while solving")
 	_test_station_placement()
 	_test_reachability()
+	await _test_props()
 	_test_clue_read()
 	await _test_hud_wiring()
 	await _test_door_blocked(door6)
@@ -294,10 +297,10 @@ func _on_floor(p: Vector2, floors: Array, holes: Array) -> bool:
 	return true
 
 
-func _test_reachability() -> void:
-	# BFS on a 6-world-px grid over the room bbox, walkable = inside
-	# the floor polygon(s) and outside the hole polygon(s) (the room's
-	# own data, same test as the offline /tmp/placement_medbay.py).
+## BFS from spawn on the same 6-px grid, walkable = floor minus
+## holes minus `blocked` cells (extra blocked cells, e.g. solid
+## prop rects). Returns the reached set; the caller asserts on it.
+func _bfs_from_spawn(blocked: Dictionary) -> Dictionary:
 	var floors: Array = RoomData.floor_polygons()
 	var holes: Array = RoomData.hole_polygons()
 	var bbox: Rect2 = _play.room.room_bbox()
@@ -308,10 +311,9 @@ func _test_reachability() -> void:
 	for gy in gh:
 		for gx in gw:
 			var p := Vector2(bbox.position.x + gx * step, bbox.position.y + gy * step)
-			if _on_floor(p, floors, holes):
+			if _on_floor(p, floors, holes) and not blocked.has(Vector2i(gx, gy)):
 				walkable[Vector2i(gx, gy)] = true
 	var spawn_cell := Vector2i(int((SPAWN.x - bbox.position.x) / step), int((SPAWN.y - bbox.position.y) / step))
-	_check(walkable.has(spawn_cell), "reach: spawn cell is walkable floor")
 	var seen := {}
 	var queue: Array[Vector2i] = []
 	for dy in range(-2, 3):
@@ -329,6 +331,20 @@ func _test_reachability() -> void:
 			if walkable.has(n) and not seen.has(n):
 				seen[n] = true
 				queue.append(n)
+	return {"seen": seen, "bbox": bbox, "step": step, "walkable_spawn": walkable.has(spawn_cell)}
+
+
+func _test_reachability() -> void:
+	# BFS on a 6-world-px grid over the room bbox, walkable = inside
+	# the floor polygon(s) and outside the hole polygon(s) (the room's
+	# own data, same test as the offline /tmp/placement_medbay.py).
+	var floors: Array = RoomData.floor_polygons()
+	var holes: Array = RoomData.hole_polygons()
+	var res: Dictionary = _bfs_from_spawn({})
+	var seen: Dictionary = res["seen"]
+	var bbox: Rect2 = res["bbox"]
+	var step: float = res["step"]
+	_check(bool(res["walkable_spawn"]), "reach: spawn cell is walkable floor")
 	_check(seen.size() > 1000, "reach: BFS covers the room from spawn", str(seen.size()) + " cells")
 	for node_name in EXPECT_POS.keys():
 		var node: Node2D = _mission.get_node_or_null(node_name)
@@ -343,6 +359,189 @@ func _test_reachability() -> void:
 				if seen.has(cell + Vector2i(dx, dy)):
 					near = true
 		_check(near, "reach: station has a reachable stand cell within S range (48 px)", node_name)
+
+
+## --- clinic props port (2026-12-01) ---
+
+const NORTH_DOOR_RECT := Rect2(1206, 1200, 96, 48)  # world px
+const EAST_DOOR_RECT := Rect2(1788, 1422, 48, 96)  # world px
+## Solid prop collision rect, world px (32 * 0.6, centred on the prop).
+const PROP_HALF := 9.6
+## Walk-into-prop test: solid table_reinforced (1273.2, 1334.4), clear
+## 130 px approach from the south; the player must stop at its south
+## face (body top = pos.y - 6 on the rect bottom 1344.0 -> stop y
+## ~1350.0). A pass-through would carry it on to the locked north
+## door (stop y ~1254), so 1330 discriminates.
+const WALK_PROP_POS := Vector2(1273.2, 1334.4)
+const WALK_PROP_START := Vector2(1273.2, 1464.4)
+## Walk-through-decor test: chair (1215.6, 1276.8) — a decor prop
+## with NO solid prop stacked on its cell and a clear corridor north
+## to the locked north door. The player must pass its centre; a
+## decor prop WITH collision would stop it at y ~= 1292.4 (body top
+## on the rect bottom), so 1280 discriminates.
+const WALK_DECOR_POS := Vector2(1215.6, 1276.8)
+const WALK_DECOR_START := Vector2(1215.6, 1336.8)
+
+
+func _solid_prop_positions() -> Array:
+	var out: Array = []
+	for ch in _play.room.get_children():
+		if (ch.name as String).begins_with("Prop_") and ch is StaticBody2D:
+			out.append((ch as Node2D).global_position)
+	return out
+
+
+func _test_props() -> void:
+	# Drift guard: the room-local copy still matches the level original.
+	_check(RoomClinicData.MAP == LevelClinicData.MAP, "props: room clinic MAP matches level_01 original")
+	_check(RoomClinicData.PROPS == LevelClinicData.PROPS, "props: room clinic PROPS matches level_01 original")
+	_check(RoomClinicData.PART_TRANSFORMS == LevelClinicData.PART_TRANSFORMS, "props: room clinic PART_TRANSFORMS matches level_01 original")
+	_check(RoomClinicData.clinic_props().size() == 111, "props: room clinic data yields 111 props", str(RoomClinicData.clinic_props().size()))
+	# Live counts: 76 solid bodies (Prop_*) + 35 decor sprites
+	# under MedbayProps = 111, same as level_01 (test_medbay_clinic).
+	var solid := 0
+	for ch in _play.room.get_children():
+		if (ch.name as String).begins_with("Prop_"):
+			solid += 1
+			_check(ch is StaticBody2D, "props: solid prop is a StaticBody2D", ch.name)
+	_check(solid == 76, "props: solid props = 76", str(solid))
+	var props_layer: Node2D = _play.room.get_node_or_null("MedbayProps")
+	_check(props_layer != null, "props: MedbayProps layer exists")
+	var decor := 0
+	if props_layer != null:
+		decor = props_layer.get_child_count()
+		for spr in props_layer.get_children():
+			_check(spr is Sprite2D and (spr as Sprite2D).texture != null, "props: decor sprite has a texture", spr.name)
+	_check(decor == 35, "props: decor props = 35", str(decor))
+	_check(solid + decor == 111, "props: total placed props = 111", str(solid + decor))
+	# Placement: every prop centre on clinic floor (not on walls,
+	# doors, or mission stations); every solid prop sprite textured
+	# and inside the room bbox.
+	var floors: Array = RoomData.floor_polygons()
+	var holes: Array = RoomData.hole_polygons()
+	var bbox: Rect2 = _play.room.room_bbox()
+	var all_on_floor := true
+	var all_textured := true
+	var all_in_bbox := true
+	for ch in _play.room.get_children():
+		if (ch.name as String).begins_with("Prop_"):
+			var p: Vector2 = (ch as Node2D).global_position
+			if not _on_floor(p, floors, holes):
+				all_on_floor = false
+				print("  prop off floor: " + ch.name + " at " + str(p))
+			var spr: Sprite2D = (ch as Node2D).get_node_or_null("Sprite2D")
+			if spr == null:
+				for sub in (ch as Node2D).get_children():
+					if sub is Sprite2D:
+						spr = sub
+			if spr == null or spr.texture == null or (spr.texture as Texture2D).get_width() <= 0:
+				all_textured = false
+				print("  solid prop without texture: " + ch.name)
+			if not bbox.has_point(p):
+				all_in_bbox = false
+	if props_layer != null:
+		for spr in props_layer.get_children():
+			var p2: Vector2 = (spr as Node2D).global_position
+			if not _on_floor(p2, floors, holes):
+				all_on_floor = false
+				print("  decor off floor: " + spr.name + " at " + str(p2))
+			if not bbox.has_point(p2):
+				all_in_bbox = false
+	_check(all_on_floor, "props: every prop centre is on room floor")
+	_check(all_textured, "props: every solid prop has a real sprite texture")
+	_check(all_in_bbox, "props: every prop is inside the room bbox")
+	# No solid prop rect covers a station point or touches a door rect.
+	var solid_pos: Array = _solid_prop_positions()
+	var station_clear := true
+	for node_name in EXPECT_POS.keys():
+		var sp: Vector2 = EXPECT_POS[node_name]
+		for p in solid_pos:
+			if absf(p.x - sp.x) <= PROP_HALF and absf(p.y - sp.y) <= PROP_HALF:
+				station_clear = false
+				print("  solid prop covers station " + node_name + ": " + str(p))
+	_check(station_clear, "props: no solid prop rect covers a station point")
+	var door_clear := true
+	for p in solid_pos:
+		var r := Rect2(p.x - PROP_HALF, p.y - PROP_HALF, PROP_HALF * 2.0, PROP_HALF * 2.0)
+		if r.intersects(NORTH_DOOR_RECT) or r.intersects(EAST_DOOR_RECT):
+			door_clear = false
+			print("  solid prop touches a door rect: " + str(p))
+	_check(door_clear, "props: no solid prop rect touches a door rect")
+	# BFS with solid props as blocked cells: all 7 stations must
+	# still have a reachable stand cell within S range (48 px), and
+	# the reachable area must shrink (props actually block cells).
+	var res0: Dictionary = _bfs_from_spawn({})
+	var blocked := {}
+	var bbox2: Rect2 = res0["bbox"]
+	var step: float = res0["step"]
+	var gw := int(bbox2.size.x / step) + 1
+	var gh := int(bbox2.size.y / step) + 1
+	for gy in gh:
+		for gx in gw:
+			var p := Vector2(bbox2.position.x + gx * step, bbox2.position.y + gy * step)
+			for sp in solid_pos:
+				if absf(p.x - sp.x) <= PROP_HALF and absf(p.y - sp.y) <= PROP_HALF:
+					blocked[Vector2i(gx, gy)] = true
+					break
+	var res: Dictionary = _bfs_from_spawn(blocked)
+	var seen: Dictionary = res["seen"]
+	_check(seen.size() > 1000, "props: BFS still covers the room from spawn", str(seen.size()) + " cells")
+	_check(seen.size() < (res0["seen"] as Dictionary).size(), "props: BFS area shrinks with props blocking cells", "%d vs %d" % [seen.size(), (res0["seen"] as Dictionary).size()])
+	for node_name in EXPECT_POS.keys():
+		var node: Node2D = _mission.get_node_or_null(node_name)
+		if node == null:
+			continue
+		var pos: Vector2 = node.global_position
+		var cell := Vector2i(int((pos.x - bbox2.position.x) / step), int((pos.y - bbox2.position.y) / step))
+		var near := false
+		for dy in range(-8, 9):
+			for dx in range(-8, 9):
+				if seen.has(cell + Vector2i(dx, dy)):
+					near = true
+		_check(near, "props: station still has a reachable stand cell within 48 px", node_name)
+	await _test_walk_into_prop()
+	await _test_walk_through_decor()
+	_player.global_position = SPAWN
+	_player.velocity = Vector2.ZERO
+	for i in 3:
+		await physics_frame
+
+
+func _test_walk_into_prop() -> void:
+	# Real movement: walk north into the solid table_reinforced.
+	# The player must stop at its top edge, not pass through it.
+	_player.global_position = WALK_PROP_START
+	_player.velocity = Vector2.ZERO
+	for i in 3:
+		await physics_frame
+	Input.action_press("move_up")
+	for i in 150:
+		await physics_frame
+	Input.action_release("move_up")
+	var y: float = _player.global_position.y
+	var x: float = _player.global_position.x
+	_check(y > 1330.0, "props: walking north stops at the solid prop (no pass-through)", "y=" + str(y))
+	_check(y < 1370.0, "props: walking north actually reaches the solid prop", "y=" + str(y))
+	_check(absf(x - WALK_PROP_START.x) < 12.0, "props: walking north stays centred on the prop", "x=" + str(x))
+
+
+func _test_walk_through_decor() -> void:
+	# Real movement: walk north through the decor defib_unit.
+	# Decor has no collision, so the player must pass its centre.
+	_player.global_position = WALK_DECOR_START
+	_player.velocity = Vector2.ZERO
+	for i in 3:
+		await physics_frame
+	Input.action_press("move_up")
+	for i in 120:
+		await physics_frame
+	Input.action_release("move_up")
+	var y: float = _player.global_position.y
+	# Pass-through must end well north of the chair centre (1276.8):
+	# a decor prop WITH collision would stop the player at y ~= 1292.4
+	# (body top on the rect bottom), so 1280 discriminates. The
+	# player then runs on into the locked north door (stop y ~1254).
+	_check(y < 1280.0, "props: walking north passes through the decor prop", "y=" + str(y))
 
 
 func _test_clue_read() -> void:
