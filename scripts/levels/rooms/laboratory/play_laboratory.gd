@@ -9,8 +9,10 @@ extends Node2D
 ## added here; the room itself never spawns them.
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/levels/rooms/laboratory/player_laboratory.tscn")
-const MISSION_SCRIPT: Script = preload("res://scripts/levels/rooms/laboratory/mission_laboratory.gd")
+const MISSION_SCRIPT: Script = preload("res://scripts/levels/rooms/laboratory/lab_puzzles_mission_laboratory.gd")
 const WIRING_SCRIPT: Script = preload("res://scripts/levels/rooms/laboratory/wiring_laboratory.gd")
+const AUDIO_SCRIPT: Script = preload("res://scripts/audio/audio_manager.gd")
+const HUD_SCENE: PackedScene = preload("res://scenes/ui/hud.tscn")
 const ROOM_SCENE := "res://scenes/levels/rooms/laboratory/laboratory.tscn"
 
 ## Area the player is currently in (test hook + HUD naming).
@@ -32,6 +34,17 @@ func _ready() -> void:
 	player.name = "Player"
 	add_child(player)
 	player.position = room.spawn_world()
+	# The play scene has neither HUD nor AudioManager: add both
+	# BEFORE the mission (the mission's panels call group "audio"
+	# and group "hud" on open). The AudioManager self-registers
+	# group "audio" in its _ready; the HUD scene root is in
+	# group "hud".
+	var audio: Node = AUDIO_SCRIPT.new()
+	audio.name = "AudioManager"
+	add_child(audio)
+	var hud: CanvasLayer = HUD_SCENE.instantiate()
+	hud.name = "HUD"
+	add_child(hud)
 	mission = MISSION_SCRIPT.new()
 	mission.name = "Mission"
 	add_child(mission)

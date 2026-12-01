@@ -1,15 +1,21 @@
 extends Node
-## Last Signal — wiring for laboratory (self-contained copy, 2026-11-30).
+## Last Signal — wiring for laboratory (self-contained copy, 2026-11-30;
+## rewritten 2026-12-01 for the ORION lab puzzles).
 ##
 ## Standalone-only: the reassembly level owns the single wiring pass
-## (O-5) and never uses this file. Behaviour mirrors level_01.gd's
-## wiring + handlers verbatim; on this map they connect to nothing
-## (no puzzles, towers, consoles or pickups exist here) — the handlers
-## are kept as the level's behaviour contract for the full game.
+## (O-5) and never uses this file. The old Phase-8 handlers are gone
+## with the old mission (no puzzles/towers/consoles/pickups API any
+## more): the lab mission owns its own chips, so this wiring SKIPS
+## interactables that are descendants of the mission node (the
+## level_01 precedent: level_01 explicitly skips MedbayNote because
+## the mission already connects the notes' `interacted` signal —
+## wiring them here too would show every chip log twice). What stays:
+## the minimap setup (room outline), the objective HUD update via
+## _mission.current_text(), and the pulse ring
+## (_player.pulse_emitted -> hud.mark_minimap_enemies).
 
 const MapData := preload("res://scripts/levels/rooms/laboratory/ship_map_data_laboratory.gd")
 const FX_RING_SCENE: PackedScene = preload("res://scenes/levels/rooms/laboratory/fx_ring_laboratory.tscn")
-const PUZZLE_TOTAL := 3
 
 var _root: Node2D = null
 var _player: CharacterBody2D = null
@@ -88,88 +94,31 @@ func _wire_interactables() -> void:
 	# Scope to this room's own subtree: a freed level's nodes linger in
 	# the tree for a frame, and a revealed hidden object is in BOTH groups
 	# ("hidden" + "interactable") — wiring tree-wide double-connects it.
+	# The mission's chips are NOT wired here: the mission already
+	# connects their `interacted` signal (to record the chip, show
+	# the log and play its pattern) — wiring them here too would
+	# show every chip log twice (same precedent as MedbayNote in
+	# level_01.gd _wire_interactables).
 	for node in _root.get_tree().get_nodes_in_group("interactable"):
 		if not _root.is_ancestor_of(node):
 			continue
+		if _mission != null and _mission.is_ancestor_of(node):
+			continue
 		if node.has_signal("interacted"):
 			node.interacted.connect(_on_interacted)
-		if node.has_signal("collected"):
-			node.collected.connect(_on_item_collected)
 	for node in _root.get_tree().get_nodes_in_group("hidden"):
 		if not _root.is_ancestor_of(node):
 			continue
+		if _mission != null and _mission.is_ancestor_of(node):
+			continue
 		if node.has_signal("revealed"):
 			node.revealed.connect(_on_interacted)
-		if node.has_signal("collected"):
-			node.collected.connect(_on_item_collected)
-	for puzzle in _root.get_tree().get_nodes_in_group("puzzles"):
-		if not _root.is_ancestor_of(puzzle):
-			continue
-		if puzzle.has_signal("solved"):
-			puzzle.solved.connect(_on_puzzle_solved.bind(puzzle))
-	for tower in _root.get_tree().get_nodes_in_group("towers"):
-		if not _root.is_ancestor_of(tower):
-			continue
-		if tower.has_signal("activated"):
-			tower.activated.connect(_on_tower_activated)
-
-
-func _on_puzzle_solved(puzzle: Node) -> void:
-	_puzzles_solved += 1
-	_mission.on_puzzle_solved()
-	var tower_name: String = str(puzzle.get("powers_tower"))
-	var tower: StaticBody2D = _root.get_node_or_null(tower_name)
-	if tower != null:
-		tower.power_restored = true
-	_play_sound("chime")
-	var hud: CanvasLayer = _get_hud()
-	if hud != null:
-		hud.set_puzzles_solved(_puzzles_solved, PUZZLE_TOTAL)
-		hud.set_objective(_mission.current_text())
-		var display: String = tower.tower_name if tower != null else tower_name
-		hud.show_message("پازل حل شد! برق %s وصل شد." % display)
-	_update_stage_hint()
-
-
-func _on_tower_activated(tower: Node) -> void:
-	_mission.on_tower_activated()
-	_play_sound("tower")
-	_spawn_ring(tower.global_position, Color(0.3, 0.9, 1.0), 48.0)
-	var hud: CanvasLayer = _get_hud()
-	if hud != null:
-		hud.set_objective(_mission.current_text())
-		hud.show_message("%s روشن شد! (%d/3 دکل)" % [tower.tower_name, _mission.towers_active])
-	_update_stage_hint()
 
 
 func _on_interacted(node: Node) -> void:
-	if node.get("is_transmit_console") == true:
-		_on_transmit_console()
-		return
 	var hud: CanvasLayer = _get_hud()
 	if hud != null and node.get("message") != null:
 		hud.show_message(str(node.get("message")))
-
-
-func _on_transmit_console() -> void:
-	var hud: CanvasLayer = _get_hud()
-	if _mission.try_transmit():
-		_play_sound("fanfare")
-		var console: Node2D = _root.get_node_or_null("TransmitConsole")
-		if console != null:
-			_spawn_ring(console.global_position, Color(0.3, 1.0, 0.4), 64.0)
-		if hud != null:
-			hud.flash(Color(0.3, 1.0, 0.4))
-			hud.set_objective(_mission.current_text())
-			hud.clear_hint()
-			hud.show_message("مأموریت کامل شد — سیگنال اضطراری فرستاده شد!")
-		# Phase 10: the win screen pauses the game and offers Play Again
-		# / Main Menu. Null-safe in level-only tests (no win screen there).
-		var win: CanvasLayer = _root.get_tree().get_first_node_in_group("win")
-		if win != null:
-			win.show_win()
-	elif hud != null:
-		hud.show_message("فرستنده خاموش است — اول هر 3 دکل را روشن کن.")
 
 
 # Phase 9 helpers: sound + one-shot ring effect. Both are null-safe in
@@ -186,18 +135,6 @@ func _spawn_ring(pos: Vector2, color: Color, radius: float) -> void:
 	ring.ring_color = color
 	ring.max_radius = radius
 	_root.add_child(ring)
-
-
-func _on_item_collected(pickup: Node) -> void:
-	_player.add_item(pickup.item_id, pickup.amount, pickup.battery_restore)
-	_play_sound("blip")
-	_spawn_ring(pickup.global_position, Color(1.0, 0.85, 0.3), 24.0)
-	var hud: CanvasLayer = _get_hud()
-	if hud != null:
-		if pickup.battery_restore > 0.0:
-			hud.show_message("%s برداشته شد (+%d باتری)." % [pickup.display_name, int(pickup.battery_restore)])
-		else:
-			hud.show_message("%s برداشته شد." % pickup.display_name)
 
 
 func _on_player_caught() -> void:
