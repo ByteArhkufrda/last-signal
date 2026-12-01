@@ -15,6 +15,11 @@ const MISSION_SCRIPT: Script = preload("res://scripts/levels/rooms/core_chamber/
 ## (0, 0), so every global position in standalone play is a LOCAL one.
 const ROOM_TILE_OFFSET := Vector2i(40, 46)
 const ROOM_SCENE := "res://scenes/levels/rooms/core_chamber/core_chamber.tscn"
+## Test tool (F9, standalone launcher only): a trial popup.
+const POPUP_SCENE: PackedScene = preload("res://scenes/levels/rooms/core_chamber/popup_core_chamber.tscn")
+const TEST_POPUP_TITLE := "معمای آزمایشی"
+const TEST_BUTTON_TEXT := "حل کن"
+const TEST_BUTTON_SIZE := Vector2(160, 48)
 
 ## Area the player is currently in (test hook + HUD naming; the wiring
 ## keeps it up to date, same as in the full level).
@@ -27,6 +32,8 @@ var player: CharacterBody2D = null
 var mission: Node = null
 var wiring = null
 var nav_grid: AStarGrid2D = null
+## The trial popup of the F9 tool (null until first used).
+var test_popup: CanvasLayer = null
 
 
 func _ready() -> void:
@@ -89,3 +96,30 @@ func _ready() -> void:
 const ROOM_SCRIPT: GDScript = preload("res://scripts/levels/rooms/core_chamber/core_chamber.gd")
 const WIRING_SCRIPT: Script = preload("res://scripts/levels/rooms/core_chamber/wiring_core_chamber.gd")
 
+
+
+## Test tool (standalone launcher only, never in the full game): F9 opens
+## a trial popup whose single button "solves" it on click (or Enter/Space
+## while focused). No Input Map action: the key is read from the event.
+func _unhandled_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key != null and key.pressed and not key.echo and key.keycode == KEY_F9:
+		open_test_popup()
+		get_viewport().set_input_as_handled()
+
+
+## Opens the trial popup, building it on first use. False when it is
+## already open.
+func open_test_popup() -> bool:
+	if test_popup == null:
+		test_popup = POPUP_SCENE.instantiate()
+		add_child(test_popup)
+		var button := Button.new()
+		button.name = "SolveButton"
+		button.text = TEST_BUTTON_TEXT
+		button.text_direction = Control.TEXT_DIRECTION_RTL
+		button.custom_minimum_size = TEST_BUTTON_SIZE
+		test_popup.content.add_child(button)
+		button.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+		button.pressed.connect(func() -> void: test_popup.solve())
+	return test_popup.open(TEST_POPUP_TITLE)

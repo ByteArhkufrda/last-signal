@@ -122,7 +122,8 @@ func run_tests() -> void:
 			"test_communications_standalone", "test_assembled_level_keeps_positions",
 			"test_room_play_scene_loads", "test_standalone_room_fixes",
 			"test_rooms_are_local", "test_exits_pair_up",
-			"test_station_layout_agrees_with_rooms", "test_core_chamber_shell"]:
+			"test_station_layout_agrees_with_rooms", "test_core_chamber_shell",
+			"test_core_chamber_popup"]:
 		paused = false
 		var v = await call(t)
 		if v == true:
@@ -520,8 +521,8 @@ const CORE_SPAWN := Vector2(304, 24)
 const CORE_ROBOT_POS := Vector2(160, 104)
 const CORE_TARGET_CELL := Vector2i(15, 4)
 const CORE_WALL_CHILDREN := 15
-const CORE_GD_FILES := 9
-const CORE_TSCN_FILES := 7
+const CORE_GD_FILES := 10
+const CORE_TSCN_FILES := 8
 
 
 ## True when `obj`'s script is one of core_chamber's own scripts.
@@ -637,4 +638,214 @@ func test_core_chamber_shell() -> bool:
 	play.queue_free()
 	await process_frame
 	await process_frame
+	return true
+
+
+## core_chamber popup base (mission 4, step 2 of 6). Like the shell test,
+## deliberately outside ROOM_CHECKS. Covers: open + freeze, Esc + closed,
+## solved + auto close, no second open while open, keep_progress, no
+## clash with the real pause menu (both node orders), direction input,
+## the F9 trial tool, and that nothing shared knows the popup.
+const POPUP_SCENE_PATH := "res://scenes/levels/rooms/core_chamber/popup_core_chamber.tscn"
+const POPUP_SCRIPT_PATH := "res://scripts/levels/rooms/core_chamber/popup_core_chamber.gd"
+const PLAY_SCRIPT_PATH := "res://scripts/levels/rooms/core_chamber/play_core_chamber.gd"
+const PAUSE_MENU_SCENE_PATH := "res://scenes/ui/pause_menu.tscn"
+const POPUP_SHARED_SCRIPTS := [
+	"res://scripts/levels/level_01.gd", "res://scripts/levels/level_wiring.gd",
+	"res://scripts/ui/pause_menu.gd", "res://scripts/ui/hud.gd",
+	"res://scripts/characters/player.gd",
+]
+const POPUP_CONFIRM_TIME := 0.6
+const POPUP_ESC := ["ui_cancel", "pause"]
+
+
+## Holds the actions for a few frames like a real key press (same pattern
+## as the pause-menu tests), then releases them.
+func _hold_actions(actions: Array) -> void:
+	for a in actions:
+		Input.action_press(a)
+	for i in 3:
+		await process_frame
+	for a in actions:
+		Input.action_release(a)
+	await process_frame
+
+
+func _new_popup() -> CanvasLayer:
+	return (load(POPUP_SCENE_PATH) as PackedScene).instantiate()
+
+
+func test_core_chamber_popup() -> bool:
+	var play: Node2D = (load(CORE_PLAY_SCENE) as PackedScene).instantiate()
+	root.add_child(play)
+	var player: CharacterBody2D = play.player
+	var robot: Node2D = play.room.get_node("CoreRobot")
+	var popup: CanvasLayer = _new_popup()
+	root.add_child(popup)
+	var events: Array = []
+	var dirs: Array = []
+	var resets: Array = []
+	popup.solved.connect(func(): events.append("solved"))
+	popup.closed.connect(func(): events.append("closed"))
+	popup.direction_pressed.connect(func(d: Vector2i): dirs.append(d))
+	popup.progress_reset.connect(func(): resets.append(1))
+
+	# Structure: above the HUD, always processing, explicit RTL labels,
+	# a dim that swallows mouse clicks, hidden until opened.
+	assert_true(popup.layer > 1, "popup layer is above the HUD")
+	assert_eq(popup.process_mode, Node.PROCESS_MODE_ALWAYS, "popup keeps processing while the tree is paused")
+	var labels: Array = popup.find_children("*", "Label", true, false)
+	var rtl := 0
+	for l in labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			rtl += 1
+	assert_eq([labels.size(), rtl], [3, 3], "popup title, hint and solved labels are explicit RTL")
+	assert_eq((popup.find_child("Dim", true, false) as Control).mouse_filter, Control.MOUSE_FILTER_STOP, "popup dim blocks mouse clicks")
+	assert_eq(popup.visible, false, "popup starts hidden")
+
+	# Open: shown, tree paused, player and robot frozen, movement locked,
+	# a second open() refused while it is open.
+	assert_eq(paused, false, "tree runs before the popup opens")
+	assert_eq(popup.open("عنوان آزمایشی"), true, "open() succeeds")
+	await process_frame
+	assert_eq([popup.is_open, popup.visible, paused], [true, true, true], "open shows the popup and pauses the tree")
+	assert_eq(popup.current_title, "عنوان آزمایشی", "open sets the title")
+	assert_eq([popup.can_process(), player.can_process(), robot.can_process()], [true, false, false], "popup runs while player and robot are frozen")
+	var player_before: Vector2 = player.global_position
+	var robot_before: Vector2 = robot.global_position
+	Input.action_press("move_right")
+	for i in 4:
+		await physics_frame
+	Input.action_release("move_right")
+	assert_eq([player.global_position, robot.global_position], [player_before, robot_before], "player and robot do not move while the popup is open")
+	assert_eq(popup.open("دوباره"), false, "open() while open is refused")
+	assert_eq(popup.current_title, "عنوان آزمایشی", "a refused open keeps the title")
+
+	# Esc: closes without solving, emits closed only, game runs again.
+	await _hold_actions(POPUP_ESC)
+	assert_eq([popup.is_open, popup.visible, paused], [false, false, false], "Esc closes the popup and resumes the tree")
+	assert_eq(events, ["closed"], "Esc emits closed and not solved")
+	assert_eq([player.can_process(), robot.can_process()], [true, true], "player and robot run again after closing")
+
+	# Solved: confirmation first (Esc ignored during it), then solved,
+	# then closed. The first run uses a long confirmation so real frames
+	# cannot finish it; the second checks the 0.6 s timing by hand.
+	events.clear()
+	popup.confirm_time = 50.0
+	popup.open("حل")
+	await process_frame
+	assert_eq(popup.solve(), true, "solve() starts the confirmation")
+	assert_eq([popup.is_confirming(), popup.is_open, events.size()], [true, true, 0], "confirmation shows and nothing is emitted yet")
+	await _hold_actions(POPUP_ESC)
+	assert_eq([popup.is_open, events.size()], [true, 0], "Esc is ignored during the confirmation")
+	popup.step(60.0)
+	assert_eq(events, ["solved", "closed"], "solved is emitted first, then closed")
+	assert_eq([popup.is_open, popup.is_solved, paused], [false, true, false], "a solved popup is closed, solved and the tree runs")
+	popup.confirm_time = POPUP_CONFIRM_TIME
+	events.clear()
+	popup.open("زمان")
+	await process_frame
+	assert_eq(popup.solve(), true, "solve() starts the 0.6 s confirmation")
+	assert_eq(popup.solve(), false, "a second solve() during the confirmation is refused")
+	popup.step(0.3)
+	popup.step(0.2)
+	assert_eq([popup.is_open, events.size()], [true, 0], "still confirming at 0.5 s")
+	popup.step(0.2)
+	assert_eq(events, ["solved", "closed"], "closes by itself after 0.6 s")
+	assert_eq(popup.solve(), false, "solve() on a closed popup is refused")
+
+	# keep_progress: false resets on an unsolved close, true keeps it.
+	events.clear()
+	resets.clear()
+	popup.keep_progress = false
+	popup.open("پیشرفت")
+	await process_frame
+	popup.progress["step"] = 2
+	popup.close()
+	assert_eq([popup.progress.size(), resets.size()], [0, 1], "an unsolved close resets progress when keep_progress is false")
+	popup.keep_progress = true
+	popup.open("پیشرفت")
+	await process_frame
+	popup.progress["step"] = 3
+	popup.close()
+	assert_eq([popup.progress.get("step", 0), resets.size()], [3, 1], "keep_progress keeps the progress on an unsolved close")
+	assert_eq(events, ["closed", "closed"], "close() emits closed each time")
+	popup.keep_progress = false
+
+	# Direction input: arrows and WASD both come in as move_* actions.
+	# The movement-lock check above already pressed move_right while the
+	# popup was open, and that press was (correctly) reported too: start
+	# from an empty list.
+	dirs.clear()
+	popup.open("جهت")
+	await process_frame
+	await _hold_actions(["move_right"])
+	await _hold_actions(["move_up"])
+	assert_eq(dirs, [Vector2i.RIGHT, Vector2i.UP], "move actions are reported as directions")
+	popup.close()
+
+	# A tree that was already paused is restored as it was.
+	paused = true
+	popup.open("از قبل")
+	popup.close()
+	assert_eq(paused, true, "closing restores a tree that was already paused")
+	paused = false
+
+	# F9 trial tool (standalone launcher only): opens a popup with one
+	# RTL button; the click solves it and it closes.
+	var f9 := InputEventKey.new()
+	f9.keycode = KEY_F9
+	f9.pressed = true
+	assert_eq(play.test_popup, null, "no trial popup before F9")
+	play._unhandled_input(f9)
+	var trial: CanvasLayer = play.test_popup
+	assert_true(trial != null and trial.is_open, "F9 opens the trial popup")
+	var button: Button = null
+	if trial != null:
+		button = trial.content.get_child(0) as Button
+	assert_true(button != null, "the trial popup has a solve button")
+	assert_eq(play.open_test_popup(), false, "F9 while the trial popup is open does nothing")
+	if button != null:
+		assert_eq(button.text_direction, Control.TEXT_DIRECTION_RTL, "the trial button is explicit RTL")
+		button.pressed.emit()
+	assert_eq(trial.is_confirming(), true, "clicking the button starts the confirmation")
+	trial.step(1.0)
+	assert_eq([trial.is_open, trial.is_solved, paused], [false, true, false], "the trial popup solves on click and closes")
+
+	# Nothing shared knows the popup; F9 exists only in the launcher.
+	var leaks := 0
+	for script_path in POPUP_SHARED_SCRIPTS:
+		if FileAccess.get_file_as_string(script_path).contains("popup_core_chamber"):
+			leaks += 1
+	assert_eq(leaks, 0, "no shared script references the popup")
+	var popup_has_f9: bool = FileAccess.get_file_as_string(POPUP_SCRIPT_PATH).contains("KEY_F9")
+	var play_has_f9: bool = FileAccess.get_file_as_string(PLAY_SCRIPT_PATH).contains("KEY_F9")
+	assert_eq([popup_has_f9, play_has_f9], [false, true], "F9 lives only in the standalone launcher")
+
+	popup.queue_free()
+	play.queue_free()
+	await process_frame
+	await process_frame
+
+	# The real pause menu: Esc closes the popup and must not open the
+	# menu, whichever of the two runs first in a frame.
+	for popup_first in [false, true]:
+		var menu: CanvasLayer = (load(PAUSE_MENU_SCENE_PATH) as PackedScene).instantiate()
+		var p: CanvasLayer = _new_popup()
+		if popup_first:
+			root.add_child(p)
+			root.add_child(menu)
+			p.process_priority = -1000
+		else:
+			root.add_child(menu)
+			root.add_child(p)
+		await process_frame
+		p.open("منو")
+		await process_frame
+		await _hold_actions(POPUP_ESC)
+		assert_eq([p.is_open, menu.visible, paused], [false, false, false], "Esc closes the popup without opening the pause menu (popup runs first: %s)" % popup_first)
+		menu.queue_free()
+		p.queue_free()
+		await process_frame
+		await process_frame
 	return true
