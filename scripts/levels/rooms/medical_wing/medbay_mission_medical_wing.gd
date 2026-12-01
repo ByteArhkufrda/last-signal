@@ -26,7 +26,7 @@ extends Node
 ## validated with /tmp/placement_medbay.py: inside FLOOR_POLYGONS,
 ## outside HOLE_POLYGONS, a standable neighbour cell, BFS-reachable
 ## from spawn (474, 503) on a 2-image-px walkability grid).
-## - wake/spawn: (474, 503) -> (1422, 1509) — treatment centre.
+## - wake/spawn: (475, 503) -> (1425, 1509) — treatment centre (nudged +1 image px east 2026-12-01, see medical_wing.gd SPAWN).
 ## - doctor's log: (460, 490) -> (1380, 1470) — terminal by the wake.
 ## - cabinet: (392, 428) -> (1176, 1284) — pharmacy, north wall.
 ## - dosage board: (352, 470) -> (1056, 1410) — pharmacy, west wall.

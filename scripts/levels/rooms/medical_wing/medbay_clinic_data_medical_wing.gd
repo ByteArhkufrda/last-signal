@@ -28,10 +28,16 @@ extends RefCounted
 ##
 ## Only clinic_props() / part_props() / prop_part() /
 ## transform_point() / to_world() / PROP_TEXTURES are used by the
-## room builder (medical_wing.gd _build_clinic_props). The wall
-## helpers are carried over untouched as part of the verbatim copy;
-## the room's own walls come from ship_map_data_medical_wing.gd
-## and are NOT rebuilt from this data.
+## room builder (medical_wing.gd _build_clinic_props). The floor
+## and wall helpers — part_cells() / cell_source() /
+## perimeter_wall_cells() / perimeter_wall_rects() /
+## wall_sheet_row() — are used by _build_clinic_floor_walls()
+## (2026-12-01), which ports level_01's floor + wall sprites
+## (525 floor cells, 97 wall cells, 58 merged rects) into the
+## room. The room's own OUTER walls still come from
+## ship_map_data_medical_wing.gd (SegmentShape2D collision in
+## _build_walls, kept); only the clinic perimeter's visible
+## sprites + merged-rect collision come from this data.
 
 const CELL := 32
 ## The twelve placed parts, in the user's numbered order (the five

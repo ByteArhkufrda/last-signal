@@ -27,8 +27,10 @@ const RoomClinicData := preload("res://scripts/levels/rooms/medical_wing/medbay_
 const LevelClinicData := preload("res://scripts/levels/medbay_clinic_data.gd")
 const PLAY_SCENE: PackedScene = preload("res://scenes/levels/rooms/medical_wing/play_medical_wing.tscn")
 
-## Room spawn (Orion clinic image (474, 503) x 3.0).
-const SPAWN := Vector2(1422, 1509)
+## Room spawn (Orion clinic image (475, 503) x 3.0 — nudged +1 image
+## px east 2026-12-01, see medical_wing.gd SPAWN: (474, 503) sits
+## inside the clinic perimeter wall rect).
+const SPAWN := Vector2(1425, 1509)
 ## The north door (AutoDoor6): world centre (1254, 1224), collision
 ## 96x48 (y 1200..1248). The player walks up from just south of it.
 const DOOR_POS := Vector2(1254, 1300)
@@ -367,13 +369,38 @@ const NORTH_DOOR_RECT := Rect2(1206, 1200, 96, 48)  # world px
 const EAST_DOOR_RECT := Rect2(1788, 1422, 48, 96)  # world px
 ## Solid prop collision rect, world px (32 * 0.6, centred on the prop).
 const PROP_HALF := 9.6
-## Walk-into-prop test: solid table_reinforced (1273.2, 1334.4), clear
-## 130 px approach from the south; the player must stop at its south
-## face (body top = pos.y - 6 on the rect bottom 1344.0 -> stop y
-## ~1350.0). A pass-through would carry it on to the locked north
-## door (stop y ~1254), so 1330 discriminates.
-const WALK_PROP_POS := Vector2(1273.2, 1334.4)
-const WALK_PROP_START := Vector2(1273.2, 1464.4)
+## Walk-into-prop test: solid table_glass (1753.2, 1507.2), clear
+## 115 px approach from the west along row 13 (8 floor cells, no
+## wall in the row). The player must stop at its west face (prop
+## west face 1743.6, player half-width 6 -> stop x ~1737.6).
+## A pass-through would carry it on to the locked east door
+## (stop x ~1782), so 1760 discriminates.
+## MOVED 2026-12-01: the old target was the table_reinforced at
+## (1273.2, 1334.4) approached from the south — that approach now
+## crosses the clinic perimeter wall (11, 6) ported the same day,
+## so the player stops at the wall (~1388.4) before ever reaching
+## the prop and the old bounds (1330/1370) can no longer pass.
+## The wall approach itself is now _test_walk_into_wall().
+const WALK_PROP_POS := Vector2(1753.2, 1507.2)
+const WALK_PROP_START := Vector2(1638.0, 1507.2)
+## Walk-into-wall test: perimeter wall cell (11, 6) at
+## (1273.2, 1372.8), clear 5-cell approach from the south. The
+## player must stop at the wall's south face (rect bottom 1382.4,
+## player half-height 6 -> stop y ~1388.4). A room WITHOUT the
+## wall rects would walk on to the solid table_reinforced at
+## (1273.2, 1334.4) (stop y ~1350), so 1370 discriminates.
+const WALK_WALL_POS := Vector2(1273.2, 1372.8)
+const WALK_WALL_START := Vector2(1273.2, 1468.8)
+## Floor-walkable test: same row as the prop approach — a short
+## east walk from the prop approach start. 20 frames at 200 px/s,
+## accel 1500 -> ~53 px over open floor, well short of the prop.
+const WALK_FLOOR_START := Vector2(1638.0, 1507.2)
+## Floor + wall port counts (level_01, test_medbay_clinic):
+## 525 per-cell floor sprites, 97 perimeter wall cells, 58 merged
+## wall collision rects.
+const FLOOR_CELLS := 525
+const WALL_CELLS := 97
+const WALL_RECTS := 58
 ## Walk-through-decor test: chair (1215.6, 1276.8) — a decor prop
 ## with NO solid prop stacked on its cell and a clear corridor north
 ## to the locked north door. The player must pass its centre; a
@@ -499,6 +526,7 @@ func _test_props() -> void:
 				if seen.has(cell + Vector2i(dx, dy)):
 					near = true
 		_check(near, "props: station still has a reachable stand cell within 48 px", node_name)
+	await _test_floor_walls()
 	await _test_walk_into_prop()
 	await _test_walk_through_decor()
 	_player.global_position = SPAWN
@@ -507,10 +535,140 @@ func _test_props() -> void:
 		await physics_frame
 
 
-func _test_walk_into_prop() -> void:
-	# Real movement: walk north into the solid table_reinforced.
-	# The player must stop at its top edge, not pass through it.
-	_player.global_position = WALK_PROP_START
+func _test_floor_walls() -> void:
+	# Drift guard: the room-local wall data still matches level_01.
+	var room_walls: Array = RoomClinicData.perimeter_wall_cells()
+	var level_walls: Array = LevelClinicData.perimeter_wall_cells()
+	_check(room_walls.size() == WALL_CELLS, "floor/walls: room wall cells = 97", str(room_walls.size()))
+	_check(level_walls.size() == WALL_CELLS, "floor/walls: level wall cells = 97", str(level_walls.size()))
+	var room_wall_set := {}
+	for c in room_walls:
+		room_wall_set[c] = true
+	var walls_match := true
+	for c in level_walls:
+		if not room_wall_set.has(c):
+			walls_match = false
+	_check(walls_match, "floor/walls: room wall cells match level_01 exactly")
+	var rows_match := true
+	for c in room_walls:
+		if RoomClinicData.wall_sheet_row(c.x, c.y) != LevelClinicData.wall_sheet_row(c.x, c.y):
+			rows_match = false
+	_check(rows_match, "floor/walls: wall_sheet_row matches level_01 on all 97 cells")
+	_check(RoomClinicData.perimeter_wall_rects().size() == WALL_RECTS, "floor/walls: merged wall rects = 58", str(RoomClinicData.perimeter_wall_rects().size()))
+	# Live counts: 525 floor sprites on MedbayFloor (z -5), 97 wall
+	# sprites + 58 collision shapes on MedbayClinicWalls (z -1).
+	var floor_layer: Node2D = _play.room.get_node_or_null("MedbayFloor")
+	_check(floor_layer != null, "floor/walls: MedbayFloor layer exists")
+	_check(floor_layer != null and floor_layer.z_index == -5, "floor/walls: floor layer at z -5")
+	var floor_n := 0
+	if floor_layer != null:
+		floor_n = floor_layer.get_child_count()
+	_check(floor_n == FLOOR_CELLS, "floor/walls: floor sprites = 525", str(floor_n))
+	var walls_body: StaticBody2D = _play.room.get_node_or_null("MedbayClinicWalls")
+	_check(walls_body != null, "floor/walls: MedbayClinicWalls body exists")
+	_check(walls_body != null and walls_body.z_index == -1, "floor/walls: walls body at z -1")
+	var wall_spr := 0
+	var wall_shapes := 0
+	if walls_body != null:
+		for ch in walls_body.get_children():
+			if ch is Sprite2D:
+				wall_spr += 1
+			elif ch is CollisionShape2D:
+				wall_shapes += 1
+	_check(wall_spr == WALL_CELLS, "floor/walls: wall sprites = 97", str(wall_spr))
+	_check(wall_shapes == WALL_RECTS, "floor/walls: wall collision shapes = 58", str(wall_shapes))
+	# Every floor sprite: textured, on a clinic floor cell, at the
+	# cell's world centre, inside the room bbox.
+	var bbox: Rect2 = _play.room.room_bbox()
+	var floor_set := {}
+	for letter in RoomClinicData.CLINIC_PARTS:
+		for c in RoomClinicData.part_cells(letter):
+			floor_set[c] = true
+	var all_floor_ok := true
+	if floor_layer != null:
+		for spr in floor_layer.get_children():
+			if not (spr is Sprite2D):
+				all_floor_ok = false
+				print("  floor child is not a sprite: " + spr.name)
+				continue
+			var s2: Sprite2D = spr
+			if s2.texture == null:
+				all_floor_ok = false
+				print("  floor sprite without texture: " + s2.name)
+				continue
+			var parts: PackedStringArray = (s2.name as String).split("_")
+			if parts.size() != 4 or parts[0] != "Cell":
+				all_floor_ok = false
+				print("  floor sprite bad name: " + s2.name)
+				continue
+			var cell := Vector2i(int(parts[2]), int(parts[3]))
+			if not floor_set.has(cell):
+				all_floor_ok = false
+				print("  floor sprite not on a clinic cell: " + s2.name)
+			var expect: Vector2 = RoomClinicData.to_world(Vector2(cell.x * RoomClinicData.CELL + RoomClinicData.CELL / 2, cell.y * RoomClinicData.CELL + RoomClinicData.CELL / 2))
+			if (s2 as Node2D).global_position.distance_to(expect) > 0.01:
+				all_floor_ok = false
+				print("  floor sprite off centre: " + s2.name)
+			if not bbox.has_point((s2 as Node2D).global_position):
+				all_floor_ok = false
+				print("  floor sprite outside room bbox: " + s2.name)
+	_check(all_floor_ok, "floor/walls: every floor sprite textured + on a clinic floor cell + centred")
+	# Every wall sprite: textured, on a perimeter wall cell, at the
+	# cell's world centre, with a valid sheet row (0-14 plain,
+	# 15-29 reinforced).
+	var all_wall_ok := true
+	if walls_body != null:
+		for ch in walls_body.get_children():
+			if not (ch is Sprite2D):
+				continue
+			var s3: Sprite2D = ch
+			if s3.texture == null:
+				all_wall_ok = false
+				print("  wall sprite without texture: " + s3.name)
+				continue
+			var wparts: PackedStringArray = (s3.name as String).split("_")
+			if wparts.size() != 3 or wparts[0] != "Wall":
+				all_wall_ok = false
+				print("  wall sprite bad name: " + s3.name)
+				continue
+			var wcell := Vector2i(int(wparts[1]), int(wparts[2]))
+			if not room_wall_set.has(wcell):
+				all_wall_ok = false
+				print("  wall sprite not on a perimeter wall cell: " + s3.name)
+			var wexpect: Vector2 = RoomClinicData.to_world(Vector2(wcell.x * RoomClinicData.CELL + RoomClinicData.CELL / 2, wcell.y * RoomClinicData.CELL + RoomClinicData.CELL / 2))
+			if (s3 as Node2D).global_position.distance_to(wexpect) > 0.01:
+				all_wall_ok = false
+				print("  wall sprite off centre: " + s3.name)
+			var wrow: int = RoomClinicData.wall_sheet_row(wcell.x, wcell.y)
+			if wrow < 0 or wrow > 29:
+				all_wall_ok = false
+				print("  wall sprite bad sheet row: " + s3.name + " row " + str(wrow))
+	_check(all_wall_ok, "floor/walls: every wall sprite textured + on a perimeter wall cell + centred")
+	# Real movement: floor walkable + solid wall stops the player.
+	await _test_walk_on_floor()
+	await _test_walk_into_wall()
+
+
+func _test_walk_on_floor() -> void:
+	# Real movement: walk east over open floor cells (row 13).
+	_player.global_position = WALK_FLOOR_START
+	_player.velocity = Vector2.ZERO
+	for i in 3:
+		await physics_frame
+	Input.action_press("move_right")
+	for i in 20:
+		await physics_frame
+	Input.action_release("move_right")
+	var x: float = _player.global_position.x
+	var y: float = _player.global_position.y
+	_check(x > 1660.0, "floor/walls: walking east moves over floor cells", "x=" + str(x))
+	_check(x < 1730.0, "floor/walls: short floor walk stays clear of the prop", "x=" + str(x))
+	_check(absf(y - WALK_FLOOR_START.y) < 12.0, "floor/walls: floor walk stays on its row", "y=" + str(y))
+
+
+func _test_walk_into_wall() -> void:
+	# Real movement: walk north into the clinic perimeter wall.
+	_player.global_position = WALK_WALL_START
 	_player.velocity = Vector2.ZERO
 	for i in 3:
 		await physics_frame
@@ -520,9 +678,32 @@ func _test_walk_into_prop() -> void:
 	Input.action_release("move_up")
 	var y: float = _player.global_position.y
 	var x: float = _player.global_position.x
-	_check(y > 1330.0, "props: walking north stops at the solid prop (no pass-through)", "y=" + str(y))
-	_check(y < 1370.0, "props: walking north actually reaches the solid prop", "y=" + str(y))
-	_check(absf(x - WALK_PROP_START.x) < 12.0, "props: walking north stays centred on the prop", "x=" + str(x))
+	_check(y > 1370.0, "floor/walls: walking north stops at the clinic wall (no pass-through)", "y=" + str(y))
+	_check(y < 1420.0, "floor/walls: walking north actually reaches the clinic wall", "y=" + str(y))
+	_check(absf(x - WALK_WALL_START.x) < 12.0, "floor/walls: walking north stays centred on the wall", "x=" + str(x))
+
+
+func _test_walk_into_prop() -> void:
+	# Real movement: walk east into the solid table_glass.
+	# (Moved 2026-12-01: the old north approach to the
+	# table_reinforced at (1273.2, 1334.4) now crosses the clinic
+	# perimeter wall (11, 6) — the player stops at the wall before
+	# reaching the prop. The new target is approached from the west
+	# along row 13; a pass-through would carry the player on to the
+	# locked east door, stop x ~1782, so 1760 discriminates.)
+	_player.global_position = WALK_PROP_START
+	_player.velocity = Vector2.ZERO
+	for i in 3:
+		await physics_frame
+	Input.action_press("move_right")
+	for i in 150:
+		await physics_frame
+	Input.action_release("move_right")
+	var x: float = _player.global_position.x
+	var y: float = _player.global_position.y
+	_check(x < 1760.0, "props: walking east stops at the solid prop (no pass-through)", "x=" + str(x))
+	_check(x > 1720.0, "props: walking east actually reaches the solid prop", "x=" + str(x))
+	_check(absf(y - WALK_PROP_START.y) < 12.0, "props: walking east stays centred on the prop", "y=" + str(y))
 
 
 func _test_walk_through_decor() -> void:

@@ -25,7 +25,7 @@ extends RefCounted
 const ROOM_KEY := "medical_wing"
 const AREA_NAME := "بخش پزشکی"
 const AREA_RECT := Rect2(342, 412, 264, 182)
-const SPAWN_IMAGE := Vector2(474, 503)
+const SPAWN_IMAGE := Vector2(475, 503)  # nudged +1 px east 2026-12-01: (474, 503) sits inside the clinic wall rect, see medical_wing.gd SPAWN
 const MAP_SCALE := 3.0
 
 ## Floor polygon(s) of this room, image px (flat x, y pairs).
