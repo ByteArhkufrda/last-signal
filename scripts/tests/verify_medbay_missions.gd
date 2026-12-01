@@ -190,6 +190,12 @@ func _check_wake() -> void:
 	_check(objective_label != null and not str(objective_label.text).contains("وصل کردن برق"), "wake: HUD objective is not the old puzzle text", "" if objective_label == null else str(objective_label.text))
 	_check(_mission.get_node_or_null("BlurOverlay") != null, "wake: blur overlay exists")
 	_check(_hud() != null, "wake: real HUD present (Main scene)")
+	# The destiny board auto-opens at wake and freezes the player:
+	# dismiss it now — the wake snapshot must show the blur, and
+	# every check below drives the player directly.
+	for i in 2:
+		await physics_frame
+	_mission._close_board()
 	await _snap("01-wake-blur.png")
 
 

@@ -30,6 +30,15 @@ const LabData := preload("res://scripts/levels/lab_block_data.gd")
 const LabPuzzles := preload("res://scripts/systems/lab_puzzles.gd")
 const LabPuzzleUI := preload("res://scripts/ui/lab_puzzle_ui.gd")
 const ChipScript := preload("res://scripts/interaction/lab_chip.gd")
+const DestinyBoard := preload("res://scripts/ui/destiny_board.gd")
+
+## The lab's area name in level_01.gd AREAS — the level's own
+## section detection (current_area) is what the board's entry
+## detection reads, so the two can never disagree about where the
+## player is.
+const LAB_AREA := "آزمایشگاه تحقیقاتی"
+## The room's board title — kept here, never in the generic board.
+const BOARD_TITLE := "تابلوی سرنوشت — آزمایشگاه"
 
 ## Same flag as the medbay new game (set by the main menu's Start
 ## button, and by tests / shot scripts). One flag, one new game.
@@ -51,10 +60,13 @@ const KEYCARD_TEX := "res://assets/sprites/lab/pai_card.png"
 var _gs: Node
 var _active := false
 var _panel_open := false
+var _board_open := false
+var _last_area := ""
 var _s_prompt_visible := false
 var _level: Node2D
 var _player: CharacterBody2D
 var _panel: Control
+var _board: Control
 var _stations: Array = []
 var _vault: Node2D
 var _keycard: Sprite2D
@@ -86,8 +98,13 @@ func _ready() -> void:
 	_active = true
 	_build_wristband()
 	_build_panel()
+	_build_board()
 	_spawn_stations()
 	_spawn_chips()
+	# Live board ticks: GameState emits puzzle_solved on every solve,
+	# so a board open while a puzzle is solved rebuilds at once.
+	if _gs != null and _gs.has_signal("puzzle_solved"):
+		_gs.puzzle_solved.connect(_on_lab_puzzle_solved)
 	# Lab music is panel-gated (2026-12-01): it starts when a
 	# puzzle panel opens and stops when it closes — never while
 	# walking around the lab. See _open_station/_on_panel_closed.
@@ -181,6 +198,82 @@ func _build_panel() -> void:
 	_panel.closed.connect(_on_panel_closed)
 
 
+## --- Destiny Board: the room's objectives, ticked as they complete.
+## The board is a dumb generic view (scripts/ui/destiny_board.gd) —
+## this controller owns it and passes the objectives in through the
+## get_objectives() contract: {"id", "title", "hint", "done"}.
+func get_objectives() -> Array:
+	var solved: Dictionary = {} if _gs == null else _gs.solved
+	var read := 0
+	for cid in _chips_read:
+		if bool(_chips_read[cid]):
+			read += 1
+	return [
+		{"id": "puzzle_light", "title": "بازسازی نور", "hint": "پرتو را از فیلترها بگذران: بنفش ← سبز ← قرمز", "done": bool(solved.get(1, false))},
+		{"id": "puzzle_chips", "title": "چیدن تراشه‌ها", "hint": "به ترتیب رنگ‌های نور در ردیاب بچین", "done": bool(solved.get(2, false))},
+		{"id": "puzzle_rhythm", "title": "ریتم روی صفحه‌ی ضربان", "hint": "ریتم تراشه‌ها را بزن و کی‌کارت را بردار", "done": bool(solved.get(3, false))},
+		{"id": "chips_read", "title": "خواندن لاگ تراشه‌ها (%d/4)" % read, "hint": "۴ تراشه روی دیوار اتاق سرور", "done": read >= 4},
+	]
+
+
+func _build_board() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "DestinyBoardLayer"
+	layer.layer = 2
+	add_child(layer)
+	_board = DestinyBoard.new()
+	_board.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_board.visible = false
+	layer.add_child(_board)
+	_board.closed.connect(_on_board_closed)
+
+
+## Entry detection: the level's own current_area (level_01.gd
+## _area_name_at) — the board opens once each time the player
+## walks into the lab, and never while a puzzle panel is open.
+func _check_board_entry() -> void:
+	var area := ""
+	if _level != null:
+		area = str(_level.get("current_area"))
+	if area == LAB_AREA and _last_area != LAB_AREA:
+		_open_board()
+	_last_area = area
+
+
+func _open_board() -> void:
+	if _board == null or _board_open or _player == null:
+		return
+	_board_open = true
+	_player.input_frozen = true
+	_player.velocity = Vector2.ZERO
+	_s_prompt_visible = false
+	var hud: CanvasLayer = _get_hud()
+	if hud != null:
+		hud.hide_prompt()
+	_board.open(BOARD_TITLE, get_objectives())
+
+
+func _close_board() -> void:
+	if not _board_open or _board == null:
+		return
+	_board.close()
+
+
+func _on_board_closed() -> void:
+	_board_open = false
+	if _player != null and not _panel_open:
+		_player.input_frozen = false
+
+
+func _refresh_board() -> void:
+	if _board_open and _board != null:
+		_board.refresh(get_objectives())
+
+
+func _on_lab_puzzle_solved(_id: int) -> void:
+	_refresh_board()
+
+
 func _spawn_stations() -> void:
 	# Optics table (E): a real table + a real micro-laser emitter.
 	var optics := Node2D.new()
@@ -247,6 +340,7 @@ func _on_chip_interacted(chip: Node2D) -> void:
 	if not _chips_read.has(cid):
 		return
 	_chips_read[cid] = true
+	_refresh_board()
 	var hud: CanvasLayer = _get_hud()
 	if hud != null:
 		hud.show_message(str(chip.get("message")))
@@ -267,9 +361,17 @@ func _play_chip_pattern(cid: String) -> void:
 ## owns the shared PromptLabel when the player has an E target; S
 ## must be freshly pressed). ---
 func _physics_process(_delta: float) -> void:
-	if not _active or _panel_open or _player == null:
+	if not _active or _player == null:
+		return
+	if _panel_open:
 		return
 	_update_objective()
+	_check_board_entry()
+	if _board_open:
+		return
+	if Input.is_action_just_pressed("destiny_board"):
+		_open_board()
+		return
 	var station: Dictionary = _nearest_station()
 	var hud: CanvasLayer = _get_hud()
 	var e_target: Node = null
@@ -336,6 +438,7 @@ func _open_station(station: Dictionary) -> void:
 			hud.show_message(lock)
 		_play_sound("error")
 		return
+	_close_board()
 	_panel_open = true
 	_player.input_frozen = true
 	_player.velocity = Vector2.ZERO
@@ -382,18 +485,21 @@ func _on_panel_closed(_mode: String) -> void:
 func _on_panel_solved(mode: String) -> void:
 	if mode == "optics":
 		_gs.solve(1)
+		_refresh_board()
 		_play_sound("chime")
 		_ai_say("p1_solved")
 		_last_objective = ""
 		_close_panel()
 	elif mode == "tracker":
 		_gs.solve(2)
+		_refresh_board()
 		_last_objective = ""
 		_close_panel()
 		_play_rhythm()
 	elif mode == "touchpad":
 		_gs.has_keycard = true
 		_gs.solve(3)
+		_refresh_board()
 		_open_vault()
 		_play_sound("hydraulic")
 		_ai_say("p3_open")

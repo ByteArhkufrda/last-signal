@@ -319,6 +319,7 @@ func _test_scene() -> void:
 	_check(_mission.current_text().contains("ساخت دارو"), "scene: objective is mission 1 at wake", _mission.current_text())
 	_check(_mission.get_node_or_null("BlurOverlay") != null, "scene: blur overlay exists")
 	_check(is_equal_approx(_player.get("sway_strength"), 4.2), "scene: camera sway on at wake", str(_player.get("sway_strength")))
+	await _test_destiny_board()
 	await _test_hud_wiring()
 	_test_station_placement()
 	_test_clue_read()
@@ -327,6 +328,63 @@ func _test_scene() -> void:
 	await _test_valve_flow(door6, door8)
 	await _test_door_walkthrough(door6)
 	_level.queue_free()
+
+
+func _test_destiny_board() -> void:
+	# The board auto-opens once on wake: the player wakes inside the medbay.
+	for i in 3:
+		await physics_frame
+	var board: Control = _mission.get("_board")
+	_check(board != null, "board: mission builds the destiny board")
+	_check(board.visible, "board: auto-opens on wake in the medbay")
+	_check(bool(_player.get("input_frozen")), "board: player frozen while the board is open")
+	var rows: Array = _mission.get_objectives()
+	_check(rows.size() == 8, "board: medbay has 8 objectives", str(rows.size()))
+	var ids: Array = []
+	for r in rows:
+		ids.append(str((r as Dictionary).get("id", "")))
+	_check(ids == ["clue_board", "clue_label", "clue_log", "drug_made", "drug_taken", "valve_rear", "valve_storage", "valve_cryo"], "board: objective ids in order", str(ids))
+	var all_undone := true
+	for r in rows:
+		if bool((r as Dictionary).get("done", true)):
+			all_undone = false
+	_check(all_undone, "board: all objectives undone at wake")
+	_check(board.board_title() == "تابلوی سرنوشت — بخش پزشکی", "board: medbay title", board.board_title())
+	_check(board.objectives().size() == 8, "board: board holds the 8 rows")
+	# Ticks flip on state driven by direct assignment — restored after,
+	# so the cabinet/valve flows below start from a fresh mission.
+	_mission.clues_found["board"] = true
+	_mission._rx_state["made"] = true
+	_mission._rx_state["taken"] = true
+	_mission.valves_opened.append("rear")
+	_mission._refresh_board()
+	rows = _mission.get_objectives()
+	_check(bool(rows[0]["done"]) and bool(rows[3]["done"]) and bool(rows[4]["done"]) and bool(rows[5]["done"]), "board: ticks flip on direct state assignment")
+	_check(bool(board.objectives()[0]["done"]), "board: open board refreshes live")
+	_mission.clues_found["board"] = false
+	_mission._rx_state["made"] = false
+	_mission._rx_state["taken"] = false
+	_mission.valves_opened.clear()
+	_mission._refresh_board()
+	# B reopens after dismiss; Esc and the close button dismiss.
+	_mission._close_board()
+	_check(not board.visible and not bool(_mission.get("_board_open")), "board: close hides it")
+	_check(not bool(_player.get("input_frozen")), "board: player unfrozen after close")
+	Input.action_press("destiny_board")
+	await physics_frame
+	await physics_frame
+	Input.action_release("destiny_board")
+	_check(board.visible, "board: B reopens after dismiss")
+	await _press_key(KEY_ESCAPE)
+	_check(not board.visible, "board: Esc closes it")
+	Input.action_press("destiny_board")
+	await physics_frame
+	await physics_frame
+	Input.action_release("destiny_board")
+	_check(board.visible, "board: B reopens again for the button test")
+	var btn: Button = board.get("_close_button")
+	btn.pressed.emit()
+	_check(not board.visible, "board: close button closes it")
 
 
 func _test_hud_wiring() -> void:

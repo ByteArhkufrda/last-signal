@@ -253,6 +253,7 @@ func _test_scene() -> void:
 	_test_bfs_reachability()
 	_test_station_nodes()
 	await _test_objective_in_lab(hud)
+	await _test_destiny_board()
 	await _test_tracker_lock(hud)
 	await _test_optics_flow(hud)
 	await _test_vault_lock(hud)
@@ -442,6 +443,65 @@ func _test_objective_in_lab(hud: StubHUD) -> void:
 	# Walking in the lab with no panel open: silence.
 	_check(not bool(_audio.get("_lab_music_on")), "music: still silent walking in the lab (no panel open)")
 	_check(not _audio.is_ambient_playing(), "music: ambient still silent walking in the lab")
+
+
+func _test_destiny_board() -> void:
+	# Entering the lab auto-opens the board once (the player was
+	# teleported in by _test_objective_in_lab).
+	for i in 3:
+		await physics_frame
+	var board: Control = _mission.get("_board")
+	_check(board != null, "board: mission builds the destiny board")
+	_check(board.visible, "board: auto-opens on entering the lab")
+	_check(bool(_player.get("input_frozen")), "board: player frozen while the board is open")
+	var rows: Array = _mission.get_objectives()
+	_check(rows.size() == 4, "board: lab has 4 objectives", str(rows.size()))
+	var ids: Array = []
+	for r in rows:
+		ids.append(str((r as Dictionary).get("id", "")))
+	_check(ids == ["puzzle_light", "puzzle_chips", "puzzle_rhythm", "chips_read"], "board: objective ids in order", str(ids))
+	var all_undone := true
+	for r in rows:
+		if bool((r as Dictionary).get("done", true)):
+			all_undone = false
+	_check(all_undone, "board: all objectives undone at entry")
+	_check(str(rows[3]["title"]).contains("(0/4)"), "board: chips row starts at 0/4", str(rows[3]["title"]))
+	_check(board.board_title() == "تابلوی سرنوشت — آزمایشگاه", "board: lab title", board.board_title())
+	# Ticks flip: solve(1) fires puzzle_solved → live refresh; a chip
+	# read flips the count row. Restored after (in place, so the
+	# tracker state's shared "read" dict keeps its identity), so the
+	# lock/flow tests below start from a fresh mission.
+	_gs.solve(1)
+	rows = _mission.get_objectives()
+	_check(bool(rows[0]["done"]), "board: puzzle 1 tick flips on solve")
+	_check(bool(board.objectives()[0]["done"]), "board: open board refreshes live on puzzle_solved")
+	_mission._chips_read["V"] = true
+	_mission._refresh_board()
+	rows = _mission.get_objectives()
+	_check(str(rows[3]["title"]).contains("(1/4)"), "board: chips row counts reads", str(rows[3]["title"]))
+	_gs.reset_all()
+	for cid in _mission._chips_read:
+		_mission._chips_read[cid] = false
+	_mission._refresh_board()
+	# B reopens after dismiss; Esc and the close button dismiss.
+	_mission._close_board()
+	_check(not board.visible and not bool(_mission.get("_board_open")), "board: close hides it")
+	_check(not bool(_player.get("input_frozen")), "board: player unfrozen after close")
+	Input.action_press("destiny_board")
+	await physics_frame
+	await physics_frame
+	Input.action_release("destiny_board")
+	_check(board.visible, "board: B reopens after dismiss")
+	await _press_key(KEY_ESCAPE)
+	_check(not board.visible, "board: Esc closes it")
+	Input.action_press("destiny_board")
+	await physics_frame
+	await physics_frame
+	Input.action_release("destiny_board")
+	_check(board.visible, "board: B reopens again for the button test")
+	var btn: Button = board.get("_close_button")
+	btn.pressed.emit()
+	_check(not board.visible, "board: close button closes it")
 
 
 func _test_tracker_lock(hud: StubHUD) -> void:

@@ -39,6 +39,15 @@ static var new_game_enabled: bool = false
 const MedbayData := preload("res://scripts/levels/medbay_clinic_data.gd")
 const PuzzleUI := preload("res://scripts/ui/medbay_puzzle_ui.gd")
 const NoteScript := preload("res://scripts/interaction/medbay_note.gd")
+const DestinyBoard := preload("res://scripts/ui/destiny_board.gd")
+
+## The medbay's area name in level_01.gd AREAS — the level's own
+## section detection (current_area) is what the board's entry
+## detection reads, so the two can never disagree about where the
+## player is.
+const MEDBAY_AREA := "بخش پزشکی"
+## The room's board title — kept here, never in the generic board.
+const BOARD_TITLE := "تابلوی سرنوشت — بخش پزشکی"
 
 ## S prompt range (px). The player's E-interact range is 40; S stations
 ## get a little more room because the cabinet/valve sits on a wall.
@@ -68,10 +77,13 @@ var read_pressures: Dictionary = {"rear": false, "storage": false, "cryo": false
 
 var _active := false
 var _panel_open := false
+var _board_open := false
+var _last_area := ""
 var _s_prompt_visible := false
 var _level: Node2D
 var _player: CharacterBody2D
 var _panel: Control
+var _board: Control
 var _blur_layer: CanvasLayer
 var _blur_haze: ColorRect
 var _blur_vignette: TextureRect
@@ -107,6 +119,7 @@ func _ready() -> void:
 	_lock_medbay_doors(true)
 	_build_blur_overlay()
 	_build_panel()
+	_build_board()
 	_spawn_stations()
 	_spawn_notes()
 	call_deferred("_apply_objective")
@@ -207,6 +220,77 @@ func _build_panel() -> void:
 	_panel.closed.connect(_on_panel_closed)
 
 
+## --- Destiny Board: the room's objectives, ticked as they complete.
+## The board is a dumb generic view (scripts/ui/destiny_board.gd) —
+## this controller owns it and passes the objectives in through the
+## get_objectives() contract: {"id", "title", "hint", "done"}.
+func get_objectives() -> Array:
+	return [
+		{"id": "clue_board", "title": "تابلوی دوز", "hint": "روی دیوار داروخانه — دوز مسکن را می‌گوید", "done": bool(clues_found.get("board", false))},
+		{"id": "clue_label", "title": "برچسب قفسه", "hint": "کنار کابینت — دوز ضدالتهاب را می‌گوید", "done": bool(clues_found.get("label", false))},
+		{"id": "clue_log", "title": "لاگ دکتر", "hint": "ترمینال مرکز درمان — دوز تثبیت‌کننده و ترتیب را می‌گوید", "done": bool(clues_found.get("log", false))},
+		{"id": "drug_made", "title": "ساخت دارو", "hint": "مسکن ۲۵۰، ضدالتهاب ۱۵۰، تثبیت‌کننده ۵۰ میلی‌گرم", "done": bool(_rx_state.get("made", false))},
+		{"id": "drug_taken", "title": "خوردن دارو", "hint": "تاری دید از بین می‌رود", "done": bool(_rx_state.get("taken", false))},
+		{"id": "valve_rear", "title": "شیر عقب", "hint": "۱٫۲ بار — کم‌فشارترین", "done": "rear" in valves_opened},
+		{"id": "valve_storage", "title": "شیر انبار", "hint": "۲٫۸ بار", "done": "storage" in valves_opened},
+		{"id": "valve_cryo", "title": "شیر انجمادی", "hint": "۴٫۱ بار — پرفشارترین", "done": "cryo" in valves_opened},
+	]
+
+
+func _build_board() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "DestinyBoardLayer"
+	layer.layer = 2
+	add_child(layer)
+	_board = DestinyBoard.new()
+	_board.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_board.visible = false
+	layer.add_child(_board)
+	_board.closed.connect(_on_board_closed)
+
+
+## Entry detection: the level's own current_area (level_01.gd
+## _area_name_at) — the board opens once each time the player
+## walks into the medbay, and never while a puzzle panel is open.
+func _check_board_entry() -> void:
+	var area := ""
+	if _level != null:
+		area = str(_level.get("current_area"))
+	if area == MEDBAY_AREA and _last_area != MEDBAY_AREA:
+		_open_board()
+	_last_area = area
+
+
+func _open_board() -> void:
+	if _board == null or _board_open or _player == null:
+		return
+	_board_open = true
+	_player.input_frozen = true
+	_player.velocity = Vector2.ZERO
+	_s_prompt_visible = false
+	var hud: CanvasLayer = _get_hud()
+	if hud != null:
+		hud.hide_prompt()
+	_board.open(BOARD_TITLE, get_objectives())
+
+
+func _close_board() -> void:
+	if not _board_open or _board == null:
+		return
+	_board.close()
+
+
+func _on_board_closed() -> void:
+	_board_open = false
+	if _player != null and not _panel_open:
+		_player.input_frozen = false
+
+
+func _refresh_board() -> void:
+	if _board_open and _board != null:
+		_board.refresh(get_objectives())
+
+
 func _spawn_stations() -> void:
 	# Medicine cabinet (pharmacy): a locker sprite, wall-mounted.
 	var cabinet := Node2D.new()
@@ -276,6 +360,7 @@ func _on_note_interacted(note: Node2D) -> void:
 		return
 	clues_found[cid] = true
 	_rx_state["clues"][cid] = true
+	_refresh_board()
 	var hud: CanvasLayer = _get_hud()
 	if hud != null:
 		hud.show_message(str(note.get("message")))
@@ -297,7 +382,15 @@ func _on_note_interacted(note: Node2D) -> void:
 ## E prompt for a frame; now hide_prompt() only runs when no E
 ## target is showing.
 func _physics_process(_delta: float) -> void:
-	if not _active or _panel_open or _player == null:
+	if not _active or _player == null:
+		return
+	if _panel_open:
+		return
+	_check_board_entry()
+	if _board_open:
+		return
+	if Input.is_action_just_pressed("destiny_board"):
+		_open_board()
 		return
 	var station: Dictionary = _nearest_station()
 	var hud: CanvasLayer = _get_hud()
@@ -348,6 +441,7 @@ func _nearest_station() -> Dictionary:
 
 
 func _open_station(station: Dictionary) -> void:
+	_close_board()
 	_panel_open = true
 	_player.input_frozen = true
 	# Ambient hum only while solving: it resumes with the panel
@@ -398,12 +492,14 @@ func _on_panel_solved(mode: String) -> void:
 		_set_blur(MedbayPuzzles.BLUR_CLEAR)
 		stage = 1
 		_apply_objective()
+		_refresh_board()
 		_play_sound("chime")
 		var hud: CanvasLayer = _get_hud()
 		if hud != null:
 			hud.show_message("دارو را خوردی — تاری دید رفت! حالا در را باز کن.")
 		_close_panel()
 	elif mode == "valve":
+		_refresh_board()
 		if valves_opened.size() >= MedbayPuzzles.VALVES.size():
 			_lock_medbay_doors(false)
 			stage = 2
