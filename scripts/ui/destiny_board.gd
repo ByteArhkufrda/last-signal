@@ -121,7 +121,7 @@ func _draw() -> void:
 	draw_rect(pr, PANEL_BG)
 	draw_rect(pr, BORDER, false, 2.0)
 	draw_string(f, pr.position + Vector2(20, 30), _title, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, TEXT)
-	var y := pr.position.y + ROW_TOP
+	var y := ROW_TOP
 	for row in _objectives:
 		var r := row as Dictionary
 		var done := bool(r.get("done", false))

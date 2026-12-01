@@ -351,6 +351,12 @@ func _test_destiny_board() -> void:
 	_check(all_undone, "board: all objectives undone at wake")
 	_check(board.board_title() == "تابلوی سرنوشت — بخش پزشکی", "board: medbay title", board.board_title())
 	_check(board.objectives().size() == 8, "board: board holds the 8 rows")
+	# Layout budget (regression: the 8th row's hint once overlapped the
+	# footer because _draw added the panel offset twice). Panel-relative:
+	# last hint baseline must stay clear of the footer baseline.
+	var last_hint: float = board.ROW_TOP + 7.0 * board.ROW_STEP + 14.0
+	var footer_base: float = board.PANEL_SIZE.y - 12.0
+	_check(footer_base - last_hint >= 16.0, "board: 8th hint clears the footer", str(footer_base - last_hint))
 	# Ticks flip on state driven by direct assignment — restored after,
 	# so the cabinet/valve flows below start from a fresh mission.
 	_mission.clues_found["board"] = true
