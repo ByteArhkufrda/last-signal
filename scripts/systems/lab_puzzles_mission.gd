@@ -344,6 +344,9 @@ func _open_station(station: Dictionary) -> void:
 	var audio: Node = get_tree().get_first_node_in_group("audio")
 	if audio != null and audio.has_method("start_lab_music"):
 		audio.start_lab_music()
+	# The ambient hum follows the same gate.
+	if audio != null and audio.has_method("puzzle_panel_opened"):
+		audio.puzzle_panel_opened()
 	var hud2: CanvasLayer = _get_hud()
 	if hud2 != null:
 		hud2.hide_prompt()
@@ -371,6 +374,9 @@ func _on_panel_closed(_mode: String) -> void:
 	var audio: Node = get_tree().get_first_node_in_group("audio")
 	if audio != null and audio.has_method("stop_lab_music"):
 		audio.stop_lab_music()
+	# The ambient hum pauses with the last open panel.
+	if audio != null and audio.has_method("puzzle_panel_closed"):
+		audio.puzzle_panel_closed()
 
 
 func _on_panel_solved(mode: String) -> void:

@@ -248,6 +248,7 @@ func _test_scene() -> void:
 	await create_timer(0.5).timeout
 	_check(not bool(_audio.get("_lab_music_on")), "music: silent at mission ready — only while solving")
 	_check(not _any_layer_playing(), "music: no layer playing at mission ready")
+	_check(not _audio.is_ambient_playing(), "music: ambient silent at mission ready")
 	_test_placement_rules()
 	_test_bfs_reachability()
 	_test_station_nodes()
@@ -425,6 +426,9 @@ func _any_layer_playing() -> bool:
 func _check_music(on: bool, vols: Array, label: String) -> void:
 	_check(bool(_audio.get("_lab_music_on")) == on, "music: " + label + " on=" + str(on), "lab_music_on=" + str(_audio.get("_lab_music_on")))
 	_check(_layer_volumes() == vols, "music: " + label + " volumes " + str(vols), str(_layer_volumes()))
+	# The ambient hum follows the same gate: on exactly when a
+	# panel is open, silent otherwise.
+	_check(_audio.is_ambient_playing() == on, "music: " + label + " ambient playing=" + str(on), "is_ambient_playing=" + str(_audio.is_ambient_playing()))
 	if on:
 		_check(_any_layer_playing(), "music: " + label + " a layer is playing")
 	else:
@@ -437,6 +441,7 @@ func _test_objective_in_lab(hud: StubHUD) -> void:
 	_check(hud.objective_text == _mission.current_text(), "scene: lab objective shows in the lab", hud.objective_text)
 	# Walking in the lab with no panel open: silence.
 	_check(not bool(_audio.get("_lab_music_on")), "music: still silent walking in the lab (no panel open)")
+	_check(not _audio.is_ambient_playing(), "music: ambient still silent walking in the lab")
 
 
 func _test_tracker_lock(hud: StubHUD) -> void:

@@ -350,6 +350,11 @@ func _nearest_station() -> Dictionary:
 func _open_station(station: Dictionary) -> void:
 	_panel_open = true
 	_player.input_frozen = true
+	# Ambient hum only while solving: it resumes with the panel
+	# and pauses in _on_panel_closed.
+	var audio: Node = get_tree().get_first_node_in_group("audio")
+	if audio != null and audio.has_method("puzzle_panel_opened"):
+		audio.puzzle_panel_opened()
 	# Stop the opening-frame step dead: the player's physics already
 	# ran this frame (it moves before the mission freezes it), so
 	# zeroing the velocity keeps the residual slide from carrying
@@ -380,6 +385,11 @@ func _on_panel_closed(_mode: String) -> void:
 	if _player != null:
 		_player.input_frozen = false
 	_set_blur(blur_level)
+	# The panel closed (Esc or solved): the hum pauses until the
+	# next puzzle panel opens.
+	var audio: Node = get_tree().get_first_node_in_group("audio")
+	if audio != null and audio.has_method("puzzle_panel_closed"):
+		audio.puzzle_panel_closed()
 
 
 func _on_panel_solved(mode: String) -> void:

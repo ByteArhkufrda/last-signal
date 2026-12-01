@@ -6,4 +6,5 @@ extends Node
 
 func _ready() -> void:
 	print("LAST SIGNAL — Phase 10: Testing, Optimization, and Export")
-	audio.start_ambient()
+	# No start_ambient() here: the ambient hum is panel-gated
+	# (2026-12-01) — it only plays while a puzzle panel is open.

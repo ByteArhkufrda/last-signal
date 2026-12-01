@@ -19,6 +19,7 @@ const MedbayPuzzles := preload("res://scripts/systems/medbay_puzzles.gd")
 const MedbayMission := preload("res://scripts/systems/medbay_mission.gd")
 const MedbayPuzzleUI := preload("res://scripts/ui/medbay_puzzle_ui.gd")
 const MedbayData := preload("res://scripts/levels/medbay_clinic_data.gd")
+const AudioManagerScript := preload("res://scripts/audio/audio_manager.gd")
 const LEVEL_SCENE: PackedScene = preload("res://scenes/levels/level_01.tscn")
 
 ## The north door (AutoDoor6): world centre (1254, 1224), collision
@@ -36,6 +37,7 @@ var _failed := 0
 var _level: Node2D
 var _mission: Node
 var _player: CharacterBody2D
+var _audio: Node
 
 
 func _check(ok: bool, label: String, detail: String = "") -> void:
@@ -294,6 +296,14 @@ func _test_scene() -> void:
 	_player = _level.get_node("Player")
 	_check(_mission != null, "scene: mission controller exists")
 	_check(_mission.stage == 0, "scene: mission starts at stage 0")
+	# A real AudioManager (the level has none; the main scene owns
+	# it in the game). The ambient hum must be silent at wake —
+	# it only plays while a puzzle panel is open.
+	_audio = AudioManagerScript.new()
+	_audio.name = "TestAudioManager"
+	root.add_child(_audio)
+	await create_timer(0.5).timeout
+	_check(not _audio.is_ambient_playing(), "ambient: silent at wake — only while solving")
 	_check(is_equal_approx(_mission.blur_level, 0.7), "scene: blur starts at 0.7 (wake)", str(_mission.blur_level))
 	var wake: Vector2 = MedbayMission.cell_world(Vector2i(27, 22))
 	_check(_player.global_position.distance_to(wake) < 2.0, "scene: player wakes in the treatment centre", str(_player.global_position))
@@ -461,6 +471,7 @@ func _test_cabinet_flow(door6: Node, door8: Node) -> void:
 	await _press_s_near(cabinet.global_position)
 	_check(_panel().visible, "cabinet: S opens the first-person panel")
 	_check(str(_panel().mode) == "prescription", "cabinet: panel is in prescription mode")
+	_check(_audio.is_ambient_playing(), "ambient: hum plays while the cabinet panel is open")
 	# The keyboard path: D selects the dose dial, W raises it by 50.
 	await _press_key(KEY_D)
 	await _press_key(KEY_W)
@@ -482,8 +493,10 @@ func _test_cabinet_flow(door6: Node, door8: Node) -> void:
 	# Fix 3: Esc out and back in — the stale fail hint must be gone.
 	await _press_key(KEY_ESCAPE)
 	_check(not _panel().visible, "cabinet: Esc closes the panel after a failed mix")
+	_check(not _audio.is_ambient_playing(), "ambient: hum pauses when the panel closes (Esc)")
 	await _press_s_near(cabinet.global_position)
 	_check(_panel().visible, "cabinet: S reopens the panel")
+	_check(_audio.is_ambient_playing(), "ambient: hum resumes when the panel reopens")
 	_check(str(_mission._rx_state["fail_hint"]) == "", "cabinet: reopening clears the stale fail hint")
 	# Right mix: made, then Enter again takes it — blur clears, stage 1.
 	# (Reopen reset _sel to 0, so re-select MIX first: 6x D, 0 -> 6.)
@@ -495,6 +508,7 @@ func _test_cabinet_flow(door6: Node, door8: Node) -> void:
 	_check(_panel().visible, "cabinet: panel stays open to take the medicine")
 	await _press_key(KEY_ENTER)
 	_check(not _panel().visible, "cabinet: panel closes after taking the medicine")
+	_check(not _audio.is_ambient_playing(), "ambient: hum pauses after the medicine (panel closed)")
 	_check(is_equal_approx(_mission.blur_level, 0.0), "cabinet: taking the medicine clears the blur")
 	_check(_mission.stage == 1, "cabinet: mission 1 completes -> stage 1")
 	_check(is_equal_approx(_player.get("sway_strength"), 0.0), "cabinet: camera sway stops after the medicine")
@@ -507,6 +521,7 @@ func _open_valve_panel(vid: String) -> void:
 	await _press_s_near(valve.global_position)
 	_check(_panel().visible, "valve: S opens the panel", vid)
 	_check(str(_panel().mode) == "valve", "valve: panel is in valve mode", vid)
+	_check(_audio.is_ambient_playing(), "ambient: hum plays while the valve panel is open", vid)
 	_check(bool(_mission.read_pressures[vid]), "valve: opening the panel records its pressure", vid)
 
 
@@ -519,15 +534,18 @@ func _test_valve_flow(door6: Node, door8: Node) -> void:
 	_check(str(_mission._valve_states["storage"]["error"]) != "", "valve: wrong order shows the pressure-spike error")
 	await _press_key(KEY_ESCAPE)
 	_check(not _panel().visible, "valve: Esc closes the panel")
+	_check(not _audio.is_ambient_playing(), "ambient: hum pauses when the valve panel closes (Esc)")
 	# Fix 3: reopening the same valve clears the stale error.
 	await _open_valve_panel("storage")
 	_check(str(_mission._valve_states["storage"]["error"]) == "", "valve: reopening clears the stale error")
 	await _press_key(KEY_ESCAPE)
 	_check(not _panel().visible, "valve: Esc closes the reopened panel")
+	_check(not _audio.is_ambient_playing(), "ambient: hum pauses when the reopened panel closes")
 	# Correct order: rear -> storage -> cryo.
 	await _open_valve_panel("rear")
 	await _press_key(KEY_ENTER)
 	_check(_mission.valves_opened == ["rear"], "valve: rear opens first", str(_mission.valves_opened))
+	_check(not _audio.is_ambient_playing(), "ambient: hum pauses after the valve solve (panel closed)")
 	_check(bool(door6.get("locked")), "valve: doors stay locked after 1 of 3 valves")
 	await _open_valve_panel("storage")
 	await _press_key(KEY_ENTER)
@@ -536,6 +554,7 @@ func _test_valve_flow(door6: Node, door8: Node) -> void:
 	await _open_valve_panel("cryo")
 	await _press_key(KEY_ENTER)
 	_check(_mission.stage == 2, "valve: mission 2 completes -> stage 2")
+	_check(not _audio.is_ambient_playing(), "ambient: hum pauses after the last valve (panel closed)")
 	_check(not bool(door6.get("locked")) and not bool(door8.get("locked")), "valve: both medbay doors unlock after mission 2")
 	_check(_mission.current_text().contains("راهرو"), "valve: objective advances to leaving", _mission.current_text())
 

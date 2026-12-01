@@ -33,6 +33,9 @@ var _layer_players: Array[AudioStreamPlayer] = []
 var _ai_player: AudioStreamPlayer
 var _lab_music_on := false
 var _layer_tweens: Array = []
+## Puzzle-panel gate for the ambient drone (2026-12-01): the hum
+## only plays while a puzzle panel is open (lab or medbay).
+var _puzzle_panels_open := 0
 
 
 func _ready() -> void:
@@ -151,6 +154,22 @@ func start_ambient() -> void:
 	_ambient_player.stream_paused = false
 	if not _ambient_player.playing:
 		_ambient_player.play()
+
+
+## A puzzle panel opened: the ambient hum resumes (starts it the
+## first time). Called by both missions on panel open.
+func puzzle_panel_opened() -> void:
+	_puzzle_panels_open += 1
+	if _puzzle_panels_open == 1:
+		resume_ambient()
+
+
+## A puzzle panel closed: the hum pauses when the last panel
+## closes. Called by both missions on panel close.
+func puzzle_panel_closed() -> void:
+	_puzzle_panels_open = maxi(0, _puzzle_panels_open - 1)
+	if _puzzle_panels_open == 0:
+		pause_ambient()
 
 
 func stop_ambient() -> void:
