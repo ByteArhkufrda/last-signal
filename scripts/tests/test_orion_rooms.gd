@@ -220,9 +220,11 @@ func test_standalone_rooms() -> bool:
 			if play.is_ancestor_of(node):
 				doors += 1
 		assert_eq(doors, ROOMS[key]["doors"], "standalone door copies: " + key)
-		# The destiny board auto-opens on room entry and freezes the
-		# player until dismissed — dismiss it before driving
-		# movement, for the rooms that have one (medbay, lab).
+		# A room with a destiny board opens it once on entry and
+		# freezes the player while it is open: dismiss it first,
+		# the way a player would, so the movement check measures
+		# the player, not the modal. (The Esc/B paths are covered
+		# in the room's own suite.)
 		var mission: Node = play.get_node_or_null("Mission")
 		if mission != null and mission.has_method("_close_board"):
 			mission._close_board()
