@@ -245,6 +245,8 @@ func _test_scene() -> void:
 	_check(is_equal_approx(_player.get("sway_strength"), 4.2), "scene: camera sway on at wake", str(_player.get("sway_strength")))
 	_check(_mission.current_text().contains("ساخت دارو"), "scene: objective is mission 1 at wake", _mission.current_text())
 	_check(_stub.objective_text == _mission.current_text(), "hud: objective at wake is the medbay mission-1 text", _stub.objective_text)
+	_check(str(_play.get("current_area")) == "بخش پزشکی", "hud: play root area is بخش پزشکی", str(_play.get("current_area")))
+	_check(str(_play.room.get("current_area")) == "بخش پزشکی", "hud: room area is بخش پزشکی", str(_play.room.get("current_area")))
 	_check(_mission.get_node_or_null("BlurOverlay") != null, "scene: blur overlay exists")
 	var doors := []
 	for node in get_nodes_in_group("doors"):
@@ -265,6 +267,7 @@ func _test_scene() -> void:
 	await _test_cabinet_flow(door6, door8)
 	await _test_valve_flow(door6, door8)
 	await _test_door_walkthrough(door6)
+	await _test_door_return(door6)
 	_play.queue_free()
 
 
@@ -546,3 +549,18 @@ func _test_door_walkthrough(door6: Node) -> void:
 		await physics_frame
 	Input.action_release("move_up")
 	_check(_player.global_position.y < 1195.0, "door: player walks through the open north door", "y=" + str(_player.global_position.y))
+
+
+func _test_door_return(door6: Node) -> void:
+	# The north door opens onto empty space (no corridor in the
+	# standalone room), but it is not a one-way trap: walking back
+	# south, the sensor reopens the door and the player gets back
+	# inside the room. (120 frames: the player starts the return
+	# still drifting north from the outward walk, so 90 frames
+	# leaves it only ~2 px past the 1260 line — too tight.)
+	Input.action_press("move_down")
+	for i in 120:
+		await physics_frame
+	Input.action_release("move_down")
+	_check(_player.global_position.y > 1280.0, "door: player walks back south through the north door", "y=" + str(_player.global_position.y))
+	_check(bool(door6.get("is_open")), "door: north door reopens for the returning player")
