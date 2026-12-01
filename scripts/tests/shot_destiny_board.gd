@@ -6,13 +6,13 @@ extends SceneTree
 ##   Xvfb :99 -screen 0 1920x1080x24 &
 ##   DISPLAY=:99 godot --path . --resolution 1920x1080 \
 ##     --script res://scripts/tests/shot_destiny_board.gd
-## Written under ~/workspace/your_files/destiny-board/work/renders/.
+## Written under ~/workspace/your_files/destiny-board-simple/work/renders/.
 
 const MedbayMission := preload("res://scripts/systems/medbay_mission.gd")
 const LabMission := preload("res://scripts/systems/lab_puzzles_mission.gd")
 const LabPuzzles := preload("res://scripts/systems/lab_puzzles.gd")
 const LEVEL_SCENE: PackedScene = preload("res://scenes/levels/level_01.tscn")
-const OUT_DIR := "/home/hatch/workspace/your_files/destiny-board/work/renders/"
+const OUT_DIR := "/home/hatch/workspace/your_files/destiny-board-simple/work/renders/"
 
 
 func _initialize() -> void:
@@ -40,13 +40,8 @@ func _initialize() -> void:
 	# 1. Medbay board fresh: auto-opened at wake, all objectives undone.
 	_shot("level01-medbay-board-fresh.png")
 	# 2. Medbay board after mission 1: state driven by direct
-	# assignment, board refreshed live while open.
-	medbay.clues_found["board"] = true
-	medbay.clues_found["label"] = true
-	medbay.clues_found["log"] = true
-	medbay._rx_state["made"] = true
+	# assignment (drug taken), board refreshed live while open.
 	medbay._rx_state["taken"] = true
-	medbay.stage = 1
 	medbay._refresh_board()
 	for i in 10:
 		await process_frame

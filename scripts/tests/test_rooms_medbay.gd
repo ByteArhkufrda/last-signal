@@ -300,32 +300,26 @@ func _test_board_entry() -> void:
 	_check(_board() != null and _board().visible, "board: appears on room entry")
 	_check(bool(_mission.get("_board_open")), "board: board_open flag set on entry")
 	_check(bool(_player.get("input_frozen")), "board: player frozen while the board is open")
-	# (b) get_objectives(): exactly the 8 contract rows, in order,
-	# with the right ids/titles, all done=false fresh.
+	# (b) get_objectives(): exactly the 2 contract rows (one per
+	# mission), in order, with the right ids/titles, all done=false fresh.
 	var objs: Array = _mission.get_objectives()
-	_check(objs.size() == 8, "board: get_objectives() has exactly 8 rows", str(objs.size()))
+	_check(objs.size() == 2, "board: get_objectives() has exactly 2 rows", str(objs.size()))
 	var expect: Array = [
-		{"id": "clue_board", "title": "تابلوی دوز"},
-		{"id": "clue_label", "title": "برچسب قفسه"},
-		{"id": "clue_log", "title": "لاگ دکتر"},
-		{"id": "drug_made", "title": "ساخت دارو"},
-		{"id": "drug_taken", "title": "خوردن دارو"},
-		{"id": "valve_rear", "title": "شیر عقب"},
-		{"id": "valve_storage", "title": "شیر انبار"},
-		{"id": "valve_cryo", "title": "شیر انجمادی"},
+		{"id": "mission_drug", "title": "مأموریت ۱ — ساخت دارو"},
+		{"id": "mission_valves", "title": "مأموریت ۲ — شیرهای فشار"},
 	]
-	var rows_ok := objs.size() == 8
+	var rows_ok := objs.size() == 2
 	var all_undone := true
 	for i in objs.size():
 		if str(objs[i]["id"]) != str(expect[i]["id"]) or str(objs[i]["title"]) != str(expect[i]["title"]):
 			rows_ok = false
 		if bool(objs[i]["done"]):
 			all_undone = false
-	_check(rows_ok, "board: fresh rows are the 8 expected ids/titles in order")
+	_check(rows_ok, "board: fresh rows are the 2 expected ids/titles in order")
 	_check(all_undone, "board: fresh rows are all undone")
 	# The board itself holds the same rows it was opened with.
 	var held: Array = _board().objectives()
-	_check(held.size() == 8 and str(held[0]["id"]) == "clue_board" and str(held[7]["id"]) == "valve_cryo", "board: opened board holds the 8 contract rows")
+	_check(held.size() == 2 and str(held[0]["id"]) == "mission_drug" and str(held[1]["id"]) == "mission_valves", "board: opened board holds the 2 contract rows")
 	# (e) Esc closes it and unfreezes the player.
 	await _press_key(KEY_ESCAPE)
 	_check(not _board().visible, "board: Esc closes it")
@@ -353,34 +347,35 @@ func _test_board_ticks() -> void:
 	var board2: Control = mission2.get("_board")
 	_check(board2 != null, "board ticks: second room instance built the board")
 	_check(board2 != null and board2.visible, "board ticks: board open on entry in a fresh room")
-	# Close it, drive mission 1 done by direct assignment, reopen
-	# with B — every row must flip to done.
+	# Close it, drive both missions done by direct assignment,
+	# reopen with B — both rows must flip to done.
 	await _press_key(KEY_ESCAPE)
 	_check(not board2.visible, "board ticks: Esc closes it in the fresh room")
-	mission2.clues_found["board"] = true
-	mission2.clues_found["label"] = true
-	mission2.clues_found["log"] = true
-	mission2._rx_state["made"] = true
 	mission2._rx_state["taken"] = true
-	mission2.valves_opened = ["rear", "storage", "cryo"]
-	mission2.stage = 1
+	# In place (append, never reassign): _valve_states share this
+	# Array object by reference, and reassigning would detach it.
+	mission2.valves_opened.append("rear")
+	mission2.valves_opened.append("storage")
+	mission2.valves_opened.append("cryo")
 	Input.action_press("destiny_board")
 	await physics_frame
 	await physics_frame
 	Input.action_release("destiny_board")
 	_check(board2.visible, "board ticks: B reopens it after driving state")
 	var rows: Array = board2.objectives()
-	_check(rows.size() == 8, "board ticks: reopened board still has 8 rows", str(rows.size()))
-	var all_done := rows.size() == 8
+	_check(rows.size() == 2, "board ticks: reopened board still has 2 rows", str(rows.size()))
+	var all_done := rows.size() == 2
 	for r in rows:
 		if not bool(r["done"]):
 			all_done = false
-	_check(all_done, "board ticks: all 8 rows ticked after driving state")
-	# Partial state, refreshed live while open: only the rear valve.
-	mission2.valves_opened = ["rear"]
+	_check(all_done, "board ticks: both rows ticked after driving state")
+	# Partial state, refreshed live while open: mission 1 done, but
+	# only one valve open — mission 2 must stay unticked.
+	mission2.valves_opened.clear()
+	mission2.valves_opened.append("rear")
 	mission2._refresh_board()
 	var rows2: Array = board2.objectives()
-	_check(rows2.size() == 8 and bool(rows2[5]["done"]) and not bool(rows2[6]["done"]) and not bool(rows2[7]["done"]), "board ticks: live refresh flips only the rear valve row")
+	_check(rows2.size() == 2 and bool(rows2[0]["done"]) and not bool(rows2[1]["done"]), "board ticks: live refresh unticks mission 2 with only one valve open")
 	play2.queue_free()
 	await process_frame
 

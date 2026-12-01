@@ -11,8 +11,8 @@ extends RefCounted
 ##    The board holds no room strings and no room logic — the copy
 ##    is verbatim; only this header comment changes.
 ## 2. Implement get_objectives() on the room's mission/data, with
-##    exactly this shape — an Array of Dictionaries, one per
-##    objective, in display order:
+##    exactly this shape — an Array of Dictionaries, one row per
+##    puzzle/mission, in display order:
 ##      {"id": String, "title": String, "hint": String, "done": bool}
 ##    "id" is a stable key for tests; "title" is the row's main
 ##    line; "hint" is the smaller second line ("" hides it); "done"

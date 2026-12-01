@@ -224,16 +224,12 @@ func _build_panel() -> void:
 ## The board is a dumb generic view (scripts/ui/destiny_board.gd) —
 ## this controller owns it and passes the objectives in through the
 ## get_objectives() contract: {"id", "title", "hint", "done"}.
+## One row per puzzle/mission: the board only needs to know how many
+## puzzles the room has and which are solved.
 func get_objectives() -> Array:
 	return [
-		{"id": "clue_board", "title": "تابلوی دوز", "hint": "روی دیوار داروخانه — دوز مسکن را می‌گوید", "done": bool(clues_found.get("board", false))},
-		{"id": "clue_label", "title": "برچسب قفسه", "hint": "کنار کابینت — دوز ضدالتهاب را می‌گوید", "done": bool(clues_found.get("label", false))},
-		{"id": "clue_log", "title": "لاگ دکتر", "hint": "ترمینال مرکز درمان — دوز تثبیت‌کننده و ترتیب را می‌گوید", "done": bool(clues_found.get("log", false))},
-		{"id": "drug_made", "title": "ساخت دارو", "hint": "مسکن ۲۵۰، ضدالتهاب ۱۵۰، تثبیت‌کننده ۵۰ میلی‌گرم", "done": bool(_rx_state.get("made", false))},
-		{"id": "drug_taken", "title": "خوردن دارو", "hint": "تاری دید از بین می‌رود", "done": bool(_rx_state.get("taken", false))},
-		{"id": "valve_rear", "title": "شیر عقب", "hint": "۱٫۲ بار — کم‌فشارترین", "done": "rear" in valves_opened},
-		{"id": "valve_storage", "title": "شیر انبار", "hint": "۲٫۸ بار", "done": "storage" in valves_opened},
-		{"id": "valve_cryo", "title": "شیر انجمادی", "hint": "۴٫۱ بار — پرفشارترین", "done": "cryo" in valves_opened},
+		{"id": "mission_drug", "title": "مأموریت ۱ — ساخت دارو", "hint": "دارو را از روی نسخه بساز و بخور", "done": bool(_rx_state.get("taken", false))},
+		{"id": "mission_valves", "title": "مأموریت ۲ — شیرهای فشار", "hint": "شیرها را به ترتیب فشار باز کن تا درِ شمالی باز شود", "done": valves_opened.size() >= MedbayPuzzles.VALVES.size()},
 	]
 
 

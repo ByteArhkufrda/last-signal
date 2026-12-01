@@ -455,33 +455,25 @@ func _test_destiny_board() -> void:
 	_check(board.visible, "board: auto-opens on entering the lab")
 	_check(bool(_player.get("input_frozen")), "board: player frozen while the board is open")
 	var rows: Array = _mission.get_objectives()
-	_check(rows.size() == 4, "board: lab has 4 objectives", str(rows.size()))
+	_check(rows.size() == 3, "board: lab has 3 objectives", str(rows.size()))
 	var ids: Array = []
 	for r in rows:
 		ids.append(str((r as Dictionary).get("id", "")))
-	_check(ids == ["puzzle_light", "puzzle_chips", "puzzle_rhythm", "chips_read"], "board: objective ids in order", str(ids))
+	_check(ids == ["puzzle_light", "puzzle_chips", "puzzle_rhythm"], "board: objective ids in order", str(ids))
 	var all_undone := true
 	for r in rows:
 		if bool((r as Dictionary).get("done", true)):
 			all_undone = false
 	_check(all_undone, "board: all objectives undone at entry")
-	_check(str(rows[3]["title"]).contains("(0/4)"), "board: chips row starts at 0/4", str(rows[3]["title"]))
 	_check(board.board_title() == "تابلوی سرنوشت — آزمایشگاه", "board: lab title", board.board_title())
-	# Ticks flip: solve(1) fires puzzle_solved → live refresh; a chip
-	# read flips the count row. Restored after (in place, so the
-	# tracker state's shared "read" dict keeps its identity), so the
-	# lock/flow tests below start from a fresh mission.
+	# Ticks flip: solve(1) fires puzzle_solved → live refresh.
+	# Restored after, so the lock/flow tests below start from a
+	# fresh mission.
 	_gs.solve(1)
 	rows = _mission.get_objectives()
 	_check(bool(rows[0]["done"]), "board: puzzle 1 tick flips on solve")
 	_check(bool(board.objectives()[0]["done"]), "board: open board refreshes live on puzzle_solved")
-	_mission._chips_read["V"] = true
-	_mission._refresh_board()
-	rows = _mission.get_objectives()
-	_check(str(rows[3]["title"]).contains("(1/4)"), "board: chips row counts reads", str(rows[3]["title"]))
 	_gs.reset_all()
-	for cid in _mission._chips_read:
-		_mission._chips_read[cid] = false
 	_mission._refresh_board()
 	# B reopens after dismiss; Esc and the close button dismiss.
 	_mission._close_board()

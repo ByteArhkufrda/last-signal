@@ -6,9 +6,9 @@ extends SceneTree
 ##   Xvfb :99 -screen 0 1920x1080x24 &
 ##   DISPLAY=:99 godot --path . --resolution 1920x1080 \
 ##     --script res://scripts/tests/shot_destiny_board_lab.gd
-## Written under ~/workspace/your_files/destiny-board/work/renders/.
+## Written under ~/workspace/your_files/destiny-board-simple/work/renders/.
 
-const OUT_DIR := "/home/hatch/workspace/your_files/destiny-board/work/renders/"
+const OUT_DIR := "/home/hatch/workspace/your_files/destiny-board-simple/work/renders/"
 
 
 func _initialize() -> void:
@@ -22,7 +22,7 @@ func _initialize() -> void:
 	camera.position_smoothing_enabled = false
 	camera.make_current()
 	DirAccess.make_dir_recursive_absolute(OUT_DIR)
-	# The board opens once on room entry: all four rows open.
+	# The board opens once on room entry: all three rows open.
 	for i in 30:
 		await process_frame
 	var img: Image = root.get_texture().get_image()

@@ -339,36 +339,37 @@ func _test_destiny_board() -> void:
 	_check(board.visible, "board: auto-opens on wake in the medbay")
 	_check(bool(_player.get("input_frozen")), "board: player frozen while the board is open")
 	var rows: Array = _mission.get_objectives()
-	_check(rows.size() == 8, "board: medbay has 8 objectives", str(rows.size()))
+	_check(rows.size() == 2, "board: medbay has 2 objectives", str(rows.size()))
 	var ids: Array = []
 	for r in rows:
 		ids.append(str((r as Dictionary).get("id", "")))
-	_check(ids == ["clue_board", "clue_label", "clue_log", "drug_made", "drug_taken", "valve_rear", "valve_storage", "valve_cryo"], "board: objective ids in order", str(ids))
+	_check(ids == ["mission_drug", "mission_valves"], "board: objective ids in order", str(ids))
 	var all_undone := true
 	for r in rows:
 		if bool((r as Dictionary).get("done", true)):
 			all_undone = false
 	_check(all_undone, "board: all objectives undone at wake")
 	_check(board.board_title() == "تابلوی سرنوشت — بخش پزشکی", "board: medbay title", board.board_title())
-	_check(board.objectives().size() == 8, "board: board holds the 8 rows")
-	# Layout budget (regression: the 8th row's hint once overlapped the
+	_check(board.objectives().size() == 2, "board: board holds the 2 rows")
+	# Layout budget (regression: a row's hint once overlapped the
 	# footer because _draw added the panel offset twice). Panel-relative:
 	# last hint baseline must stay clear of the footer baseline.
-	var last_hint: float = board.ROW_TOP + 7.0 * board.ROW_STEP + 14.0
+	var last_hint: float = board.ROW_TOP + 1.0 * board.ROW_STEP + 14.0
 	var footer_base: float = board.PANEL_SIZE.y - 12.0
-	_check(footer_base - last_hint >= 16.0, "board: 8th hint clears the footer", str(footer_base - last_hint))
+	_check(footer_base - last_hint >= 16.0, "board: 2nd hint clears the footer", str(footer_base - last_hint))
 	# Ticks flip on state driven by direct assignment — restored after,
 	# so the cabinet/valve flows below start from a fresh mission.
-	_mission.clues_found["board"] = true
-	_mission._rx_state["made"] = true
 	_mission._rx_state["taken"] = true
-	_mission.valves_opened.append("rear")
 	_mission._refresh_board()
 	rows = _mission.get_objectives()
-	_check(bool(rows[0]["done"]) and bool(rows[3]["done"]) and bool(rows[4]["done"]) and bool(rows[5]["done"]), "board: ticks flip on direct state assignment")
+	_check(bool(rows[0]["done"]) and not bool(rows[1]["done"]), "board: mission 1 tick flips, mission 2 stays unticked")
+	_mission.valves_opened.append("rear")
+	_mission.valves_opened.append("storage")
+	_mission.valves_opened.append("cryo")
+	_mission._refresh_board()
+	rows = _mission.get_objectives()
+	_check(bool(rows[0]["done"]) and bool(rows[1]["done"]), "board: both ticks flip on direct state assignment")
 	_check(bool(board.objectives()[0]["done"]), "board: open board refreshes live")
-	_mission.clues_found["board"] = false
-	_mission._rx_state["made"] = false
 	_mission._rx_state["taken"] = false
 	_mission.valves_opened.clear()
 	_mission._refresh_board()

@@ -6,9 +6,9 @@ extends SceneTree
 ##   Xvfb :99 -screen 0 1920x1080x24 &
 ##   DISPLAY=:99 godot --path . --resolution 1920x1080 \
 ##     --script res://scripts/tests/shot_destiny_board_medbay.gd
-## Written under ~/workspace/your_files/destiny-board/work/renders/.
+## Written under ~/workspace/your_files/destiny-board-simple/work/renders/.
 
-const OUT_DIR := "/home/hatch/workspace/your_files/destiny-board/work/renders/"
+const OUT_DIR := "/home/hatch/workspace/your_files/destiny-board-simple/work/renders/"
 
 
 func _initialize() -> void:
@@ -33,14 +33,9 @@ func _initialize() -> void:
 	var img1: Image = root.get_texture().get_image()
 	img1.save_png(OUT_DIR + "medbay-board-fresh.png")
 	print("shot medbay-board-fresh saved")
-	# Shot 2: mission 1 driven done by direct assignment (all clues,
-	# medicine made + taken, stage 1), then the board reopened.
-	mission.clues_found["board"] = true
-	mission.clues_found["label"] = true
-	mission.clues_found["log"] = true
-	mission._rx_state["made"] = true
+	# Shot 2: mission 1 driven done by direct assignment (drug
+	# taken), then the board reopened — row 1 ticked, row 2 open.
 	mission._rx_state["taken"] = true
-	mission.stage = 1
 	mission._open_board()
 	for i in 30:
 		await process_frame

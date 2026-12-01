@@ -202,17 +202,14 @@ func _build_panel() -> void:
 ## The board is a dumb generic view (scripts/ui/destiny_board.gd) —
 ## this controller owns it and passes the objectives in through the
 ## get_objectives() contract: {"id", "title", "hint", "done"}.
+## One row per puzzle: the board only needs to know how many puzzles
+## the room has and which are solved.
 func get_objectives() -> Array:
 	var solved: Dictionary = {} if _gs == null else _gs.solved
-	var read := 0
-	for cid in _chips_read:
-		if bool(_chips_read[cid]):
-			read += 1
 	return [
 		{"id": "puzzle_light", "title": "بازسازی نور", "hint": "پرتو را از فیلترها بگذران: بنفش ← سبز ← قرمز", "done": bool(solved.get(1, false))},
 		{"id": "puzzle_chips", "title": "چیدن تراشه‌ها", "hint": "به ترتیب رنگ‌های نور در ردیاب بچین", "done": bool(solved.get(2, false))},
 		{"id": "puzzle_rhythm", "title": "ریتم روی صفحه‌ی ضربان", "hint": "ریتم تراشه‌ها را بزن و کی‌کارت را بردار", "done": bool(solved.get(3, false))},
-		{"id": "chips_read", "title": "خواندن لاگ تراشه‌ها (%d/4)" % read, "hint": "۴ تراشه روی دیوار اتاق سرور", "done": read >= 4},
 	]
 
 

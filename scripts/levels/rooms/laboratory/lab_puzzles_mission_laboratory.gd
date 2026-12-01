@@ -134,23 +134,12 @@ func current_text() -> String:
 ## what it is passed). Guarded against a null GameState: all rows
 ## undone.
 func get_objectives() -> Array:
-	var read := 0
-	for v in _chips_read.values():
-		if bool(v):
-			read += 1
-	var rows: Array = [
-		{"id": "puzzle_light", "title": "بازسازی نور", "hint": "پرتو را از فیلترها بگذران: بنفش ← سبز ← قرمز", "done": false},
-		{"id": "puzzle_chips", "title": "چیدن تراشه‌ها", "hint": "به ترتیب رنگ‌های نور در ردیاب بچین", "done": false},
-		{"id": "puzzle_rhythm", "title": "ریتم روی صفحه‌ی ضربان", "hint": "ریتم تراشه‌ها را بزن و کی‌کارت را بردار", "done": false},
-		{"id": "chips_read", "title": "خواندن لاگ تراشه‌ها (%d/4)" % read, "hint": "۴ تراشه روی دیوار اتاق سرور", "done": read >= 4},
+	var solved: Dictionary = {} if _gs == null else _gs.solved
+	return [
+		{"id": "puzzle_light", "title": "بازسازی نور", "hint": "پرتو را از فیلترها بگذران: بنفش ← سبز ← قرمز", "done": bool(solved.get(1, false))},
+		{"id": "puzzle_chips", "title": "چیدن تراشه‌ها", "hint": "به ترتیب رنگ‌های نور در ردیاب بچین", "done": bool(solved.get(2, false))},
+		{"id": "puzzle_rhythm", "title": "ریتم روی صفحه‌ی ضربان", "hint": "ریتم تراشه‌ها را بزن و کی‌کارت را بردار", "done": bool(solved.get(3, false))},
 	]
-	if _gs == null:
-		return rows
-	var solved: Dictionary = _gs.solved
-	(rows[0] as Dictionary)["done"] = bool(solved.get(1, false))
-	(rows[1] as Dictionary)["done"] = bool(solved.get(2, false))
-	(rows[2] as Dictionary)["done"] = bool(solved.get(3, false))
-	return rows
 
 
 func _get_hud() -> CanvasLayer:
