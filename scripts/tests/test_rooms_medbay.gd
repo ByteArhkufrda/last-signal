@@ -129,6 +129,7 @@ func _initialize() -> void:
 	_test_clue_coverage()
 	_test_panel_wrap_and_slots()
 	await _test_scene()
+	await _test_board_ticks()
 	_finish()
 
 
@@ -261,6 +262,10 @@ func _test_scene() -> void:
 	var door8: Node = _play.room.get_node("AutoDoor8")
 	_check(door6 != null and door8 != null, "scene: both room doors exist")
 	_check(bool(door6.get("locked")) and bool(door8.get("locked")), "scene: both medbay doors locked at wake")
+	# The Destiny Board opens on room entry and freezes the player;
+	# the entry checks run with it open, then it is closed again so
+	# the walk tests below run unfrozen.
+	await _test_board_entry()
 	await create_timer(0.5).timeout
 	_check(not _audio.is_ambient_playing(), "ambient: silent at wake — only while solving")
 	_test_station_placement()
@@ -274,6 +279,110 @@ func _test_scene() -> void:
 	await _test_door_walkthrough(door6)
 	await _test_door_return(door6)
 	_play.queue_free()
+
+
+## --- Destiny Board ---
+
+func _board() -> Control:
+	return _mission.get("_board")
+
+
+func _press_b() -> void:
+	Input.action_press("destiny_board")
+	await physics_frame
+	await physics_frame
+	Input.action_release("destiny_board")
+
+
+func _test_board_entry() -> void:
+	# (a) the board appears on room entry, and freezes the player.
+	_check(_board() != null, "board: mission built the Destiny Board")
+	_check(_board() != null and _board().visible, "board: appears on room entry")
+	_check(bool(_mission.get("_board_open")), "board: board_open flag set on entry")
+	_check(bool(_player.get("input_frozen")), "board: player frozen while the board is open")
+	# (b) get_objectives(): exactly the 8 contract rows, in order,
+	# with the right ids/titles, all done=false fresh.
+	var objs: Array = _mission.get_objectives()
+	_check(objs.size() == 8, "board: get_objectives() has exactly 8 rows", str(objs.size()))
+	var expect: Array = [
+		{"id": "clue_board", "title": "تابلوی دوز"},
+		{"id": "clue_label", "title": "برچسب قفسه"},
+		{"id": "clue_log", "title": "لاگ دکتر"},
+		{"id": "drug_made", "title": "ساخت دارو"},
+		{"id": "drug_taken", "title": "خوردن دارو"},
+		{"id": "valve_rear", "title": "شیر عقب"},
+		{"id": "valve_storage", "title": "شیر انبار"},
+		{"id": "valve_cryo", "title": "شیر انجمادی"},
+	]
+	var rows_ok := objs.size() == 8
+	var all_undone := true
+	for i in objs.size():
+		if str(objs[i]["id"]) != str(expect[i]["id"]) or str(objs[i]["title"]) != str(expect[i]["title"]):
+			rows_ok = false
+		if bool(objs[i]["done"]):
+			all_undone = false
+	_check(rows_ok, "board: fresh rows are the 8 expected ids/titles in order")
+	_check(all_undone, "board: fresh rows are all undone")
+	# The board itself holds the same rows it was opened with.
+	var held: Array = _board().objectives()
+	_check(held.size() == 8 and str(held[0]["id"]) == "clue_board" and str(held[7]["id"]) == "valve_cryo", "board: opened board holds the 8 contract rows")
+	# (e) Esc closes it and unfreezes the player.
+	await _press_key(KEY_ESCAPE)
+	_check(not _board().visible, "board: Esc closes it")
+	_check(not bool(_mission.get("_board_open")), "board: board_open flag cleared on Esc")
+	_check(not bool(_player.get("input_frozen")), "board: player unfrozen after Esc close")
+	# (d) B reopens it with fresh objectives.
+	await _press_b()
+	_check(_board().visible, "board: B reopens it after dismiss")
+	_check(bool(_player.get("input_frozen")), "board: player frozen again on B reopen")
+	# B again closes it, so the walk tests below run unfrozen.
+	await _press_b()
+	_check(not _board().visible, "board: B again closes it")
+	_check(not bool(_player.get("input_frozen")), "board: player unfrozen after B close")
+
+
+func _test_board_ticks() -> void:
+	# (c) in a fresh room instance, so driving the state by direct
+	# assignment cannot pollute the main scene flow above.
+	var play2: Node2D = PLAY_SCENE.instantiate()
+	root.add_child(play2)
+	await process_frame
+	await process_frame
+	await process_frame
+	var mission2: Node = play2.mission
+	var board2: Control = mission2.get("_board")
+	_check(board2 != null, "board ticks: second room instance built the board")
+	_check(board2 != null and board2.visible, "board ticks: board open on entry in a fresh room")
+	# Close it, drive mission 1 done by direct assignment, reopen
+	# with B — every row must flip to done.
+	await _press_key(KEY_ESCAPE)
+	_check(not board2.visible, "board ticks: Esc closes it in the fresh room")
+	mission2.clues_found["board"] = true
+	mission2.clues_found["label"] = true
+	mission2.clues_found["log"] = true
+	mission2._rx_state["made"] = true
+	mission2._rx_state["taken"] = true
+	mission2.valves_opened = ["rear", "storage", "cryo"]
+	mission2.stage = 1
+	Input.action_press("destiny_board")
+	await physics_frame
+	await physics_frame
+	Input.action_release("destiny_board")
+	_check(board2.visible, "board ticks: B reopens it after driving state")
+	var rows: Array = board2.objectives()
+	_check(rows.size() == 8, "board ticks: reopened board still has 8 rows", str(rows.size()))
+	var all_done := rows.size() == 8
+	for r in rows:
+		if not bool(r["done"]):
+			all_done = false
+	_check(all_done, "board ticks: all 8 rows ticked after driving state")
+	# Partial state, refreshed live while open: only the rear valve.
+	mission2.valves_opened = ["rear"]
+	mission2._refresh_board()
+	var rows2: Array = board2.objectives()
+	_check(rows2.size() == 8 and bool(rows2[5]["done"]) and not bool(rows2[6]["done"]) and not bool(rows2[7]["done"]), "board ticks: live refresh flips only the rear valve row")
+	play2.queue_free()
+	await process_frame
 
 
 func _test_station_placement() -> void:
