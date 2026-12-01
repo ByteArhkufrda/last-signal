@@ -21,6 +21,18 @@ signal state_changed(is_open: bool)
 
 var is_open: bool = false
 
+## NEW GAME, missions 1-2: a locked door never opens for the sensor.
+## Default false — every existing door behaves exactly as before.
+## The medbay mission controller locks the two medbay doors at wake
+## and unlocks them when mission 2 completes (set_locked).
+var locked: bool = false
+
+
+func set_locked(value: bool) -> void:
+	locked = value
+	if locked and is_open:
+		_set_open(false)
+
 @onready var collision: CollisionShape2D = $CollisionShape2D
 @onready var leaf_left: Polygon2D = $LeafLeft
 @onready var leaf_right: Polygon2D = $LeafRight
@@ -54,7 +66,7 @@ func _physics_process(delta: float) -> void:
 	_bodies = _bodies.filter(func(b): return is_instance_valid(b))
 	if not _bodies.is_empty():
 		_close_timer = close_delay
-		if not is_open:
+		if not is_open and not locked:
 			_set_open(true)
 	elif is_open:
 		_close_timer -= delta

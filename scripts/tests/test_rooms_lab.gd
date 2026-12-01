@@ -214,6 +214,8 @@ func _test_scene() -> void:
 	_test_placement_rules()
 	_test_bfs_reachability()
 	_test_station_nodes()
+	_test_sensor_text_fits()
+	await _test_door_lock()
 	await _test_objective_in_lab()
 	await _test_tracker_lock()
 	await _test_optics_flow()
@@ -439,10 +441,62 @@ func _check_music(on: bool, vols: Array, label: String) -> void:
 		_check(not _any_layer_playing(), "music: " + label + " no layer playing")
 
 
+func _test_sensor_text_fits() -> void:
+	# Regression (review 2026-12-01): the optics sensor text was drawn
+	# on one line in the side column (x = panel.x + 356, 184 px to the
+	# panel edge) but wrapped at the full-panel width 520 — the waiting
+	# text (220 px at size 14) overflowed the panel border by 16 px,
+	# the solved text (289 px) by 105 px. The panel now wraps it at
+	# SENSOR_COL_WIDTH; every wrapped line must fit the column.
+	var panel: Control = _panel()
+	var col_w: float = panel.PANEL_SIZE.x - 356.0 - 20.0
+	_check(is_equal_approx(float(panel.SENSOR_COL_WIDTH), col_w), "panel: sensor column width is 184 px", str(panel.SENSOR_COL_WIDTH))
+	var f: Font = panel.get_theme_default_font()
+	for label in ["waiting", "solved"]:
+		var text: String = Puzzles.SENSOR_TEXT if label == "waiting" else "سیگنال بازسازی شد: بنفش ← سبز ← قرمز"
+		var lines: Array = panel._wrap_text(f, text, 14, float(panel.SENSOR_COL_WIDTH))
+		_check(lines.size() > 1, "panel: sensor %s text wraps in the column" % label, str(lines))
+		var widest := 0.0
+		for line in lines:
+			widest = maxf(widest, f.get_string_size(str(line), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x)
+		_check(widest <= float(panel.SENSOR_COL_WIDTH), "panel: sensor %s text fits the 184 px column" % label, "widest %.1f px" % widest)
+
+
+## Regression (review 2026-12-01): the room door copy had lost the
+## original's locked/set_locked (the medbay copy kept it) — a locked
+## lab door must stay shut for the sensor and must shut at once when
+## locked while open.
+func _test_door_lock() -> void:
+	var door: Node = (_play.get("room") as Node2D).get_node("AutoDoor2")
+	_check(door != null and door.has_method("set_locked"), "door: room door has set_locked (original parity)")
+	door.set_locked(true)
+	_player.global_position = Vector2(417, 263) * 3.0
+	_player.velocity = Vector2.ZERO
+	for i in 6:
+		await physics_frame
+	_check(not bool(door.get("is_open")), "door: locked door stays shut for the sensor")
+	door.set_locked(false)
+	for i in 6:
+		await physics_frame
+	_check(bool(door.get("is_open")), "door: unlocked door opens for the sensor")
+	door.set_locked(true)
+	_check(not bool(door.get("is_open")), "door: locking an open door shuts it at once")
+	door.set_locked(false)
+	_player.global_position = SPAWN
+	_player.velocity = Vector2.ZERO
+	for i in 6:
+		await physics_frame
+
+
 func _test_objective_in_lab() -> void:
 	await _teleport_to(SPAWN)
 	await create_timer(0.2).timeout
 	_check(_hud_objective() == _mission.current_text(), "scene: lab objective shows in the lab", _hud_objective())
+	# HUD / minimap naming (review 2026-12-01): the standalone room
+	# names itself "آزمایشگاه تحقیقاتی" everywhere the player sees it.
+	_check(str(_play.get("current_area")) == "آزمایشگاه تحقیقاتی", "scene: play root area is آزمایشگاه تحقیقاتی", str(_play.get("current_area")))
+	_check(str((_play.get("room") as Node2D).get("current_area")) == "آزمایشگاه تحقیقاتی", "scene: room area is آزمایشگاه تحقیقاتی")
+	_check(str(_hud.get_node("MinimapLabel").text) == "آزمایشگاه تحقیقاتی", "scene: minimap label is آزمایشگاه تحقیقاتی", str(_hud.get_node("MinimapLabel").text))
 	# Walking in the lab with no panel open: silence.
 	_check(not bool(_audio.get("_lab_music_on")), "music: still silent walking in the lab (no panel open)")
 	_check(not _audio.is_ambient_playing(), "music: ambient still silent walking in the lab")
