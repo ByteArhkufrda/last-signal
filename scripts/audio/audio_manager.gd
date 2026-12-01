@@ -32,6 +32,7 @@ var _ambient_player: AudioStreamPlayer
 var _layer_players: Array[AudioStreamPlayer] = []
 var _ai_player: AudioStreamPlayer
 var _lab_music_on := false
+var _layer_tweens: Array = []
 
 
 func _ready() -> void:
@@ -47,8 +48,10 @@ func _ready() -> void:
 	add_child(_ambient_player)
 	_ambient_player.stream = streams["ambient"]
 	_ambient_player.volume_db = -24.0
-	# Lab layers: start silent; the mission starts them and the
-	# GameState signal fades them in (see _on_puzzle_solved).
+	# Lab layers: start silent; the mission starts them when a
+	# puzzle panel opens and stops them when it closes (see
+	# LabPuzzlesMission._open_station/_on_panel_closed) — music
+	# only while solving, never while walking around the lab.
 	for i in 3:
 		var lp := AudioStreamPlayer.new()
 		_set_bus(lp, "Music")
@@ -90,18 +93,33 @@ func play(sound_name: String) -> void:
 ## Lab music layers (doc): Base starts with the lab, Tension fades
 ## in after puzzle 1, Pulse after puzzle 2; after puzzle 3 only the
 ## pulse is left (everything else goes silent).
+## Panel-gated (2026-12-01): the layers only play while a puzzle
+## panel is open — the mission calls this on open and
+## stop_lab_music() on close. Volumes follow the solved state, so
+## reopening a later puzzle brings back the layers it unlocked.
 func start_lab_music() -> void:
 	if _lab_music_on:
 		return
 	_lab_music_on = true
-	for lp in _layer_players:
+	var solved: Dictionary = {}
+	var gs: Node = get_tree().root.get_node_or_null("GameState")
+	if gs != null:
+		solved = gs.get("solved")
+	for i in 3:
+		var lp: AudioStreamPlayer = _layer_players[i]
 		if not lp.playing:
 			lp.play()
 	_layer_players[0].volume_db = -6.0
+	_layer_players[1].volume_db = -6.0 if bool(solved.get(1, false)) else -80.0
+	_layer_players[2].volume_db = -6.0 if bool(solved.get(2, false)) else -80.0
 
 
 func stop_lab_music() -> void:
 	_lab_music_on = false
+	for tw in _layer_tweens:
+		if tw is Tween and tw.is_valid():
+			tw.kill()
+	_layer_tweens.clear()
 	for lp in _layer_players:
 		lp.stop()
 
@@ -115,13 +133,18 @@ func set_lab_layer(index: int, db: float) -> void:
 func _on_puzzle_solved(id: int) -> void:
 	if not _lab_music_on:
 		return
+	# The panel closes right after a solve, which kills these
+	# tweens via stop_lab_music() — they only matter if a solve
+	# ever leaves the panel open.
 	if id == 1 or id == 2:
 		var t := create_tween()
 		t.tween_property(_layer_players[id], "volume_db", -6.0, 2.0)
+		_layer_tweens.append(t)
 	elif id == 3:
 		for i in 2:
 			var t2 := create_tween()
 			t2.tween_property(_layer_players[i], "volume_db", -80.0, 0.5)
+			_layer_tweens.append(t2)
 
 
 func start_ambient() -> void:

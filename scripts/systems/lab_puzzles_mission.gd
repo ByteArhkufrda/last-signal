@@ -88,11 +88,9 @@ func _ready() -> void:
 	_build_panel()
 	_spawn_stations()
 	_spawn_chips()
-	# The lab music's Base layer starts with the lab (Tension /
-	# Pulse fade in on puzzle 1 / 2 via _gs.puzzle_solved).
-	var audio: Node = get_tree().get_first_node_in_group("audio")
-	if audio != null and audio.has_method("start_lab_music"):
-		audio.start_lab_music()
+	# Lab music is panel-gated (2026-12-01): it starts when a
+	# puzzle panel opens and stops when it closes — never while
+	# walking around the lab. See _open_station/_on_panel_closed.
 
 
 ## World position of a lab-block grid cell's centre.
@@ -341,6 +339,11 @@ func _open_station(station: Dictionary) -> void:
 	_panel_open = true
 	_player.input_frozen = true
 	_player.velocity = Vector2.ZERO
+	# Music only while solving: it starts with the panel (layers
+	# follow the solved state) and stops in _on_panel_closed.
+	var audio: Node = get_tree().get_first_node_in_group("audio")
+	if audio != null and audio.has_method("start_lab_music"):
+		audio.start_lab_music()
 	var hud2: CanvasLayer = _get_hud()
 	if hud2 != null:
 		hud2.hide_prompt()
@@ -363,6 +366,11 @@ func _on_panel_closed(_mode: String) -> void:
 	_panel_open = false
 	if _player != null:
 		_player.input_frozen = false
+	# The panel closed (Esc or solved): no more music until the
+	# next puzzle is opened.
+	var audio: Node = get_tree().get_first_node_in_group("audio")
+	if audio != null and audio.has_method("stop_lab_music"):
+		audio.stop_lab_music()
 
 
 func _on_panel_solved(mode: String) -> void:

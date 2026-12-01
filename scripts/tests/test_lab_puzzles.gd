@@ -18,6 +18,7 @@ const LabPuzzles := preload("res://scripts/systems/lab_puzzles.gd")
 const LabData := preload("res://scripts/levels/lab_block_data.gd")
 const LabMission := preload("res://scripts/systems/lab_puzzles_mission.gd")
 const MedbayMission := preload("res://scripts/systems/medbay_mission.gd")
+const AudioManagerScript := preload("res://scripts/audio/audio_manager.gd")
 const LEVEL_SCENE: PackedScene = preload("res://scenes/levels/level_01.tscn")
 
 ## Door 1 (lab south door, cols 11-12): the cell just inside.
@@ -28,6 +29,7 @@ var _failed := 0
 var _level: Node2D
 var _mission: Node
 var _player: CharacterBody2D
+var _audio: Node
 var _solved_signal_ids: Array = []
 var _gs: Node
 
@@ -238,6 +240,14 @@ func _test_scene() -> void:
 	_player = _level.get_node("Player")
 	_check(_mission != null, "scene: LabPuzzles mission exists")
 	_check(_player != null, "scene: player exists")
+	# A real AudioManager (the level has none; the main scene owns
+	# it in the game). It must exist before any panel opens.
+	_audio = AudioManagerScript.new()
+	_audio.name = "TestAudioManager"
+	root.add_child(_audio)
+	await create_timer(0.5).timeout
+	_check(not bool(_audio.get("_lab_music_on")), "music: silent at mission ready — only while solving")
+	_check(not _any_layer_playing(), "music: no layer playing at mission ready")
 	_test_placement_rules()
 	_test_bfs_reachability()
 	_test_station_nodes()
@@ -396,10 +406,37 @@ func _panel() -> Control:
 	return _mission.get("_panel")
 
 
+## Lab music (panel-gated, 2026-12-01): only while a puzzle panel
+## is open. Helpers read the AudioManager's layer state.
+func _layer_volumes() -> Array:
+	var out := []
+	for lp in (_audio.get("_layer_players") as Array):
+		out.append(float(lp.volume_db))
+	return out
+
+
+func _any_layer_playing() -> bool:
+	for lp in (_audio.get("_layer_players") as Array):
+		if bool(lp.playing):
+			return true
+	return false
+
+
+func _check_music(on: bool, vols: Array, label: String) -> void:
+	_check(bool(_audio.get("_lab_music_on")) == on, "music: " + label + " on=" + str(on), "lab_music_on=" + str(_audio.get("_lab_music_on")))
+	_check(_layer_volumes() == vols, "music: " + label + " volumes " + str(vols), str(_layer_volumes()))
+	if on:
+		_check(_any_layer_playing(), "music: " + label + " a layer is playing")
+	else:
+		_check(not _any_layer_playing(), "music: " + label + " no layer playing")
+
+
 func _test_objective_in_lab(hud: StubHUD) -> void:
 	await _teleport_to_cell(DOOR1_ENTRY, 0.0)
 	await create_timer(0.2).timeout
 	_check(hud.objective_text == _mission.current_text(), "scene: lab objective shows in the lab", hud.objective_text)
+	# Walking in the lab with no panel open: silence.
+	_check(not bool(_audio.get("_lab_music_on")), "music: still silent walking in the lab (no panel open)")
 
 
 func _test_tracker_lock(hud: StubHUD) -> void:
@@ -412,6 +449,16 @@ func _test_optics_flow(hud: StubHUD) -> void:
 	await _press_s_near(LabPuzzles.OPTICS_CELL)
 	var panel: Control = _panel()
 	_check(panel.visible and str(panel.get("mode")) == "optics", "scene: S opens the optics panel")
+	# Music starts with the panel: base only (nothing solved yet).
+	_check_music(true, [-6.0, -80.0, -80.0], "optics open: base only")
+	# Esc closes the panel and the music stops with it; S reopens.
+	await _press_key(KEY_ESCAPE)
+	await create_timer(0.1).timeout
+	_check(not panel.visible, "music: Esc closes the optics panel")
+	_check_music(false, [-6.0, -80.0, -80.0], "optics closed by Esc: silent")
+	await _press_s_near(LabPuzzles.OPTICS_CELL)
+	_check(panel.visible and str(panel.get("mode")) == "optics", "music: S reopens the optics panel")
+	_check_music(true, [-6.0, -80.0, -80.0], "optics reopened: base only")
 	# Near-miss: A -> \, then B -> \ gives trace [V,G] and fires
 	# the AI event exactly once.
 	await _press_key(KEY_ENTER)
@@ -436,6 +483,8 @@ func _test_optics_flow(hud: StubHUD) -> void:
 	_check(bool(_gs.solved.get(1, false)), "scene: puzzle 1 solved")
 	_check(not panel.visible, "scene: optics panel closed after solving")
 	_check(not _player.input_frozen, "scene: player unfrozen after puzzle 1")
+	# The panel closed with the solve, so the music stopped too.
+	_check_music(false, [-6.0, -80.0, -80.0], "optics solved: silent after close")
 	# The solved optics table no longer opens.
 	await _press_s_near(LabPuzzles.OPTICS_CELL)
 	_check(not panel.visible, "scene: solved optics does not reopen")
@@ -451,6 +500,8 @@ func _test_tracker_flow(hud: StubHUD) -> void:
 	await _press_s_near(LabPuzzles.TRACKER_CELL)
 	var panel: Control = _panel()
 	_check(panel.visible and str(panel.get("mode")) == "tracker", "scene: S opens the tracker panel")
+	# Puzzle 1 is solved, so the tension layer joins the base.
+	_check_music(true, [-6.0, -6.0, -80.0], "tracker open: base + tension")
 	# Gray chip first: glitch, slots stay empty.
 	for i in 3:
 		await _press_key(KEY_D)
@@ -488,12 +539,15 @@ func _test_tracker_flow(hud: StubHUD) -> void:
 	await create_timer(0.3).timeout
 	_check(bool(_gs.solved.get(2, false)), "scene: puzzle 2 solved")
 	_check(not panel.visible, "scene: tracker panel closed after solving")
+	_check_music(false, [-6.0, -6.0, -80.0], "tracker solved: silent after close")
 
 
 func _test_touchpad_flow(hud: StubHUD) -> void:
 	await _press_s_near(LabPuzzles.VAULT_CELL)
 	var panel: Control = _panel()
 	_check(panel.visible and str(panel.get("mode")) == "touchpad", "scene: S opens the touchpad panel")
+	# Puzzles 1-2 solved: all three layers while solving.
+	_check_music(true, [-6.0, -6.0, -6.0], "touchpad open: all three layers")
 	# Wrong rhythm first: six shorts.
 	for i in 6:
 		await _tap(0.0)
@@ -511,6 +565,7 @@ func _test_touchpad_flow(hud: StubHUD) -> void:
 	_check(bool(_gs.solved.get(3, false)), "scene: puzzle 3 solved")
 	_check(_gs.has_keycard, "scene: keycard received")
 	_check(not panel.visible, "scene: touchpad panel closed after solving")
+	_check_music(false, [-6.0, -6.0, -6.0], "touchpad solved: silent after close")
 	_check(_mission.get("_keycard").visible, "scene: keycard sprite appears on the vault")
 	var vault_named := false
 	for m in hud.messages:
