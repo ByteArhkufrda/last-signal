@@ -75,6 +75,12 @@ class StubHUD extends CanvasLayer:
 	func set_minimap_area(_a: String) -> void:
 		pass
 
+	func set_battery(_value: float, _maximum: float) -> void:
+		pass
+
+	func set_radar_status(_text: String) -> void:
+		pass
+
 
 func _initialize() -> void:
 	_test_puzzle_logic()

@@ -454,6 +454,7 @@ func _test_optics_flow(hud: StubHUD) -> void:
 	await _press_s_near(LabPuzzles.OPTICS_CELL)
 	var panel: Control = _panel()
 	_check(panel.visible and str(panel.get("mode")) == "optics", "scene: S opens the optics panel")
+	_test_sensor_text_fits(panel)
 	# Music starts with the panel: base only (nothing solved yet).
 	_check_music(true, [-6.0, -80.0, -80.0], "optics open: base only")
 	# Esc closes the panel and the music stops with it; S reopens.
@@ -493,6 +494,26 @@ func _test_optics_flow(hud: StubHUD) -> void:
 	# The solved optics table no longer opens.
 	await _press_s_near(LabPuzzles.OPTICS_CELL)
 	_check(not panel.visible, "scene: solved optics does not reopen")
+
+
+func _test_sensor_text_fits(panel: Control) -> void:
+	# Regression (review 2026-12-01): the optics sensor text was drawn
+	# on one line in the side column (x = panel.x + 356, 184 px to the
+	# panel edge) but wrapped at the full-panel width 520 — the waiting
+	# text (220 px at size 14) overflowed the panel border by 16 px,
+	# the solved text (289 px) by 105 px. The panel now wraps it at
+	# SENSOR_COL_WIDTH; every wrapped line must fit the column.
+	var col_w: float = panel.PANEL_SIZE.x - 356.0 - 20.0
+	_check(is_equal_approx(float(panel.SENSOR_COL_WIDTH), col_w), "panel: sensor column width is 184 px", str(panel.SENSOR_COL_WIDTH))
+	var f: Font = panel.get_theme_default_font()
+	for label in ["waiting", "solved"]:
+		var text: String = LabPuzzles.SENSOR_TEXT if label == "waiting" else "سیگنال بازسازی شد: بنفش ← سبز ← قرمز"
+		var lines: Array = panel._wrap_text(f, text, 14, float(panel.SENSOR_COL_WIDTH))
+		_check(lines.size() > 1, "panel: sensor %s text wraps in the column" % label, str(lines))
+		var widest := 0.0
+		for line in lines:
+			widest = maxf(widest, f.get_string_size(str(line), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x)
+		_check(widest <= float(panel.SENSOR_COL_WIDTH), "panel: sensor %s text fits the 184 px column" % label, "widest %.1f px" % widest)
 
 
 func _test_vault_lock(hud: StubHUD) -> void:

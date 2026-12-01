@@ -44,6 +44,11 @@ const DIM := Color(0.55, 0.62, 0.72)
 const PANEL_SIZE := Vector2(560, 330)
 const GRID_CELL := 52.0
 const GRID_ORIGIN := Vector2(20, 52)
+## Width of the side column the sensor text lives in (panel.x+356 to
+## the panel edge): the sensor text must wrap at this width, not at
+## the full-panel width, or it overflows the border (review 2026-12-01:
+## waiting text measured 220 px, solved text 289 px at font size 14).
+const SENSOR_COL_WIDTH := 184.0
 
 var mode := ""
 var state: Dictionary = {}
@@ -135,8 +140,9 @@ func _wrap_text(f: Font, text: String, font_size: int, max_width: float) -> Arra
 	return lines
 
 
-func _draw_wrapped(f: Font, text: String, x: float, y: float, font_size: int, color: Color) -> void:
-	var lines := _wrap_text(f, text, font_size, PANEL_SIZE.x - 40.0)
+func _draw_wrapped(f: Font, text: String, x: float, y: float, font_size: int, color: Color, p_max_width: float = -1.0) -> void:
+	var max_w := PANEL_SIZE.x - 40.0 if p_max_width <= 0.0 else p_max_width
+	var lines := _wrap_text(f, text, font_size, max_w)
 	var step := 18.0 if font_size >= 15 else 16.0
 	var y0 := y - step * float(lines.size() - 1)
 	for i in lines.size():
@@ -235,7 +241,10 @@ func _draw_optics(f: Font, pr: Rect2) -> void:
 	# Side readout: sensor text + seen colours + mirror states.
 	var sx := pr.position.x + 356.0
 	draw_string(f, Vector2(sx, pr.position.y + 62), "حسگر:", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, DIM)
-	_draw_wrapped(f, LabPuzzles.SENSOR_TEXT if not solved_now else "سیگنال بازسازی شد: بنفش ← سبز ← قرمز", sx, pr.position.y + 88, 14, _pal("green") if solved_now else _pal("yellow"))
+	# Sensor text wraps at the side-column width (SENSOR_COL_WIDTH),
+	# drawn at y+100 so the wrapped 2nd line clears the "حسگر:" label
+	# (lines at 84/100; label at 62, seen-colours at 132).
+	_draw_wrapped(f, LabPuzzles.SENSOR_TEXT if not solved_now else "سیگنال بازسازی شد: بنفش ← سبز ← قرمز", sx, pr.position.y + 100, 14, _pal("green") if solved_now else _pal("yellow"), SENSOR_COL_WIDTH)
 	var seen: Array = LabPuzzles.trace(mirrors)
 	var sy := pr.position.y + 132.0
 	draw_string(f, Vector2(sx, sy), "رنگ‌های دیده‌شده:", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, DIM)
