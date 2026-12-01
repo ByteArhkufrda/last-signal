@@ -207,6 +207,7 @@ func _test_scene() -> void:
 	_check(doors == 2, "scene: standalone door copies == 2", str(doors))
 	_check((_mission.get("_room_bbox") as Rect2).has_point(SPAWN), "scene: mission room bbox contains the spawn")
 	_check((_mission.get("_room_bbox") as Rect2) == (_play.get("room") as Node2D).room_bbox(), "scene: mission bbox == room.room_bbox()")
+	await _test_destiny_board()
 	await _test_movement()
 	_check(not bool(_audio.get("_lab_music_on")), "music: silent at mission ready — only while solving")
 	_check(not _any_layer_playing(), "music: no layer playing at mission ready")
@@ -223,6 +224,119 @@ func _test_scene() -> void:
 	await _test_vault_lock()
 	await _test_tracker_flow()
 	await _test_touchpad_flow()
+	_gs.reset_all()
+
+
+## --- Destiny board (generic contract): shows once on room entry,
+## get_objectives() lists the 4 live rows, ticks flip as state is
+## driven, B reopens, Esc / close() hides it. State is driven by
+## direct assignment (as previous tests do); GameState is reset at
+## the end so later tests start clean. Runs before _test_movement:
+## the open board freezes the player, so movement can only be
+## tested after it is closed. ---
+func _board() -> Control:
+	return _mission.get("_board")
+
+
+func _check_objectives(rows: Array, ids: Array, titles: Array, hints: Array, dones: Array, label: String) -> void:
+	_check(rows.size() == 4, "board: " + label + " has exactly 4 rows", str(rows.size()))
+	if rows.size() != 4:
+		return
+	for i in 4:
+		var row := rows[i] as Dictionary
+		_check(str(row.get("id", "")) == str(ids[i]), "board: " + label + " row %d id" % i, str(row.get("id", "")))
+		_check(str(row.get("title", "")) == str(titles[i]), "board: " + label + " row %d title" % i, str(row.get("title", "")))
+		_check(str(row.get("hint", "")) == str(hints[i]), "board: " + label + " row %d hint" % i, str(row.get("hint", "")))
+		_check(bool(row.get("done", false)) == bool(dones[i]), "board: " + label + " row %d done=%s" % [i, str(dones[i])], str(row.get("done", false)))
+
+
+func _board_expectations(chips_text: String, dones: Array) -> Array:
+	return [
+		["puzzle_light", "puzzle_chips", "puzzle_rhythm", "chips_read"],
+		["بازسازی نور", "چیدن تراشه‌ها", "ریتم روی صفحه‌ی ضربان", chips_text],
+		["پرتو را از فیلترها بگذران: بنفش ← سبز ← قرمز", "به ترتیب رنگ‌های نور در ردیاب بچین", "ریتم تراشه‌ها را بزن و کی‌کارت را بردار", "۴ تراشه روی دیوار اتاق سرور"],
+		dones,
+	]
+
+
+func _check_board(label: String, chips_text: String, dones: Array) -> void:
+	var exp := _board_expectations(chips_text, dones)
+	_check_objectives(_mission.get_objectives(), exp[0], exp[1], exp[2], exp[3], label + " (get_objectives)")
+	_check_objectives(_board().objectives(), exp[0], exp[1], exp[2], exp[3], label + " (board copy)")
+
+
+func _press_board_key() -> void:
+	Input.action_press("destiny_board")
+	for i in 3:
+		await physics_frame
+	Input.action_release("destiny_board")
+	await process_frame
+
+
+func _test_destiny_board() -> void:
+	_gs.reset_all()
+	# (a) The board appears on room entry (shown once, player
+	# frozen while it is open).
+	_check(_board() != null, "board: mission built the board")
+	_check(_mission.get_node_or_null("DestinyBoardLayer") != null, "board: DestinyBoardLayer exists")
+	_check(bool(_mission.get("_board_shown")), "board: shown once on entry")
+	_check(_board().visible, "board: visible on room entry")
+	_check(str(_board().get("_board_title")) == "تابلوی سرنوشت — آزمایشگاه", "board: title is the lab title", str(_board().get("_board_title")))
+	# Sizing (layout correction 2026-12-01): the viewport is only
+	# 640x360, so the panel must be 560x330 and the close button
+	# must sit inside it — a taller panel cut the footer/button off.
+	_check(_board().PANEL_SIZE == Vector2(560, 330), "board: panel is 560x330 (fits the 640x360 viewport)", str(_board().PANEL_SIZE))
+	var close_rect: Rect2 = _board().get("_close_rect")
+	var pr: Rect2 = _board().panel_rect()
+	_check(pr.has_point(close_rect.position) and pr.has_point(close_rect.end - Vector2(1, 1)), "board: close button is inside the panel", str(close_rect))
+	_check(_player.input_frozen, "board: player frozen while the board is open")
+	# (b) get_objectives() returns exactly the 4 contract rows,
+	# all undone fresh (chips row "0/4").
+	_check_board("fresh", "خواندن لاگ تراشه‌ها (0/4)", [false, false, false, false])
+	# (c) Ticks flip when state is driven by direct assignment:
+	# two chips read + puzzle 1 solved (the solve also exercises
+	# the live puzzle_solved refresh path while the board is open).
+	var chips: Dictionary = _mission.get("_chips_read")
+	chips["V"] = true
+	chips["G"] = true
+	_gs.solve(1)
+	await process_frame
+	_check_board("after chips V,G + solve(1)", "خواندن لاگ تراشه‌ها (2/4)", [true, false, false, false])
+	# All four chips read: the count row ticks, via refresh().
+	chips["R"] = true
+	chips["X"] = true
+	_board().refresh(_mission.get_objectives())
+	_check_board("after all 4 chips read", "خواندن لاگ تراشه‌ها (4/4)", [true, false, false, true])
+	# Puzzles 2-3 driven by direct assignment to _gs.solved.
+	var solved: Dictionary = _gs.solved
+	solved[2] = true
+	solved[3] = true
+	_board().refresh(_mission.get_objectives())
+	_check_board("after solved[2,3] assigned", "خواندن لاگ تراشه‌ها (4/4)", [true, true, true, true])
+	# Reset (in place, so _tracker_state["read"] keeps its shared
+	# reference) so the later flows start clean.
+	_gs.reset_all()
+	for cid in ["V", "G", "R", "X"]:
+		chips[cid] = false
+	_board().refresh(_mission.get_objectives())
+	_check_board("after reset", "خواندن لاگ تراشه‌ها (0/4)", [false, false, false, false])
+	# (d) B reopens after dismiss: Esc closes, B opens again.
+	await _press_key(KEY_ESCAPE)
+	await create_timer(0.1).timeout
+	_check(not _board().visible, "board: Esc closes it")
+	_check(not _player.input_frozen, "board: player unfrozen after Esc")
+	await _press_board_key()
+	_check(_board().visible, "board: B reopens it after dismiss")
+	_check(_player.input_frozen, "board: player frozen again after B reopen")
+	# (e) Esc and close() both hide it.
+	await _press_key(KEY_ESCAPE)
+	await create_timer(0.1).timeout
+	_check(not _board().visible, "board: Esc hides it again")
+	await _press_board_key()
+	_check(_board().visible, "board: B reopens it again")
+	_board().close()
+	_check(not _board().visible, "board: close() hides it")
+	_check(not _player.input_frozen, "board: player unfrozen after close()")
 	_gs.reset_all()
 
 

@@ -26,11 +26,15 @@ extends Node
 
 const Puzzles := preload("res://scripts/levels/rooms/laboratory/lab_puzzles_laboratory.gd")
 const LabPuzzleUI := preload("res://scripts/levels/rooms/laboratory/lab_puzzle_ui_laboratory.gd")
+const DestinyBoard := preload("res://scripts/levels/rooms/laboratory/destiny_board_laboratory.gd")
 const ChipScript := preload("res://scripts/levels/rooms/laboratory/lab_chip_laboratory.gd")
 const RoomMap := preload("res://scripts/levels/rooms/laboratory/ship_map_data_laboratory.gd")
 
 ## S prompt range (px) — same as the medbay stations.
 const S_RANGE := 48.0
+## The destiny board's title (the board itself is generic and holds
+## no room strings — the title lives here with the objectives).
+const BOARD_TITLE := "تابلوی سرنوشت — آزمایشگاه"
 ## Station sprite scale: the 32x32 DMI sprites at 1.5 are 48 world
 ## px — furniture-sized next to the 15-px-wide voidsuit stack
 ## (level_01 used LabData.LAB_SCALE 0.45 on a 14.4-px grid).
@@ -54,6 +58,8 @@ var _level: Node2D
 var _player: CharacterBody2D
 var _room_bbox := Rect2()
 var _panel: Control
+var _board: Control
+var _board_shown := false
 var _stations: Array = []
 var _vault: Node2D
 var _keycard: Sprite2D
@@ -84,6 +90,10 @@ func _ready() -> void:
 	_active = true
 	_build_wristband()
 	_build_panel()
+	_build_board()
+	if _gs != null:
+		_gs.puzzle_solved.connect(_on_gs_puzzle_solved)
+	call_deferred("_show_board_once")
 	_spawn_stations()
 	_spawn_chips()
 	# Lab music is panel-gated (2026-12-01): it starts when a
@@ -117,6 +127,30 @@ func current_text() -> String:
 	if bool(solved.get(1, false)):
 		return "هدف: ردیاب — تراشه‌ها را به ترتیب رنگ‌های نور بچین"
 	return "هدف: بازسازی نور — به میز اپتیک در آزمایشگاه تجربی برو"
+
+
+## The destiny board's data contract: the 4 objective rows, from
+## live state (the board itself is a dumb view — it only draws
+## what it is passed). Guarded against a null GameState: all rows
+## undone.
+func get_objectives() -> Array:
+	var read := 0
+	for v in _chips_read.values():
+		if bool(v):
+			read += 1
+	var rows: Array = [
+		{"id": "puzzle_light", "title": "بازسازی نور", "hint": "پرتو را از فیلترها بگذران: بنفش ← سبز ← قرمز", "done": false},
+		{"id": "puzzle_chips", "title": "چیدن تراشه‌ها", "hint": "به ترتیب رنگ‌های نور در ردیاب بچین", "done": false},
+		{"id": "puzzle_rhythm", "title": "ریتم روی صفحه‌ی ضربان", "hint": "ریتم تراشه‌ها را بزن و کی‌کارت را بردار", "done": false},
+		{"id": "chips_read", "title": "خواندن لاگ تراشه‌ها (%d/4)" % read, "hint": "۴ تراشه روی دیوار اتاق سرور", "done": read >= 4},
+	]
+	if _gs == null:
+		return rows
+	var solved: Dictionary = _gs.solved
+	(rows[0] as Dictionary)["done"] = bool(solved.get(1, false))
+	(rows[1] as Dictionary)["done"] = bool(solved.get(2, false))
+	(rows[2] as Dictionary)["done"] = bool(solved.get(3, false))
+	return rows
 
 
 func _get_hud() -> CanvasLayer:
@@ -191,6 +225,68 @@ func _build_panel() -> void:
 	_panel.closed.connect(_on_panel_closed)
 
 
+## --- Destiny board: the room's objective list (B key, shown once
+## on room entry). Same layering as the puzzle panel (layer 2).
+## Opening the board freezes the player; closing unfreezes unless
+## a puzzle panel is open. ---
+func _build_board() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "DestinyBoardLayer"
+	layer.layer = 2
+	add_child(layer)
+	_board = DestinyBoard.new()
+	_board.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_board.visible = false
+	layer.add_child(_board)
+	_board.closed.connect(_on_board_closed)
+
+
+func _show_board_once() -> void:
+	if _board_shown or not _active:
+		return
+	_board_shown = true
+	_open_board()
+
+
+func _open_board() -> void:
+	if _board == null:
+		return
+	_board.open(BOARD_TITLE, get_objectives())
+	if _player != null:
+		_player.input_frozen = true
+
+
+func _refresh_board() -> void:
+	if _board == null:
+		return
+	_board.refresh(get_objectives())
+
+
+func _close_board() -> void:
+	if _board == null:
+		return
+	_board.close()
+
+
+func _toggle_board() -> void:
+	if _board != null and _board.visible:
+		_close_board()
+	else:
+		_open_board()
+
+
+func _on_board_closed() -> void:
+	if _player != null and not _panel_open:
+		_player.input_frozen = false
+
+
+## Live-update path: if the board is open while a puzzle is solved,
+## it refreshes from the new state.
+func _on_gs_puzzle_solved(_id: int) -> void:
+	if _board != null and _board.visible:
+		_refresh_board()
+
+
 func _spawn_stations() -> void:
 	# Optics table: a real table + a real micro-laser emitter.
 	var optics := Node2D.new()
@@ -260,6 +356,7 @@ func _on_chip_interacted(chip: Node2D) -> void:
 	if not _chips_read.has(cid):
 		return
 	_chips_read[cid] = true
+	_refresh_board()
 	var hud: CanvasLayer = _get_hud()
 	if hud != null:
 		hud.show_message(str(chip.get("message")))
@@ -280,7 +377,15 @@ func _play_chip_pattern(cid: String) -> void:
 ## owns the shared PromptLabel when the player has an E target; S
 ## must be freshly pressed). ---
 func _physics_process(_delta: float) -> void:
-	if not _active or _panel_open or _player == null:
+	if not _active or _player == null:
+		return
+	# B toggles the destiny board (never while a puzzle panel is
+	# open); while the board is open, station polling is skipped
+	# entirely, same as the _panel_open guard.
+	if not _panel_open and Input.is_action_just_pressed("destiny_board"):
+		_toggle_board()
+		return
+	if _panel_open or (_board != null and _board.visible):
 		return
 	_update_objective()
 	var station: Dictionary = _nearest_station()
@@ -340,6 +445,9 @@ func _nearest_station() -> Dictionary:
 
 
 func _open_station(station: Dictionary) -> void:
+	# Opening a station closes the board first (the panel owns the
+	# screen from here on).
+	_close_board()
 	var kind := str(station["kind"])
 	var solved: Dictionary = _gs.solved
 	var lock := Puzzles.lock_message(2 if kind == "tracker" else (3 if kind == "vault" else 1), solved)
@@ -395,18 +503,21 @@ func _on_panel_closed(_mode: String) -> void:
 func _on_panel_solved(mode: String) -> void:
 	if mode == "optics":
 		_gs.solve(1)
+		_refresh_board()
 		_play_sound("chime")
 		_ai_say("p1_solved")
 		_last_objective = ""
 		_close_panel()
 	elif mode == "tracker":
 		_gs.solve(2)
+		_refresh_board()
 		_last_objective = ""
 		_close_panel()
 		_play_rhythm()
 	elif mode == "touchpad":
 		_gs.has_keycard = true
 		_gs.solve(3)
+		_refresh_board()
 		_open_vault()
 		_play_sound("hydraulic")
 		_ai_say("p3_open")
