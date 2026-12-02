@@ -123,7 +123,7 @@ func run_tests() -> void:
 			"test_room_play_scene_loads", "test_standalone_room_fixes",
 			"test_rooms_are_local", "test_exits_pair_up",
 			"test_station_layout_agrees_with_rooms", "test_core_chamber_shell",
-			"test_core_chamber_popup", "test_core_chamber_rings"]:
+			"test_core_chamber_popup", "test_core_chamber_rings", "test_core_chamber_pipes"]:
 		paused = false
 		var v = await call(t)
 		if v == true:
@@ -521,8 +521,8 @@ const CORE_SPAWN := Vector2(304, 24)
 const CORE_ROBOT_POS := Vector2(160, 104)
 const CORE_TARGET_CELL := Vector2i(15, 4)
 const CORE_WALL_CHILDREN := 15
-const CORE_GD_FILES := 14
-const CORE_TSCN_FILES := 11
+const CORE_GD_FILES := 17
+const CORE_TSCN_FILES := 13
 
 
 ## True when `obj`'s script is one of core_chamber's own scripts.
@@ -563,7 +563,7 @@ func test_core_chamber_shell() -> bool:
 	assert_eq(play.player.global_position, CORE_SPAWN, "core_chamber player spawn")
 	assert_eq(play.current_area, CORE_AREA, "core_chamber current area")
 	assert_eq(_count_in_subtree("towers", room), 0, "core_chamber towers in room")
-	assert_eq(_count_in_subtree("puzzles", room), 1, "core_chamber puzzles in room (the gate panel)")
+	assert_eq(_count_in_subtree("puzzles", room), 2, "core_chamber puzzles in room (the gate panel and the coolant panel)")
 	assert_eq(_count_in_subtree("enemies", room), 1, "core_chamber enemies in room")
 	# Robot patrol stays inside the room; a nav path exists from the spawn.
 	for enemy in get_nodes_in_group("enemies"):
@@ -591,7 +591,7 @@ func test_core_chamber_shell() -> bool:
 			consoles += 1
 			if _script_is_core(node):
 				own_consoles += 1
-	assert_eq([consoles, own_consoles], [3, 3], "core_chamber console, keycard and panel are its own copies")
+	assert_eq([consoles, own_consoles], [4, 4], "core_chamber console, keycard and the two panels are its own copies (the hidden chip joins when revealed)")
 	var enemies := 0
 	var own_enemies := 0
 	for node in get_nodes_in_group("enemies"):
@@ -1167,6 +1167,348 @@ func test_core_chamber_rings() -> bool:
 		await physics_frame
 	Input.action_release("move_right")
 	assert_true(player.global_position.x > gate.gate_rect().end.x + 6.0, "the player walks through the open gate")
+	stray.queue_free()
+	play.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+## core_chamber coolant-circuit puzzle (mission 4, step 4 of 6). Outside
+## ROOM_CHECKS like the other core_chamber tests. Part 1 is the pure logic
+## of the pipe grid (connections, solvability, temperature, keys, mouse);
+## part 2 is the room: the hidden chip and the radar, the chip requirement,
+## the popup flow, the second gate and the mission count, through the real
+## wiring.
+const PIPES_SCRIPT_PATH := "res://scripts/levels/rooms/core_chamber/pipes_core_chamber.gd"
+const PIPES_NEW_SCRIPTS := [
+	"res://scripts/levels/rooms/core_chamber/pipes_core_chamber.gd",
+	"res://scripts/levels/rooms/core_chamber/coolant_core_chamber.gd",
+	"res://scripts/levels/rooms/core_chamber/chip_core_chamber.gd",
+]
+const PIPES_RADAR_SCENE := "res://scenes/levels/rooms/core_chamber/radar_pulse_core_chamber.tscn"
+const PIPES_SEEDS := 40
+const PIPES_DENIED_TEXT := "تراشه‌ی تنظیم‌کننده لازم است"
+const PIPES_CHIP_NAME := "تراشه‌ی خنک‌کننده"
+
+
+func _pipes_click(pipes: Control, pos: Vector2, button: MouseButton) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
+	ev.pressed = true
+	ev.position = pos
+	pipes._gui_input(ev)
+
+
+func _pipes_accept(pipes: Control) -> void:
+	var ev := InputEventAction.new()
+	ev.action = "ui_accept"
+	ev.pressed = true
+	pipes._gui_input(ev)
+
+
+func test_core_chamber_pipes() -> bool:
+	# ---- Part 1: the pipe grid alone ---------------------------------
+	var pipes: Control = (load(PIPES_SCRIPT_PATH) as GDScript).new()
+	root.add_child(pipes)
+	pipes.size = Vector2(416, 180)
+	var done_count := [0]
+	var heat_count := [0]
+	pipes.completed.connect(func(): done_count[0] += 1)
+	pipes.overheated.connect(func(): heat_count[0] += 1)
+	var cols: int = pipes.COLS
+
+	# Pieces: turning a mask clockwise, and which kind fits which openings.
+	assert_eq([pipes.COLS, pipes.ROWS, pipes.SOURCE_ROW, pipes.VALVE_ROWS], [5, 4, 1, [0, 2, 3]], "the grid is 5x4, source on row 1, valves on rows 0, 2 and 3")
+	assert_eq([pipes.rotate_mask(1, 1), pipes.rotate_mask(8, 1), pipes.rotate_mask(5, 1), pipes.rotate_mask(3, 4)], [2, 1, 10, 3], "turning a piece moves its openings clockwise")
+	assert_eq([pipes.kind_for_mask(5), pipes.kind_for_mask(10), pipes.kind_for_mask(3), pipes.kind_for_mask(6), pipes.kind_for_mask(11)], [0, 0, 1, 1, 2], "two opposite openings are straight, two adjacent bent, three a T")
+
+	# Connections, on a hand-made layout: a trunk along row 1 and a T at
+	# the right end feeding the three valves.
+	for i in cols * 4:
+		pipes.set_piece(i, 0, 0)
+	assert_eq([pipes.valves_filled(), pipes.fill_cells()[pipes.cell_index(0, 1)]], [0, false], "a source cell that does not open to the left stays dry")
+	for c in cols:
+		pipes.set_piece(pipes.cell_index(c, 1), 0, 1)
+	assert_eq([pipes.fill_cells()[pipes.cell_index(4, 1)], pipes.valves_filled()], [true, 0], "the trunk carries the liquid to the right end but no valve yet")
+	pipes.set_piece(pipes.cell_index(4, 1), 2, 3)
+	pipes.set_piece(pipes.cell_index(4, 0), 1, 1)
+	assert_eq(pipes.valves_filled(), 1, "the first valve is fed")
+	pipes.set_piece(pipes.cell_index(4, 2), 2, 1)
+	assert_eq(pipes.valves_filled(), 2, "the second valve is fed")
+	pipes.set_piece(pipes.cell_index(4, 3), 1, 0)
+	assert_eq([pipes.valves_filled(), pipes.is_solved()], [3, true], "all three valves fed means solved")
+	pipes.set_piece(pipes.cell_index(2, 1), 0, 0)
+	assert_eq([pipes.valves_filled(), pipes.is_solved()], [0, false], "a turned trunk piece cuts the liquid")
+	pipes.set_piece(pipes.cell_index(2, 1), 0, 1)
+	pipes.set_piece(pipes.cell_index(1, 1), 1, 0)
+	assert_eq([pipes.fill_cells()[pipes.cell_index(1, 1)], pipes.valves_filled()], [false, 0], "an opening facing a closed side is not a connection")
+	pipes.set_piece(pipes.cell_index(1, 1), 0, 1)
+	assert_true(pipes.is_solved(), "putting the pieces back restores the flow")
+
+	# A real turn solves it: break one piece, turn it back with rotate_cell.
+	var key_cell: int = pipes.cell_index(2, 1)
+	pipes.set_piece(key_cell, 0, 0)
+	assert_eq([pipes.rotate_cell(99), pipes.rotate_cell(key_cell, 0)], [false, false], "a bad cell or a zero turn is ignored")
+	assert_eq(pipes.rotate_cell(key_cell), true, "rotate_cell turns a piece")
+	assert_eq([done_count[0], pipes.locked, pipes.is_solved()], [1, true, true], "the last turn emits completed once and locks the grid")
+	assert_eq(pipes.rotate_cell(key_cell), false, "a locked grid ignores turns")
+	pipes.handle_direction(Vector2i.RIGHT)
+	assert_eq(pipes.cursor, Vector2i(0, 1), "a locked grid ignores the cursor keys")
+
+	# Always solvable: 40 seeds. Never already solved; the carved tree is a
+	# tree (2-3 openings per cell, source and valves open outwards, edges =
+	# cells - 1); the listed turns solve it; the same seed repeats.
+	var seen := {}
+	var all_unsolved := true
+	var all_solved_by_turns := true
+	var all_tree_ok := true
+	var all_kinds_fit := true
+	var all_turns_positive := true
+	for seed_value in range(1, PIPES_SEEDS + 1):
+		pipes.build(seed_value)
+		seen[str(pipes.tree_masks)] = true
+		if pipes.is_solved():
+			all_unsolved = false
+		var tree_cells := 0
+		var bits := 0
+		for i in cols * 4:
+			var m: int = pipes.tree_masks[i]
+			if m == 0:
+				continue
+			tree_cells += 1
+			bits += pipes.bit_count(m)
+			if pipes.bit_count(m) < 2 or pipes.bit_count(m) > 3:
+				all_tree_ok = false
+			if pipes.kinds[i] != pipes.kind_for_mask(m):
+				all_kinds_fit = false
+		if pipes.tree_masks[pipes.cell_index(0, 1)] & pipes.LEFT == 0:
+			all_tree_ok = false
+		for r in pipes.VALVE_ROWS:
+			if pipes.tree_masks[pipes.cell_index(cols - 1, r)] & pipes.RIGHT == 0:
+				all_tree_ok = false
+		# 4 openings face outwards (the inlet and three outlets); the rest pair up into edges.
+		if bits - 4 != 2 * (tree_cells - 1):
+			all_tree_ok = false
+		var turns: int = pipes.solution_turns()
+		if turns <= 0:
+			all_turns_positive = false
+		var moves: Array = pipes.solution_moves()
+		for i in moves:
+			pipes.rotate_cell(i)
+		if not pipes.is_solved():
+			all_solved_by_turns = false
+	assert_true(all_unsolved, "no built grid is already solved")
+	assert_true(all_tree_ok, "every carved solution is a tree fed by the source and ending at the three valves")
+	assert_true(all_kinds_fit, "every tree cell has the piece kind its openings need")
+	assert_true(all_turns_positive, "every start needs at least one turn")
+	assert_true(all_solved_by_turns, "the listed turns solve every built grid")
+	assert_true(seen.size() >= 10, "different seeds give different layouts")
+	pipes.build(7)
+	var first_rots: Array = pipes.rots.duplicate()
+	var first_masks: Array = pipes.tree_masks.duplicate()
+	pipes.build(7)
+	assert_eq([pipes.rots, pipes.tree_masks], [first_rots, first_masks], "the same seed gives the same grid")
+
+	# Core temperature: rises while open, overheats into a reshuffle with a
+	# message, stops when closed or solved, and starts cold on reset.
+	pipes.reset(5)
+	assert_eq([pipes.temperature, pipes.active, pipes.cursor, pipes.locked], [0.0, true, Vector2i(0, 1), false], "reset gives a cold core, an open session and the cursor on the source row")
+	pipes.step(10.0)
+	assert_true(is_equal_approx(pipes.temperature, 10.0 * pipes.TEMP_RISE_PER_SECOND), "the core heats TEMP_RISE_PER_SECOND each second")
+	var before_rots: Array = pipes.rots.duplicate()
+	pipes.step(100.0)
+	assert_eq([heat_count[0], pipes.temperature], [1, 0.0], "a full bar overheats once and cools the core")
+	assert_true(pipes.rots != before_rots and not pipes.is_solved(), "overheating reshuffles the grid")
+	var message_label: Label = pipes.get_node("MessageLabel")
+	assert_eq([pipes.message_left, message_label.visible, message_label.text], [pipes.OVERHEAT_MESSAGE_TIME, true, pipes.OVERHEAT_MESSAGE], "overheating shows the message")
+	pipes.step(pipes.OVERHEAT_MESSAGE_TIME + 0.1)
+	assert_eq([message_label.visible, pipes.message_left], [false, 0.0], "the message goes away by itself")
+	# build() never demands a change (same seed, same grid), the overheat
+	# reshuffle always does: 30 reshuffles, each differs from the grid before.
+	var shuffle_rng := RandomNumberGenerator.new()
+	shuffle_rng.seed = 3
+	var always_differs := true
+	for n in 30:
+		var previous: Array = pipes.rots.duplicate()
+		pipes.scramble_rotations(shuffle_rng, true)
+		if pipes.rots == previous or pipes.is_solved():
+			always_differs = false
+	assert_true(always_differs, "every overheat reshuffle differs from the grid before and is not solved")
+	var warm: float = pipes.temperature
+	pipes.active = false
+	pipes.step(100.0)
+	assert_eq([pipes.temperature, heat_count[0]], [warm, 1], "a closed popup does not heat the core")
+	pipes.active = true
+	pipes.locked = true
+	pipes.step(100.0)
+	assert_eq([pipes.temperature, heat_count[0]], [warm, 1], "a solved grid does not heat the core")
+	pipes.reset(6)
+	assert_eq(pipes.temperature, 0.0, "reset cools the core")
+
+	# Keyboard: the cursor moves (clamped), Space / Enter (ui_accept) turns.
+	for i in 7:
+		pipes.handle_direction(Vector2i.RIGHT)
+	assert_eq(pipes.cursor, Vector2i(cols - 1, 1), "right moves the cursor and stops at the last column")
+	for i in 5:
+		pipes.handle_direction(Vector2i.DOWN)
+	assert_eq(pipes.cursor, Vector2i(cols - 1, 3), "down stops at the last row")
+	for i in 9:
+		pipes.handle_direction(Vector2i.UP)
+		pipes.handle_direction(Vector2i.LEFT)
+	assert_eq(pipes.cursor, Vector2i(0, 0), "up and left stop at the first cell")
+	for i in cols * 4:
+		pipes.set_piece(i, 0, 0)
+	_pipes_accept(pipes)
+	assert_eq(pipes.rots[0], 1, "ui_accept turns the selected piece one quarter clockwise")
+
+	# Mouse: hit test, click selects and turns, right click turns back.
+	var target: Vector2i = Vector2i(2, 3)
+	assert_eq([pipes.cell_at(pipes.cell_center(2, 3)), pipes.cell_at(Vector2(5, 5)), pipes.cell_at(pipes.GRID_ORIGIN + Vector2(cols * pipes.CELL + 1.0, 1.0))], [target, Vector2i(-1, -1), Vector2i(-1, -1)], "cells are hit inside the grid only")
+	var target_cell: int = pipes.cell_index(target.x, target.y)
+	_pipes_click(pipes, pipes.cell_center(target.x, target.y), MOUSE_BUTTON_LEFT)
+	assert_eq([pipes.cursor, pipes.rots[target_cell]], [target, 1], "a left click selects a piece and turns it clockwise")
+	_pipes_click(pipes, pipes.cell_center(target.x, target.y), MOUSE_BUTTON_RIGHT)
+	assert_eq(pipes.rots[target_cell], 0, "a right click turns it back")
+
+	# Labels are explicit RTL; constants sit above the first function; no
+	# global class_name; nothing shared knows the new scripts.
+	var labels: Array = pipes.find_children("*", "Label", true, false)
+	var rtl := 0
+	for l in labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			rtl += 1
+	assert_eq([labels.size(), rtl], [3, 3], "the pipe grid's labels are explicit RTL")
+	var src: String = FileAccess.get_file_as_string(PIPES_SCRIPT_PATH)
+	var first_func: int = src.find("\nfunc ")
+	var on_top: Array = []
+	for const_name in ["const TEMP_RISE_PER_SECOND", "const TEMP_MAX", "const OVERHEAT_MESSAGE"]:
+		var at: int = src.find(const_name)
+		on_top.append(at >= 0 and at < first_func)
+	assert_eq(on_top, [true, true, true], "temperature constants are at the top of the file")
+	var class_names := 0
+	for script_path in PIPES_NEW_SCRIPTS:
+		if FileAccess.get_file_as_string(script_path).contains("class_name"):
+			class_names += 1
+	assert_eq(class_names, 0, "the new scripts declare no global class_name")
+	var leaks := 0
+	for script_path in POPUP_SHARED_SCRIPTS:
+		var text: String = FileAccess.get_file_as_string(script_path)
+		if text.contains("pipes_core_chamber") or text.contains("coolant_core_chamber") or text.contains("chip_core_chamber"):
+			leaks += 1
+	assert_eq(leaks, 0, "no shared script references the new puzzle files")
+	pipes.queue_free()
+
+	# ---- Part 2: the room ---------------------------------------------
+	# A stray player first in the "player" group, like the ones a cached
+	# level leaves behind: the panel must use the player of its own scene.
+	var stray := CharacterBody2D.new()
+	stray.add_to_group("player")
+	root.add_child(stray)
+	var play: Node2D = (load(CORE_PLAY_SCENE) as PackedScene).instantiate()
+	root.add_child(play)
+	var room: Node2D = play.room
+	var player: CharacterBody2D = play.player
+	# The robot would catch the player during the walking checks.
+	room.get_node("CoreRobot").process_mode = Node.PROCESS_MODE_DISABLED
+	var coolant: Node2D = room.get_node("CoolantPanel")
+	var chip: Node2D = room.get_node("CoolantChip")
+	var gate1: StaticBody2D = room.get_node("Gate")
+	var gate2: StaticBody2D = room.get_node("Gate2")
+	assert_true(get_first_node_in_group("player") != player, "another player comes first in the group")
+	assert_eq([coolant.is_in_group("interactable"), coolant.is_in_group("puzzles"), chip.is_in_group("hidden")], [true, true, true], "the panel is an interactable puzzle and the chip a hidden object")
+	assert_eq([chip.is_in_group("interactable"), chip.visible, chip.is_revealed], [false, false, false], "the chip starts hidden and out of reach")
+	assert_eq([gate2.collision_layer, gate2.is_open, gate2.gate_rect() != gate1.gate_rect()], [1, false, true], "the second gate starts closed on collision layer 1, away from the first")
+	var gate_cell := Vector2i(int(gate2.position.x / 16.0), int(gate2.position.y / 16.0))
+	assert_eq([room.wall_rects().has(gate2.gate_rect()), play.nav_grid.is_point_solid(gate_cell)], [false, false], "the second gate is outside wall_rects() and the nav grid")
+
+	# Closed second gate blocks the player.
+	player.global_position = Vector2(88, 100)
+	player.velocity = Vector2.ZERO
+	Input.action_press("move_left")
+	for i in 20:
+		await physics_frame
+	Input.action_release("move_left")
+	assert_true(player.global_position.x > gate2.gate_rect().end.x, "the closed second gate stops the player")
+
+	# No chip: the panel only says so.
+	assert_eq(coolant.DENIED_TEXT, PIPES_DENIED_TEXT, "the denial text")
+	var denied_count := [0]
+	coolant.denied.connect(func(): denied_count[0] += 1)
+	coolant.interact()
+	var bubble: Label = coolant.get_node("Bubble")
+	assert_eq([denied_count[0], coolant.popup], [1, null], "without the chip the panel emits denied and opens nothing")
+	assert_eq([coolant.message, bubble.text], [PIPES_DENIED_TEXT, PIPES_DENIED_TEXT], "the HUD message and the bubble show the denial text")
+	assert_eq([bubble.visible, bubble.text_direction], [get_nodes_in_group("hud").is_empty(), Control.TEXT_DIRECTION_RTL], "the bubble shows only without a HUD and is explicit RTL")
+
+	# The chip: a radar pulse (Q) reveals it, picking it up fills the inventory.
+	player.global_position = Vector2(452, 150)
+	player.velocity = Vector2.ZERO
+	for i in 2:
+		await physics_frame
+	Input.action_press("radar_pulse")
+	for i in 5:
+		await physics_frame
+	Input.action_release("radar_pulse")
+	for i in 120:
+		if chip.is_revealed:
+			break
+		await physics_frame
+	assert_eq([chip.is_revealed, chip.visible, chip.is_in_group("interactable")], [true, true, true], "a radar pulse reveals the chip and makes it interactable")
+	assert_eq(player.ITEM_DISPLAY.get("coolant_chip", ""), PIPES_CHIP_NAME, "the inventory knows the chip's name")
+	chip.interact()
+	assert_eq(int(player.inventory.get("coolant_chip", 0)), 1, "picking the chip up puts it in the inventory")
+	assert_true(chip.is_queued_for_deletion(), "the chip disappears from the room")
+
+	# With the chip the popup opens with the pipe grid inside.
+	coolant.interact()
+	var popup: CanvasLayer = coolant.popup
+	assert_true(popup != null and popup.is_open and paused, "with the chip the popup opens and the game freezes")
+	assert_eq(popup.current_title, coolant.POPUP_TITLE, "the popup carries the puzzle title")
+	var popup_labels: Array = popup.find_children("*", "Label", true, false)
+	var popup_rtl := 0
+	for l in popup_labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			popup_rtl += 1
+	assert_eq([popup_labels.size(), popup_rtl], [6, 6], "every label of the open puzzle is explicit RTL")
+	var grid: Control = coolant.pipes
+	assert_eq(grid.get_parent(), popup.content, "the pipe grid lives inside the popup content")
+	assert_eq([grid.active, grid.is_solved(), grid.temperature], [true, false, 0.0], "the grid starts active, unsolved and cold")
+
+	# Closing without solving: nothing opens, the core is cold again next time.
+	grid.step(10.0)
+	popup.close()
+	assert_eq([popup.is_open, grid.active, paused], [false, false, false], "closing stops the heating and unfreezes the game")
+	assert_eq([gate2.is_open, play.mission.puzzles_solved, coolant.is_solved, coolant._fresh_needed], [false, 0, false, true], "an unsolved close opens nothing and asks for a fresh puzzle")
+	coolant.interact()
+	assert_eq([popup.is_open, grid.temperature, coolant._fresh_needed], [true, 0.0, false], "opening again gives a new puzzle and a cold core")
+
+	# Puzzle 1 counted first (simulated: its own test solves it for real),
+	# then solve this one with the keys' own path: cursor + ui_accept.
+	room.get_node("Panel").solved.emit()
+	assert_eq([play.mission.puzzles_solved, gate1.is_open], [1, true], "the first puzzle counts and opens the first gate")
+	var solution: Array = grid.solution_moves()
+	for i in solution:
+		grid.cursor = Vector2i(grid.col_of(i), grid.row_of(i))
+		_pipes_accept(grid)
+	assert_true(grid.is_solved() and popup.is_confirming(), "the listed turns solve the grid and start the confirmation")
+	assert_eq([gate2.is_open, play.mission.puzzles_solved], [false, 1], "nothing opens before the confirmation ends")
+	popup.step(1.0)
+	assert_eq([popup.is_open, coolant.is_solved, paused], [false, true, false], "the solved popup closes and the game runs")
+	assert_eq([play.wiring.puzzles_solved(), play.mission.puzzles_solved, play._puzzles_solved], [2, 2, 2], "the wiring and the mission count two solved puzzles")
+	assert_true(play.mission.current_text().contains("2/3"), "the mission text shows 2/3")
+	assert_eq([gate2.is_open, gate2.collision_layer, gate1.is_open], [true, 0, true], "solving opens the second gate and leaves the first one open")
+	coolant.interact()
+	assert_eq([popup.is_open, coolant.message], [false, coolant.DONE_TEXT], "a solved panel only says it is active")
+
+	# Open second gate lets the player through.
+	player.global_position = Vector2(88, 100)
+	player.velocity = Vector2.ZERO
+	Input.action_press("move_left")
+	for i in 40:
+		await physics_frame
+	Input.action_release("move_left")
+	assert_true(player.global_position.x < gate2.gate_rect().position.x, "the player walks through the open second gate")
 	stray.queue_free()
 	play.queue_free()
 	await process_frame

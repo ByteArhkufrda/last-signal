@@ -29,6 +29,15 @@ const GATE_SCENE: PackedScene = preload("res://scenes/levels/rooms/core_chamber/
 const KEYCARD_POS := Vector2(120, 100)
 const PANEL_POS := Vector2(440, 100)
 const GATE_RECT := Rect2(568, 8, 16, 176)
+## Coolant circuit (step 4): a hidden regulator chip (radar reveals it) in
+## the south-east, the coolant panel in the south-west, a second gate that
+## closes off the west end of the room. The gate keeps clear of the
+## robot's patrol line (x = 80).
+const CHIP_SCENE: PackedScene = preload("res://scenes/levels/rooms/core_chamber/chip_core_chamber.tscn")
+const COOLANT_SCENE: PackedScene = preload("res://scenes/levels/rooms/core_chamber/coolant_core_chamber.tscn")
+const CHIP_POS := Vector2(470, 150)
+const COOLANT_POS := Vector2(190, 150)
+const GATE2_RECT := Rect2(40, 8, 16, 176)
 
 ## Last Signal — Core Chamber room (core_chamber), mission 4, step 1 of 6.
 ##
@@ -38,7 +47,10 @@ const GATE_RECT := Rect2(568, 8, 16, 176)
 ## (local (160, 104)). Step 3 adds the first puzzle, "gate ring alignment":
 ## a keycard on the floor (simulating the laboratory card), a panel that
 ## needs it and opens the popup puzzle, and a gate that closes off the
-## east end (outside wall_rects() and the nav grid). The room is NOT placed in the
+## east end (outside wall_rects() and the nav grid). Step 4 adds the second
+## puzzle, "core coolant circuit": a hidden chip, a coolant panel and a
+## second gate that closes off the west end (same rules as the first gate).
+## The room is NOT placed in the
 ## station layout (level_01.gd does not know it), so it is played only
 ## through play_core_chamber.tscn. The floor-pattern tile offset (40, 46)
 ## is inherited and only feeds the seeded floor rolls.
@@ -58,6 +70,7 @@ func _ready() -> void:
 	_add_area_console(Vector2(260, 84), "گزارش هسته‌ی مرکزی: سامانه‌ها در حالت اضطراری‌اند.")
 	_add_prop(preload("res://assets/sprites/props/tower_1_satellite.png"), Vector2(510, 84))
 	_add_gate_puzzle()
+	_add_coolant_puzzle()
 
 
 ## Keycard, panel and gate of the gate-ring puzzle. Solving the panel
@@ -75,6 +88,25 @@ func _add_gate_puzzle() -> void:
 	var panel: Node2D = PANEL_SCENE.instantiate()
 	panel.name = "Panel"
 	panel.position = PANEL_POS
+	add_child(panel)
+	panel.solved.connect(func() -> void: gate.open())
+
+
+## Chip, panel and second gate of the coolant circuit. Solving the panel
+## opens the gate (the wiring counts the puzzle in the mission).
+func _add_coolant_puzzle() -> void:
+	var gate: StaticBody2D = GATE_SCENE.instantiate()
+	gate.name = "Gate2"
+	gate.size = GATE2_RECT.size
+	gate.position = GATE2_RECT.get_center()
+	add_child(gate)
+	var chip: Node2D = CHIP_SCENE.instantiate()
+	chip.name = "CoolantChip"
+	chip.position = CHIP_POS
+	add_child(chip)
+	var panel: Node2D = COOLANT_SCENE.instantiate()
+	panel.name = "CoolantPanel"
+	panel.position = COOLANT_POS
 	add_child(panel)
 	panel.solved.connect(func() -> void: gate.open())
 
