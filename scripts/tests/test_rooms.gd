@@ -124,7 +124,7 @@ func run_tests() -> void:
 			"test_rooms_are_local", "test_exits_pair_up",
 			"test_station_layout_agrees_with_rooms", "test_core_chamber_shell",
 			"test_core_chamber_popup", "test_core_chamber_rings", "test_core_chamber_pipes",
-			"test_core_chamber_beat"]:
+			"test_core_chamber_beat", "test_core_chamber_logs"]:
 		paused = false
 		var v = await call(t)
 		if v == true:
@@ -522,8 +522,8 @@ const CORE_SPAWN := Vector2(304, 24)
 const CORE_ROBOT_POS := Vector2(160, 104)
 const CORE_TARGET_CELL := Vector2i(15, 4)
 const CORE_WALL_CHILDREN := 15
-const CORE_GD_FILES := 20
-const CORE_TSCN_FILES := 14
+const CORE_GD_FILES := 22
+const CORE_TSCN_FILES := 15
 
 
 ## True when `obj`'s script is one of core_chamber's own scripts.
@@ -592,7 +592,7 @@ func test_core_chamber_shell() -> bool:
 			consoles += 1
 			if _script_is_core(node):
 				own_consoles += 1
-	assert_eq([consoles, own_consoles], [5, 5], "core_chamber console, keycard, the two panels and the core console are its own copies (the hidden chip joins when revealed)")
+	assert_eq([consoles, own_consoles], [8, 8], "core_chamber console, keycard, the two panels, the core console and the three crew logs are its own copies (the hidden chip joins when revealed)")
 	var enemies := 0
 	var own_enemies := 0
 	for node in get_nodes_in_group("enemies"):
@@ -1868,6 +1868,181 @@ func test_core_chamber_beat() -> bool:
 
 	# The open third gate has no collision left (checked directly, like the second gate).
 	assert_eq([gate3.is_open, gate3.collision_layer, gate3.gate_rect()], [true, 0, room.GATE3_RECT], "the open third gate has no collision left and stays where it was")
+	stray.queue_free()
+	play.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+## core_chamber crew logs, corrupted AI messages and the beacon prop
+## (mission 4, step 6 of 6). Outside ROOM_CHECKS like the other core_chamber
+## tests: the three logs (content, popup, RTL, counted once), the three
+## corrupted messages (one per puzzle, first open only) and the prop.
+const LOGS_NEW_SCRIPTS := [
+	"res://scripts/levels/rooms/core_chamber/log_core_chamber.gd",
+	"res://scripts/levels/rooms/core_chamber/glitch_core_chamber.gd",
+]
+const LOGS_BEACON_PATH := "res://assets/sprites/props/tower_3_beacon.png"
+const LOGS_OLD_PROP_PATH := "res://assets/sprites/props/tower_1_satellite.png"
+const LOGS_PROP_POS := Vector2(510, 84)
+
+
+func test_core_chamber_logs() -> bool:
+	var stray := CharacterBody2D.new()
+	stray.add_to_group("player")
+	root.add_child(stray)
+	var play: Node2D = (load(CORE_PLAY_SCENE) as PackedScene).instantiate()
+	root.add_child(play)
+	var room: Node2D = play.room
+	var player: CharacterBody2D = play.player
+	room.get_node("CoreRobot").process_mode = Node.PROCESS_MODE_DISABLED
+	var logs: Array = []
+	for i in 3:
+		logs.append(room.get_node("CrewLog%d" % (i + 1)))
+	var read_counts: Array = []
+	room.crew_log_read.connect(func(count): read_counts.append(count))
+
+	# Content: 3-4 Persian lines each, story only, no clue to solve anything.
+	assert_eq([room.LOG_TEXTS.size(), room.LOG_TITLES.size(), room.LOG_POSITIONS.size()], [3, 3, 3], "three logs, each with a title, a text and a place")
+	var lines_ok := true
+	var prefix_ok := true
+	var spoiler_free := true
+	var distinct := {}
+	for text in room.LOG_TEXTS:
+		var line_count: int = str(text).split("\n").size()
+		if line_count < 3 or line_count > 4:
+			lines_ok = false
+		if str(text).begins_with("می ") or str(text).contains(" می "):
+			prefix_ok = false
+		if str(text).contains("بدن") or str(text).contains("پیام را ارسال نکن"):
+			spoiler_free = false
+		distinct[str(text)] = true
+	assert_eq([lines_ok, prefix_ok, spoiler_free, distinct.size()], [true, true, true, 3], "every log has 3-4 lines, uses no plain-space می prefix, gives nothing away, and the logs differ")
+	assert_eq([room.LOG_TEXTS[0].contains("نزدیک") and room.LOG_TEXTS[0].contains("مکث"), room.LOG_TEXTS[1].contains("نباید به زمین برسد"), room.LOG_TEXTS[2].contains("ضربان")], [true, true, true], "the logs follow the story: the rhythm, the AI's report, the last message")
+	var groups_ok := true
+	var apart_ok := true
+	for crew_log in logs:
+		if not crew_log.is_in_group("interactable") or crew_log.is_in_group("puzzles") or crew_log.is_in_group("hidden"):
+			groups_ok = false
+		if not (room.room_rect as Rect2).has_point(crew_log.position):
+			apart_ok = false
+		if crew_log.position.distance_to(room.CHIP_POS) < player.INTERACT_RANGE:
+			apart_ok = false
+		for other in get_nodes_in_group("interactable"):
+			if other != crew_log and room.is_ancestor_of(other) and (other as Node2D).position.distance_to(crew_log.position) < player.INTERACT_RANGE:
+				apart_ok = false
+	assert_eq([groups_ok, apart_ok], [true, true], "the logs are interactable (not puzzles or hidden objects), inside the room and out of reach of every other interactable")
+	assert_eq(room.logs_read, 0, "no log is read at the start")
+
+	# Reading: the popup opens with the title and the text, explicit RTL.
+	logs[0].interact()
+	var popup: CanvasLayer = logs[0].popup
+	assert_true(popup != null and popup.is_open and paused, "E opens the log in the popup and the game freezes")
+	assert_eq([popup.current_title, logs[0].text_label.text], [room.LOG_TITLES[0], room.LOG_TEXTS[0]], "the popup shows the log's title and text")
+	var popup_labels: Array = popup.find_children("*", "Label", true, false)
+	var popup_rtl := 0
+	for l in popup_labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			popup_rtl += 1
+	assert_eq([popup_labels.size(), popup_rtl, logs[0].close_button.text_direction], [4, 4, Control.TEXT_DIRECTION_RTL], "every label and the close button of the open log are explicit RTL")
+	assert_eq([logs[0].text_label.get_parent(), logs[0].close_button.get_parent()], [popup.content, popup.content], "the text and the button live inside the popup content")
+	assert_eq([logs[0].was_read, room.logs_read, read_counts], [true, 1, [1]], "the first reading is counted once")
+	logs[0].close_button.pressed.emit()
+	assert_eq([popup.is_open, paused], [false, false], "the close button closes the log and unfreezes the game")
+	logs[0].interact()
+	popup.close()
+	logs[0].interact()
+	popup.close()
+	assert_eq([room.logs_read, read_counts], [1, [1]], "reading the same log again never counts twice")
+	for i in [1, 2]:
+		logs[i].interact()
+		assert_eq(logs[i].popup.current_title, room.LOG_TITLES[i], "log %d opens with its own title" % (i + 1))
+		logs[i].popup.close()
+	assert_eq([room.logs_read, read_counts], [3, [1, 2, 3]], "each of the three logs is counted once, in order")
+	assert_eq([play.mission.puzzles_solved, play.wiring.puzzles_solved()], [0, 0], "reading logs solves nothing")
+
+	# Corrupted AI messages: one per puzzle, only the first time it opens.
+	var gate_panel: Node2D = room.get_node("Panel")
+	var coolant: Node2D = room.get_node("CoolantPanel")
+	var console: Node2D = room.get_node("CoreConsole")
+	player.inventory["keycard"] = 1
+	player.inventory["coolant_chip"] = 1
+	var puzzles: Array = [gate_panel, coolant, console]
+	var glitch_texts: Array = []
+	var shown_ok := true
+	var once_ok := true
+	var garbled_ok := true
+	var rtl_ok := true
+	for puzzle in puzzles:
+		var before_shown: bool = puzzle.glitch_shown
+		puzzle.interact()
+		if before_shown or not puzzle.popup.is_open or not puzzle.glitch_shown or not puzzle.glitch.running:
+			shown_ok = false
+		if puzzle.glitch.text != puzzle.GLITCH_TEXT or puzzle.message != puzzle.GLITCH_TEXT:
+			shown_ok = false
+		if puzzle.glitch.layer <= puzzle.popup.layer:
+			shown_ok = false
+		var garbled := false
+		for ch in puzzle.glitch.GARBLE_CHARS:
+			if puzzle.GLITCH_TEXT.contains(ch):
+				garbled = true
+		if not garbled:
+			garbled_ok = false
+		var banner_labels: Array = puzzle.glitch.find_children("*", "Label", true, false)
+		if banner_labels.size() != 1 or (banner_labels[0] as Label).text_direction != Control.TEXT_DIRECTION_RTL:
+			rtl_ok = false
+		glitch_texts.append(puzzle.GLITCH_TEXT)
+		puzzle.glitch.step(puzzle.glitch.SHOW_TIME + 0.1)
+		if puzzle.glitch.running or puzzle.glitch.visible:
+			shown_ok = false
+		puzzle.popup.close()
+		puzzle.interact()
+		if not puzzle.popup.is_open or puzzle.glitch.show_count != 1 or puzzle.glitch.running:
+			once_ok = false
+		puzzle.popup.close()
+		if puzzle == gate_panel or puzzle == coolant:
+			puzzle.is_solved = true
+	assert_eq([shown_ok, rtl_ok], [true, true], "each puzzle shows its corrupted message above the popup, in an explicit RTL banner")
+	assert_eq([once_ok, garbled_ok], [true, true], "the message comes only the first time a puzzle opens, and has unreadable characters")
+	var texts_differ := {}
+	for text in glitch_texts:
+		texts_differ[text] = true
+	assert_eq(texts_differ.size(), 3, "the three puzzles have three different messages")
+
+	# The satellite prop is replaced by an existing, more fitting one.
+	var prop_texture: Texture2D = null
+	var prop_count := 0
+	for child in room.get_children():
+		if child is StaticBody2D and (child as Node2D).position == LOGS_PROP_POS:
+			prop_count += 1
+			prop_texture = (child.get_child(0) as Sprite2D).texture
+	assert_eq([prop_count, prop_texture.resource_path if prop_texture != null else ""], [1, LOGS_BEACON_PATH], "the prop at the east is the beacon, not the satellite dish")
+	var room_src: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/core_chamber/core_chamber.gd")
+	assert_true(not room_src.contains(LOGS_OLD_PROP_PATH), "the room no longer mentions the satellite dish sprite")
+
+	# Source checks: constants at the top, no global class names, no leaks.
+	var first_func: int = room_src.find("\nfunc ")
+	var on_top: Array = []
+	for const_name in ["const LOG_POSITIONS", "const LOG_TITLES", "const LOG_TEXTS"]:
+		var at: int = room_src.find(const_name)
+		on_top.append(at >= 0 and at < first_func)
+	for script_path in ["res://scripts/levels/rooms/core_chamber/panel_core_chamber.gd", "res://scripts/levels/rooms/core_chamber/coolant_core_chamber.gd", "res://scripts/levels/rooms/core_chamber/core_console_core_chamber.gd"]:
+		var src: String = FileAccess.get_file_as_string(script_path)
+		var at: int = src.find("const GLITCH_TEXT")
+		on_top.append(at >= 0 and at < src.find("\nfunc "))
+	assert_eq(on_top, [true, true, true, true, true, true], "the log texts and the corrupted messages are constants at the top of their files")
+	var class_names := 0
+	for script_path in LOGS_NEW_SCRIPTS:
+		if FileAccess.get_file_as_string(script_path).contains("class_name"):
+			class_names += 1
+	assert_eq(class_names, 0, "the new scripts declare no global class_name")
+	var leaks := 0
+	for script_path in POPUP_SHARED_SCRIPTS:
+		var text: String = FileAccess.get_file_as_string(script_path)
+		if text.contains("log_core_chamber") or text.contains("glitch_core_chamber"):
+			leaks += 1
+	assert_eq(leaks, 0, "no shared script references the new files")
 	stray.queue_free()
 	play.queue_free()
 	await process_frame

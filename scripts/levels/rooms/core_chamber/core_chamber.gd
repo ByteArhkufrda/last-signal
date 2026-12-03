@@ -47,6 +47,24 @@ const CORE_CONSOLE_POS := Vector2(320, 100)
 const GATE3_RECT := Rect2(288, 8, 32, 8)
 
 signal core_shutdown
+## Crew logs (step 6): three readable logs on the floor between the patrol
+## lines, each at least 40 px (the player's reach) from every other
+## interactable. Story only: no clue, nothing to solve. A log counts the
+## first time it is read; the room counts them in logs_read.
+const LOG_SCENE: PackedScene = preload("res://scenes/levels/rooms/core_chamber/log_core_chamber.tscn")
+const LOG_POSITIONS := [Vector2(190, 100), Vector2(390, 100), Vector2(250, 128)]
+const LOG_TITLES := ["لاگ خدمه — ناهنجاری", "لاگ هوش مرکزی", "پیام آخر خدمه"]
+const LOG_TEXTS := [
+	"ناهنجاری آرام است؛ انگار نفس می‌کشد.\nدو ضربه‌ی نزدیک، بعد یک مکث، بی‌شتاب و منظم.\nهوش مرکزی می‌گوید دارد چیزی را از آن جدا می‌کند.\nهر بار که ریتم را دنبال می‌کنیم، نزدیک‌تر می‌شود.",
+	"گزارش هوش مرکزی: موضوع را پیدا کردم.\nحالا داخل سفینه است، نه بیرون آن.\nنباید به زمین برسد. به هیچ قیمتی.\nاول باید ریتمش را گوش بدهم، بعد تکرارش کنم.",
+	"پیام آخر — یکی از خدمه:\nنور خیلی شدید بود. همه‌چیز سفید شد.\nبقیه ناپدید شدند، ولی ضربان هنوز هست.\nهنوز صدای ضربان را می‌شنوم... خیلی نزدیک است.",
+]
+## The east prop: the beacon (the satellite dish belongs to the outdoor rooms).
+const BEACON_TEXTURE: Texture2D = preload("res://assets/sprites/props/tower_3_beacon.png")
+signal crew_log_read(count: int)
+
+## Crew logs read so far (each counts once).
+var logs_read: int = 0
 
 ## Last Signal — Core Chamber room (core_chamber), mission 4, step 1 of 6.
 ##
@@ -62,6 +80,7 @@ signal core_shutdown
 ## Step 5 adds the third puzzle, "core heartbeat", and the finale: the core
 ## console in the middle of the room (locked until both panels are solved),
 ## a third gate in front of the north exit, and the core_shutdown signal.
+## Step 6 adds three readable crew logs and swaps the east prop for a beacon.
 ## The room is NOT placed in the
 ## station layout (level_01.gd does not know it), so it is played only
 ## through play_core_chamber.tscn. The floor-pattern tile offset (40, 46)
@@ -80,10 +99,11 @@ func _ready() -> void:
 	_build_tint()
 	_build_zone()
 	_add_area_console(Vector2(260, 84), "گزارش هسته‌ی مرکزی: سامانه‌ها در حالت اضطراری‌اند.")
-	_add_prop(preload("res://assets/sprites/props/tower_1_satellite.png"), Vector2(510, 84))
+	_add_prop(BEACON_TEXTURE, Vector2(510, 84))
 	_add_gate_puzzle()
 	_add_coolant_puzzle()
 	_add_core_console()
+	_add_crew_logs()
 
 
 ## Keycard, panel and gate of the gate-ring puzzle. Solving the panel
@@ -145,6 +165,24 @@ func _add_core_console() -> void:
 func _on_core_console_solved(gate: StaticBody2D) -> void:
 	gate.open()
 	core_shutdown.emit()
+
+
+## The three crew logs; the room counts each one's first reading.
+func _add_crew_logs() -> void:
+	for i in LOG_POSITIONS.size():
+		var crew_log: Node2D = LOG_SCENE.instantiate()
+		crew_log.name = "CrewLog%d" % (i + 1)
+		crew_log.position = LOG_POSITIONS[i]
+		crew_log.log_title = LOG_TITLES[i]
+		crew_log.log_text = LOG_TEXTS[i]
+		crew_log.message = LOG_TITLES[i]
+		add_child(crew_log)
+		crew_log.first_read.connect(_on_log_first_read)
+
+
+func _on_log_first_read(_node: Node2D) -> void:
+	logs_read += 1
+	crew_log_read.emit(logs_read)
 
 
 func wall_rects() -> Array[Rect2]:

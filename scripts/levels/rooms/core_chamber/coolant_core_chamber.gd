@@ -31,6 +31,10 @@ const POPUP_TITLE := "مدار خنک‌کننده‌ی هسته"
 const DENIED_TEXT := "تراشه‌ی تنظیم‌کننده لازم است"
 const DONE_TEXT := "مدار خنک‌کننده فعال است"
 const SOLVED_LABEL := "پنل فعال است"
+const GLITCH_SCRIPT: GDScript = preload("res://scripts/levels/rooms/core_chamber/glitch_core_chamber.gd")
+## The AI's corrupted message, shown the first time this puzzle opens
+## (# % ~ stand for lost letters).
+const GLITCH_TEXT := "خن#ک‌کننده... نه... هسته دا% می‌شود..."
 const BUBBLE_TIME := 2.5
 const BUBBLE_SIZE := Vector2(180, 20)
 const BUBBLE_OFFSET := Vector2(-90, -36)
@@ -51,6 +55,8 @@ var is_solved: bool = false
 var popup: CanvasLayer = null
 var pipes: Control = null
 var bubble_left: float = 0.0
+var glitch_shown: bool = false
+var glitch: CanvasLayer = null
 
 var _fresh_needed: bool = true
 var _light: Polygon2D = null
@@ -131,7 +137,22 @@ func open_puzzle() -> bool:
 		pipes.reset()
 	else:
 		pipes.begin_session()
+	_play_glitch()
 	return true
+
+
+## The AI's corrupted message, once: in the banner above the popup (the
+## popup hides the bubble and the HUD) and as the usual bubble / HUD message.
+func _play_glitch() -> void:
+	if glitch_shown:
+		return
+	glitch_shown = true
+	if glitch == null:
+		glitch = GLITCH_SCRIPT.new()
+		glitch.name = "Glitch"
+		add_child(glitch)
+	glitch.show_text(GLITCH_TEXT)
+	_say(GLITCH_TEXT)
 
 
 func set_highlighted(highlighted: bool) -> void:

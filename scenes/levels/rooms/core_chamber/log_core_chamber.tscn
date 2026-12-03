@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/levels/rooms/core_chamber/log_core_chamber.gd" id="1_log"]
+[ext_resource type="Texture2D" path="res://assets/sprites/props/riveted_panel.png" id="2_tex"]
+
+[node name="CrewLog" type="Node2D" groups=["interactable"]]
+script = ExtResource("1_log")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+modulate = Color(0.6, 1, 0.8, 1)
+texture = ExtResource("2_tex")
