@@ -1,0 +1,235 @@
+extends Node2D
+## Last Signal — core_chamber core console (puzzle 3 and finale, step 5 of 6).
+##
+## The console in the middle of the room. Until the first two puzzles are
+## solved it only says "هسته قفل است". After both, E opens the popup with
+## the heartbeat puzzle (beat_core_chamber.gd); solving it starts the
+## finale (finale_core_chamber.gd: lights dim, shake, the AI's last
+## message is typed out). Only when the finale ends does the console emit
+## `solved`: the wiring counts it in the mission (3/3, group "puzzles") and
+## the room opens the third gate and emits core_shutdown.
+##
+## What it needs: add_requirement(node) for each earlier puzzle panel; a
+## requirement counts as met when its `is_solved` is true. The room adds
+## the gate panel and the coolant panel.
+##
+## Same interactable interface as the other panels: group "interactable",
+## interact_label / interact() / set_highlighted(), and an `interacted`
+## signal with `message` for the wiring's HUD message. Without a HUD (the
+## standalone launcher) the message also shows in a bubble above the panel.
+##
+## Closing the popup without solving gives a fresh puzzle next time (the
+## popup base's progress_reset); solving is final. find_player() is the
+## same lookup as the other panels'.
+
+signal solved
+signal interacted(node: Node2D)
+signal denied
+signal finale_started
+
+const POPUP_SCENE: PackedScene = preload("res://scenes/levels/rooms/core_chamber/popup_core_chamber.tscn")
+const BEAT_SCRIPT: GDScript = preload("res://scripts/levels/rooms/core_chamber/beat_core_chamber.gd")
+const FINALE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/core_chamber/finale_core_chamber.gd")
+const POPUP_TITLE := "ضرب‌آهنگ هسته"
+const LOCKED_TEXT := "هسته قفل است"
+const DONE_TEXT := "هسته خاموش شده است"
+const SOLVED_LABEL := "کنسول خاموش است"
+const BUBBLE_TIME := 2.5
+const BUBBLE_SIZE := Vector2(180, 20)
+const BUBBLE_OFFSET := Vector2(-90, -36)
+const BUBBLE_FONT_SIZE := 11
+const BUBBLE_BG := Color(0.05, 0.07, 0.1, 0.9)
+const BUBBLE_COLOR := Color(1.0, 0.85, 0.5)
+const LIGHT_OFF_COLOR := Color(0.9, 0.2, 0.2)
+const LIGHT_ON_COLOR := Color(0.2, 0.9, 0.3)
+
+@export var interact_label: String = "استفاده از کنسول هسته"
+## Text the wiring shows in the HUD after `interacted`.
+@export var message: String = LOCKED_TEXT
+## The wiring reads these two when the puzzle is solved (group "puzzles").
+@export var powers_tower: String = ""
+@export var solved_message: String = "پازل حل شد! دروازه‌ی سوم باز شد."
+
+var is_solved: bool = false
+var popup: CanvasLayer = null
+var beat: Control = null
+var finale: CanvasLayer = null
+var bubble_left: float = 0.0
+## Earlier puzzle panels that must be solved first.
+var requirements: Array = []
+
+var _fresh_needed: bool = true
+var _finale_pending: bool = false
+var _light: Polygon2D = null
+var _bubble: Label = null
+
+
+func _ready() -> void:
+	_light = Polygon2D.new()
+	_light.name = "Light"
+	_light.polygon = PackedVector2Array([Vector2(3, -6), Vector2(7, -6), Vector2(7, -2), Vector2(3, -2)])
+	_light.color = LIGHT_OFF_COLOR
+	add_child(_light)
+	_bubble = Label.new()
+	_bubble.name = "Bubble"
+	_bubble.text_direction = Control.TEXT_DIRECTION_RTL
+	_bubble.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bubble.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bubble.add_theme_font_size_override("font_size", BUBBLE_FONT_SIZE)
+	_bubble.add_theme_color_override("font_color", BUBBLE_COLOR)
+	var style := StyleBoxFlat.new()
+	style.bg_color = BUBBLE_BG
+	style.set_corner_radius_all(3)
+	_bubble.add_theme_stylebox_override("normal", style)
+	_bubble.position = BUBBLE_OFFSET
+	_bubble.size = BUBBLE_SIZE
+	_bubble.z_index = 10
+	_bubble.visible = false
+	add_child(_bubble)
+
+
+## The player of this console's own scene: the nearest ancestor that holds
+## a player decides, so a stray player elsewhere in the tree (another level
+## that is still loaded) is never mistaken for it. Same lookup as the
+## other panels'.
+func find_player() -> Node:
+	var players: Array[Node] = get_tree().get_nodes_in_group("player")
+	var scope: Node = get_parent()
+	while scope != null:
+		for candidate in players:
+			if scope.is_ancestor_of(candidate):
+				return candidate
+		scope = scope.get_parent()
+	return null if players.is_empty() else players[0]
+
+
+## An earlier puzzle panel that has to be solved before the core opens.
+func add_requirement(node: Node) -> void:
+	if node != null and not requirements.has(node):
+		requirements.append(node)
+
+
+## True when every requirement is solved (no requirement: unlocked).
+func is_unlocked() -> bool:
+	for node in requirements:
+		if not is_instance_valid(node) or node.get("is_solved") != true:
+			return false
+	return true
+
+
+## True from the end of the popup until the finale is over.
+func finale_running() -> bool:
+	return _finale_pending or (finale != null and finale.running)
+
+
+func interact() -> void:
+	if is_solved:
+		_say(DONE_TEXT)
+		return
+	if finale_running():
+		return
+	if not is_unlocked():
+		_say(LOCKED_TEXT)
+		_play_sound("error")
+		denied.emit()
+		return
+	open_puzzle()
+
+
+## Opens the popup with the heartbeat puzzle (built on first use). False
+## when it is already open.
+func open_puzzle() -> bool:
+	_ensure_popup()
+	if not popup.open(POPUP_TITLE):
+		return false
+	if _fresh_needed:
+		_fresh_needed = false
+		beat.reset()
+	else:
+		beat.begin_session()
+	return true
+
+
+func set_highlighted(highlighted: bool) -> void:
+	modulate = Color(1.5, 1.4, 0.7) if highlighted else Color.WHITE
+
+
+func _process(delta: float) -> void:
+	if bubble_left > 0.0:
+		bubble_left = maxf(0.0, bubble_left - delta)
+		if bubble_left == 0.0 and _bubble != null:
+			_bubble.visible = false
+
+
+func _ensure_popup() -> void:
+	if popup != null:
+		return
+	popup = POPUP_SCENE.instantiate()
+	add_child(popup)
+	beat = BEAT_SCRIPT.new()
+	beat.name = "Beat"
+	popup.content.add_child(beat)
+	beat.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	beat.completed.connect(func() -> void: popup.solve())
+	popup.progress_reset.connect(_on_progress_reset)
+	popup.closed.connect(_on_popup_closed)
+	popup.solved.connect(_on_popup_solved)
+
+
+func _ensure_finale() -> void:
+	if finale != null:
+		return
+	finale = FINALE_SCRIPT.new()
+	finale.name = "Finale"
+	add_child(finale)
+	finale.finished.connect(_on_finale_finished)
+
+
+func _on_progress_reset() -> void:
+	_fresh_needed = true
+
+
+func _on_popup_solved() -> void:
+	_finale_pending = true
+
+
+## The finale starts once the popup has closed (and given the game back
+## its previous paused state), so the two never fight over the pause.
+func _on_popup_closed() -> void:
+	if beat != null:
+		beat.active = false
+	if not _finale_pending:
+		return
+	_finale_pending = false
+	_ensure_finale()
+	var player: Node = find_player()
+	var camera: Camera2D = null
+	if player != null:
+		camera = player.get_node_or_null("Camera2D") as Camera2D
+	finale.start(camera)
+	finale_started.emit()
+
+
+func _on_finale_finished() -> void:
+	is_solved = true
+	interact_label = SOLVED_LABEL
+	_light.color = LIGHT_ON_COLOR
+	solved.emit()
+
+
+## Shows `text`: through the wiring's HUD message (interacted) and, when
+## there is no HUD (standalone launcher), in the bubble above the console.
+func _say(text: String) -> void:
+	message = text
+	if _bubble != null:
+		_bubble.text = text
+		_bubble.visible = get_tree().get_first_node_in_group("hud") == null
+		bubble_left = BUBBLE_TIME if _bubble.visible else 0.0
+	interacted.emit(self)
+
+
+func _play_sound(sound_name: String) -> void:
+	var audio: Node = get_tree().get_first_node_in_group("audio")
+	if audio != null:
+		audio.play(sound_name)

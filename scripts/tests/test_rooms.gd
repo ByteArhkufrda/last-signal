@@ -123,7 +123,8 @@ func run_tests() -> void:
 			"test_room_play_scene_loads", "test_standalone_room_fixes",
 			"test_rooms_are_local", "test_exits_pair_up",
 			"test_station_layout_agrees_with_rooms", "test_core_chamber_shell",
-			"test_core_chamber_popup", "test_core_chamber_rings", "test_core_chamber_pipes"]:
+			"test_core_chamber_popup", "test_core_chamber_rings", "test_core_chamber_pipes",
+			"test_core_chamber_beat"]:
 		paused = false
 		var v = await call(t)
 		if v == true:
@@ -521,8 +522,8 @@ const CORE_SPAWN := Vector2(304, 24)
 const CORE_ROBOT_POS := Vector2(160, 104)
 const CORE_TARGET_CELL := Vector2i(15, 4)
 const CORE_WALL_CHILDREN := 15
-const CORE_GD_FILES := 17
-const CORE_TSCN_FILES := 13
+const CORE_GD_FILES := 20
+const CORE_TSCN_FILES := 14
 
 
 ## True when `obj`'s script is one of core_chamber's own scripts.
@@ -563,7 +564,7 @@ func test_core_chamber_shell() -> bool:
 	assert_eq(play.player.global_position, CORE_SPAWN, "core_chamber player spawn")
 	assert_eq(play.current_area, CORE_AREA, "core_chamber current area")
 	assert_eq(_count_in_subtree("towers", room), 0, "core_chamber towers in room")
-	assert_eq(_count_in_subtree("puzzles", room), 2, "core_chamber puzzles in room (the gate panel and the coolant panel)")
+	assert_eq(_count_in_subtree("puzzles", room), 3, "core_chamber puzzles in room (the gate panel, the coolant panel and the core console)")
 	assert_eq(_count_in_subtree("enemies", room), 1, "core_chamber enemies in room")
 	# Robot patrol stays inside the room; a nav path exists from the spawn.
 	for enemy in get_nodes_in_group("enemies"):
@@ -591,7 +592,7 @@ func test_core_chamber_shell() -> bool:
 			consoles += 1
 			if _script_is_core(node):
 				own_consoles += 1
-	assert_eq([consoles, own_consoles], [4, 4], "core_chamber console, keycard and the two panels are its own copies (the hidden chip joins when revealed)")
+	assert_eq([consoles, own_consoles], [5, 5], "core_chamber console, keycard, the two panels and the core console are its own copies (the hidden chip joins when revealed)")
 	var enemies := 0
 	var own_enemies := 0
 	for node in get_nodes_in_group("enemies"):
@@ -1509,6 +1510,364 @@ func test_core_chamber_pipes() -> bool:
 		await physics_frame
 	Input.action_release("move_left")
 	assert_true(player.global_position.x < gate2.gate_rect().position.x, "the player walks through the open second gate")
+	stray.queue_free()
+	play.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+## core_chamber core heartbeat and finale (mission 4, step 5 of 6). Outside
+## ROOM_CHECKS like the other core_chamber tests. Part 1 is the puzzle alone
+## (the judge on made-up presses, the rounds, mistakes, input); part 2 is
+## the room: the locked console, the popup flow, the finale, the third gate,
+## the mission count and the core_shutdown signal, through the real wiring.
+const BEAT_SCRIPT_PATH := "res://scripts/levels/rooms/core_chamber/beat_core_chamber.gd"
+const BEAT_NEW_SCRIPTS := [
+	"res://scripts/levels/rooms/core_chamber/beat_core_chamber.gd",
+	"res://scripts/levels/rooms/core_chamber/core_console_core_chamber.gd",
+	"res://scripts/levels/rooms/core_chamber/finale_core_chamber.gd",
+]
+const BEAT_LOCKED_TEXT := "هسته قفل است"
+const BEAT_FINAL_MESSAGE := "اگر می‌خواهی انسان‌ها در امان بمانند، پیام را ارسال نکن."
+
+
+## Press times that repeat `offsets`, the first one at `origin`.
+func _beat_presses(offsets: Array, origin: float) -> Array:
+	var presses: Array = []
+	for offset in offsets:
+		presses.append(origin + float(offset))
+	return presses
+
+
+## Steps the puzzle until it waits for the player.
+func _beat_to_input(beat: Control) -> void:
+	for i in 2000:
+		if beat.phase == beat.PHASE_INPUT:
+			return
+		beat.step(0.1)
+
+
+## Taps `offsets` with exact timing. With use_events the taps come through
+## _gui_input: Space / Enter actions on even beats, the left mouse button on
+## odd ones (each one pressed and released at once).
+func _beat_play(beat: Control, offsets: Array, use_events: bool = false) -> void:
+	for i in offsets.size():
+		if i > 0:
+			beat.step(float(offsets[i]) - float(offsets[i - 1]))
+		if not use_events:
+			beat.press()
+		elif i % 2 == 0:
+			var action := InputEventAction.new()
+			action.action = "ui_accept"
+			action.pressed = true
+			beat._gui_input(action)
+			action.pressed = false
+			beat._gui_input(action)
+		else:
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.position = Vector2(100, 60)
+			click.pressed = true
+			beat._gui_input(click)
+			click.pressed = false
+			beat._gui_input(click)
+
+
+## Plays the current round of the puzzle correctly.
+func _beat_clear_round(beat: Control) -> void:
+	_beat_to_input(beat)
+	_beat_play(beat, beat.offsets_of(beat.round_index))
+
+
+func test_core_chamber_beat() -> bool:
+	# ---- Part 1: the puzzle alone ------------------------------------
+	var beat: Control = (load(BEAT_SCRIPT_PATH) as GDScript).new()
+	root.add_child(beat)
+	beat.size = Vector2(416, 180)
+	var done_count := [0]
+	var mistakes := [0]
+	var cleared: Array = []
+	beat.completed.connect(func(): done_count[0] += 1)
+	beat.mistake.connect(func(): mistakes[0] += 1)
+	beat.round_cleared.connect(func(index): cleared.append(index))
+
+	# Rounds: 3, 4 and 5 beats, the first at 0, never closer than MIN_BEAT_GAP,
+	# all on the timeline; round one is a heartbeat (two close beats, a pause).
+	var sizes: Array = []
+	var shape_ok := true
+	var distinct := {}
+	for pattern in beat.ROUND_PATTERNS:
+		sizes.append(pattern.size())
+		distinct[str(pattern)] = true
+		if float(pattern[0]) != 0.0 or float(pattern[pattern.size() - 1]) > beat.TIMELINE_SPAN:
+			shape_ok = false
+		for i in range(1, pattern.size()):
+			if float(pattern[i]) - float(pattern[i - 1]) < beat.MIN_BEAT_GAP:
+				shape_ok = false
+	var first_round: Array = beat.ROUND_PATTERNS[0]
+	var heartbeat_like: bool = float(first_round[1]) - float(first_round[0]) < float(first_round[2]) - float(first_round[1])
+	assert_eq([sizes, shape_ok, distinct.size(), heartbeat_like], [[3, 4, 5], true, 3, true], "three different rounds of 3, 4 and 5 beats, well spaced, the first like a heartbeat")
+	assert_true(beat.MIN_BEAT_GAP >= 0.4 and beat.TIMING_WINDOW >= 0.35 and beat.TIMING_WINDOW <= 0.45, "the spacing and the error window are the agreed constants")
+	assert_eq([beat.fa_digits(12), beat.fa_digits(3)], ["۱۲", "۳"], "round numbers are written in Persian digits")
+	assert_true(is_equal_approx(beat.ecg_wave(0.3), 1.0) and beat.ecg_wave(0.9) == 0.0, "the heartbeat line has a sharp peak and a flat rest")
+	assert_true(beat.INPUT_TEXT.contains("Space") and beat.INPUT_TEXT.contains("کلیک") and beat.INPUT_TEXT.contains("سریع"), "the hint tells the player to tap quickly with Space or a click")
+
+	# The timeline: dots spaced like the time between the beats.
+	assert_true(is_equal_approx(beat.timeline_x(0.0), beat.TIMELINE_X_FROM) and is_equal_approx(beat.timeline_x(beat.TIMELINE_SPAN), beat.TIMELINE_X_TO), "the timeline runs from its first to its last x")
+	assert_true(is_equal_approx((beat.timeline_x(1.0) - beat.timeline_x(0.0)) * 2.0, beat.timeline_x(2.0) - beat.timeline_x(0.0)), "double the time is double the distance on the timeline")
+
+	# The judge: pure, no real time. Only the spacing from the first press counts.
+	var pattern: Array = [0.0, 0.5, 1.6]
+	assert_eq([beat.judge(pattern, _beat_presses(pattern, 0.0)), beat.judge(pattern, _beat_presses(pattern, 123.4))], [true, true], "a perfect repeat is right, wherever the first press comes")
+	assert_eq(beat.first_error(pattern, _beat_presses(pattern, 0.0)), -1, "a right repeat has no wrong press")
+	var late: Array = _beat_presses(pattern, 0.0)
+	late[2] = float(late[2]) + beat.TIMING_WINDOW - 0.05
+	assert_true(beat.judge(pattern, late), "a press inside the error window is still right")
+	late[2] = float(late[2]) + 0.1
+	assert_eq([beat.judge(pattern, late), beat.first_error(pattern, late)], [false, 2], "a press outside the window is wrong, and the judge says which one")
+	var early: Array = _beat_presses(pattern, 0.0)
+	early[1] = float(early[1]) - beat.TIMING_WINDOW - 0.05
+	assert_eq([beat.judge(pattern, early), beat.first_error(pattern, early)], [false, 1], "a press that comes too early is wrong too")
+	var fewer: Array = _beat_presses(pattern, 0.0)
+	fewer.pop_back()
+	var extra: Array = _beat_presses(pattern, 0.0)
+	extra.append(5.0)
+	assert_eq([beat.first_error(pattern, fewer), beat.first_error(pattern, extra), beat.first_error(pattern, [])], [2, 3, 0], "a missing, an extra or no press at all is wrong")
+
+	# The pattern plays: every beat is lit exactly while it pulses.
+	beat.reset()
+	assert_eq([beat.active, beat.phase == beat.PHASE_SHOW, beat.round_index, beat.ecg_visible()], [true, true, 0, false], "a fresh puzzle starts by showing round one, without the heartbeat line")
+	var lit_ok := true
+	for r in 3:
+		var round_offsets: Array = beat.offsets_of(r)
+		for i in round_offsets.size():
+			var start: float = float(round_offsets[i])
+			if beat.lit_beat(r, start) != i or beat.lit_beat(r, start + beat.PULSE_TIME + 0.01) != -1 or beat.lit_beat(r, start - 0.01) != -1:
+				lit_ok = false
+	assert_true(lit_ok, "every beat of every round is lit exactly while it pulses")
+	assert_eq([beat.press(), beat.presses.size()], [false, 0], "tapping while the pattern plays does nothing")
+	_beat_to_input(beat)
+	assert_eq([beat.phase == beat.PHASE_INPUT, beat.message], [true, beat.INPUT_TEXT], "after the pattern the puzzle waits for the player")
+
+	# A mistake: the same round again, same pattern, with a message; the taps
+	# on the timeline are green where right and red where wrong.
+	var round_offsets0: Array = beat.offsets_of(0).duplicate()
+	var shifted: Array = round_offsets0.duplicate()
+	shifted[1] = float(shifted[1]) + 0.5
+	_beat_play(beat, shifted)
+	assert_eq([beat.phase == beat.PHASE_BAD, mistakes[0], beat.round_index, beat.message], [true, 1, 0, beat.BAD_TEXT], "a wrong repeat is a mistake with a message, nothing more")
+	assert_eq([beat.press_ok(0), beat.press_ok(1), beat.press_ok(2)], [true, false, true], "the taps are green where they fall right and red where they do not")
+	beat.step(beat.BAD_PAUSE + 0.01)
+	assert_eq([beat.phase == beat.PHASE_SHOW, beat.round_index, beat.offsets_of(0), beat.presses.size()], [true, 0, round_offsets0, 0], "the same round starts again from the beginning with the same pattern")
+
+	# Round one cleared: story line, no heartbeat line yet, then round two.
+	_beat_clear_round(beat)
+	assert_eq([beat.phase == beat.PHASE_OK, cleared, beat.story_text, done_count[0]], [true, [0], beat.STORY_LINES[0], 0], "round one cleared shows the first story line")
+	assert_eq([beat.round_index, beat.ecg_visible()], [0, false], "the heartbeat line is not there before round two")
+	beat.step(beat.OK_PAUSE + beat.STORY_TIME + 0.01)
+	assert_eq([beat.phase == beat.PHASE_SHOW, beat.round_index, beat.ecg_visible(), beat.story_text, beat.offsets_of(1).size()], [true, 1, true, "", 4], "round two shows the heartbeat line and a longer pattern")
+
+	# Giving up halfway is a mistake; waiting before the first tap only replays.
+	_beat_to_input(beat)
+	beat.press()
+	beat.step(beat.STALL_LIMIT + 0.1)
+	assert_eq([beat.phase == beat.PHASE_BAD, mistakes[0]], [true, 2], "stopping halfway through the pattern is a mistake")
+	beat.step(beat.BAD_PAUSE + 0.01)
+	_beat_to_input(beat)
+	beat.step(beat.IDLE_REPLAY + 0.1)
+	assert_eq([beat.phase == beat.PHASE_SHOW, mistakes[0], beat.round_index], [true, 2, 1], "no tap at all only replays the pattern, no mistake")
+
+	# Only the moment of the tap counts, not how long the key is held; each
+	# tap lights the core.
+	_beat_to_input(beat)
+	var hold := InputEventAction.new()
+	hold.action = "ui_accept"
+	hold.pressed = true
+	beat._gui_input(hold)
+	assert_eq([beat.presses.size(), beat.glow], [1, 1.0], "a tap is counted when the key goes down and lights the core")
+	beat.step(0.8)
+	hold.pressed = false
+	beat._gui_input(hold)
+	assert_eq([beat.presses.size(), beat.phase == beat.PHASE_INPUT], [1, true], "holding the key longer makes no difference and releasing adds no tap")
+	beat.step(beat.STALL_LIMIT + 0.1)
+	beat.step(beat.BAD_PAUSE + 0.01)
+
+	# Round two, then round three: the last one finishes the puzzle once.
+	_beat_clear_round(beat)
+	assert_eq([beat.phase == beat.PHASE_OK, cleared, beat.story_text], [true, [0, 1], beat.STORY_LINES[1]], "round two cleared shows the second story line")
+	beat.step(beat.OK_PAUSE + beat.STORY_TIME + 0.01)
+	assert_eq([beat.round_index, beat.offsets_of(2).size()], [2, 5], "round three is the longest")
+	_beat_clear_round(beat)
+	assert_eq([done_count[0], beat.locked, beat.phase == beat.PHASE_DONE, cleared], [1, true, true, [0, 1, 2]], "round three emits completed once and locks the puzzle")
+	assert_eq(beat.press(), false, "a finished puzzle ignores the player")
+	beat.step(30.0)
+	assert_eq([done_count[0], beat.phase == beat.PHASE_DONE], [1, true], "time passing never completes it twice")
+
+	# Real input events: Space / Enter (ui_accept) and the left mouse button.
+	beat.reset()
+	_beat_to_input(beat)
+	var right_click := InputEventMouseButton.new()
+	right_click.button_index = MOUSE_BUTTON_RIGHT
+	right_click.pressed = true
+	beat._gui_input(right_click)
+	right_click.pressed = false
+	beat._gui_input(right_click)
+	assert_eq(beat.presses.size(), 0, "the right mouse button does nothing")
+	_beat_play(beat, beat.offsets_of(0), true)
+	assert_eq([beat.phase == beat.PHASE_OK, cleared.size()], [true, 4], "ui_accept and the left mouse button play the pattern")
+	assert_eq([beat.focus_mode, beat.mouse_filter], [Control.FOCUS_ALL, Control.MOUSE_FILTER_STOP], "the puzzle takes keyboard focus and the mouse")
+
+	# Source checks.
+	var labels: Array = beat.find_children("*", "Label", true, false)
+	var rtl := 0
+	for l in labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			rtl += 1
+	assert_eq([labels.size(), rtl], [3, 3], "the puzzle's labels are explicit RTL")
+	var src: String = FileAccess.get_file_as_string(BEAT_SCRIPT_PATH)
+	var first_func: int = src.find("\nfunc ")
+	var on_top: Array = []
+	for const_name in ["const ROUND_PATTERNS", "const MIN_BEAT_GAP", "const TIMING_WINDOW", "const STORY_LINES"]:
+		var at: int = src.find(const_name)
+		on_top.append(at >= 0 and at < first_func)
+	assert_eq(on_top, [true, true, true, true], "the patterns, spacing, error window and story lines are constants at the top of the file")
+	var class_names := 0
+	for script_path in BEAT_NEW_SCRIPTS:
+		if FileAccess.get_file_as_string(script_path).contains("class_name"):
+			class_names += 1
+	assert_eq(class_names, 0, "the new scripts declare no global class_name")
+	var leaks := 0
+	for script_path in POPUP_SHARED_SCRIPTS:
+		var text: String = FileAccess.get_file_as_string(script_path)
+		if text.contains("beat_core_chamber") or text.contains("core_console_core_chamber") or text.contains("finale_core_chamber"):
+			leaks += 1
+	assert_eq(leaks, 0, "no shared script references the new puzzle files")
+	beat.queue_free()
+
+	# ---- Part 2: the room ---------------------------------------------
+	# A stray player first in the "player" group, like the ones a cached
+	# level leaves behind: the console must use the player of its own scene.
+	var stray := CharacterBody2D.new()
+	stray.add_to_group("player")
+	root.add_child(stray)
+	var play: Node2D = (load(CORE_PLAY_SCENE) as PackedScene).instantiate()
+	root.add_child(play)
+	var room: Node2D = play.room
+	var player: CharacterBody2D = play.player
+	# The robot would catch the player during the walking checks.
+	room.get_node("CoreRobot").process_mode = Node.PROCESS_MODE_DISABLED
+	var console: Node2D = room.get_node("CoreConsole")
+	var gate_panel: Node2D = room.get_node("Panel")
+	var coolant: Node2D = room.get_node("CoolantPanel")
+	var gate3: StaticBody2D = room.get_node("Gate3")
+	var shutdown_count := [0]
+	room.core_shutdown.connect(func(): shutdown_count[0] += 1)
+	assert_true(get_first_node_in_group("player") != player, "another player comes first in the group")
+	assert_eq([console.is_in_group("interactable"), console.is_in_group("puzzles"), _count_in_subtree("puzzles", room)], [true, true, 3], "the core console is an interactable puzzle, the third of the room")
+	assert_true((room.room_rect as Rect2).get_center().distance_to(console.position) <= 16.0, "the core console stands in the middle of the room")
+	assert_eq([gate3.collision_layer, gate3.is_open, gate3.gate_rect()], [1, false, room.GATE3_RECT], "the third gate starts closed on collision layer 1")
+	var gate_cell := Vector2i(int(gate3.position.x / 16.0), int(gate3.position.y / 16.0))
+	assert_eq([room.wall_rects().has(gate3.gate_rect()), play.nav_grid.is_point_solid(gate_cell)], [false, false], "the third gate is outside wall_rects() and the nav grid")
+
+	# Closed third gate blocks the player (it stands in front of the north exit).
+	player.global_position = Vector2(304, 40)
+	player.velocity = Vector2.ZERO
+	Input.action_press("move_up")
+	for i in 30:
+		await physics_frame
+	Input.action_release("move_up")
+	assert_true(player.global_position.y > gate3.gate_rect().end.y, "the closed third gate stops the player")
+
+	# Locked: until both earlier puzzles are solved the core only says so.
+	var denied_count := [0]
+	console.denied.connect(func(): denied_count[0] += 1)
+	console.interact()
+	var bubble: Label = console.get_node("Bubble")
+	assert_eq([denied_count[0], console.popup], [1, null], "with no puzzle solved the console emits denied and opens nothing")
+	assert_eq([console.message, bubble.text], [BEAT_LOCKED_TEXT, BEAT_LOCKED_TEXT], "the HUD message and the bubble show that the core is locked")
+	assert_eq([bubble.visible, bubble.text_direction], [get_nodes_in_group("hud").is_empty(), Control.TEXT_DIRECTION_RTL], "the bubble shows only without a HUD and is explicit RTL")
+	# Puzzle 2 alone is not enough (simulated: their own tests solve them for real).
+	coolant.is_solved = true
+	coolant.solved.emit()
+	console.interact()
+	assert_eq([denied_count[0], console.popup, play.mission.puzzles_solved], [2, null, 1], "one solved puzzle still leaves the core locked")
+	gate_panel.is_solved = true
+	gate_panel.solved.emit()
+	assert_eq([console.is_unlocked(), play.mission.puzzles_solved], [true, 2], "both earlier puzzles solved unlock the core")
+
+	# Unlocked: the popup opens with the heartbeat puzzle inside.
+	console.interact()
+	var popup: CanvasLayer = console.popup
+	assert_true(popup != null and popup.is_open and paused, "unlocked, the popup opens and the game freezes")
+	assert_eq(popup.current_title, console.POPUP_TITLE, "the popup carries the puzzle title")
+	var popup_labels: Array = popup.find_children("*", "Label", true, false)
+	var popup_rtl := 0
+	for l in popup_labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			popup_rtl += 1
+	assert_eq([popup_labels.size(), popup_rtl], [6, 6], "every label of the open puzzle is explicit RTL")
+	var puzzle: Control = console.beat
+	assert_eq(puzzle.get_parent(), popup.content, "the heartbeat puzzle lives inside the popup content")
+	assert_eq([puzzle.active, puzzle.phase == puzzle.PHASE_SHOW, puzzle.round_index], [true, true, 0], "the puzzle starts active, on round one")
+
+	# Closing without solving resets the progress: round one again, nothing opened.
+	_beat_clear_round(puzzle)
+	puzzle.step(puzzle.OK_PAUSE + puzzle.STORY_TIME + 0.01)
+	assert_eq(puzzle.round_index, 1, "round one cleared moves on to round two")
+	popup.close()
+	assert_eq([popup.is_open, puzzle.active, paused], [false, false, false], "closing stops the puzzle and unfreezes the game")
+	assert_eq([gate3.is_open, play.mission.puzzles_solved, console.is_solved, console.finale, console._fresh_needed], [false, 2, false, null, true], "an unsolved close opens nothing and asks for a fresh puzzle")
+	console.interact()
+	assert_eq([popup.is_open, puzzle.round_index, puzzle.presses.size(), console._fresh_needed], [true, 0, 0, false], "opening again starts from round one")
+
+	# The three rounds, for real. Nothing happens until the confirmation ends.
+	for r in 3:
+		assert_eq(puzzle.round_index, r, "round %d is the one being played" % (r + 1))
+		_beat_clear_round(puzzle)
+		if r < 2:
+			puzzle.step(puzzle.OK_PAUSE + puzzle.STORY_TIME + 0.01)
+	assert_true(puzzle.locked and popup.is_confirming(), "the third round starts the confirmation")
+	assert_eq([gate3.is_open, play.mission.puzzles_solved, console.is_solved, console.finale], [false, 2, false, null], "nothing opens before the confirmation ends")
+	var cam_base: Vector2 = player.camera.offset
+	popup.step(1.0)
+	var finale: CanvasLayer = console.finale
+	assert_true(finale != null and finale.running, "when the popup closes the finale starts")
+	assert_eq([popup.is_open, paused, console.finale_running()], [false, true, true], "the game stays frozen while the finale plays")
+	assert_eq([gate3.is_open, play.mission.puzzles_solved, console.is_solved, shutdown_count[0]], [false, 2, false, 0], "the mission, the gate and the shutdown wait for the end of the finale")
+	assert_eq(finale.start(null), false, "a running finale cannot be started again")
+	assert_eq(finale.FINAL_MESSAGE, BEAT_FINAL_MESSAGE, "the finale's message is exactly the AI's last sentence")
+
+	# The finale: lights dim, the camera shakes, the message is typed out.
+	finale.step(finale.DIM_TIME * 0.5)
+	assert_true(is_equal_approx(finale.dim_alpha, finale.DIM_ALPHA * 0.5) and finale.visible, "the lights go down gradually")
+	assert_true(finale.shake_offset != Vector2.ZERO and player.camera.offset == cam_base + finale.shake_offset, "the camera shakes")
+	var message: Label = finale.get_node("Message")
+	assert_eq([finale.typed_count, message.visible], [0, false], "no letter is typed while the lights are still going down")
+	finale.step(finale.DIM_TIME * 0.5 + finale.TYPE_DELAY + 0.01)
+	assert_eq([finale.phase == finale.PHASE_TYPE, finale.dim_alpha], [true, finale.DIM_ALPHA], "then the message starts, in the dark")
+	finale.step(finale.TYPE_INTERVAL * 5.0 + 0.005)
+	assert_eq([finale.typed_count, message.visible_characters, message.visible, message.text], [5, 5, true, BEAT_FINAL_MESSAGE], "the message is typed letter by letter")
+	assert_eq(message.text_direction, Control.TEXT_DIRECTION_RTL, "the message label is explicit RTL")
+	finale.step(10.0)
+	assert_eq([finale.typed_count, message.visible_characters, finale.phase == finale.PHASE_HOLD], [BEAT_FINAL_MESSAGE.length(), BEAT_FINAL_MESSAGE.length(), true], "the whole sentence is typed and stays")
+	finale.step(finale.HOLD_TIME + 0.01)
+	assert_true(finale.phase == finale.PHASE_LIGHTS and console.finale_running(), "then the lights come back")
+	finale.step(finale.LIGHTS_TIME * 0.5)
+	assert_true(is_equal_approx(finale.dim_alpha, finale.DIM_ALPHA * 0.5), "the lights come back gradually")
+	finale.step(finale.LIGHTS_TIME)
+
+	# After the finale: solved, third gate open, mission 3/3, core_shutdown.
+	assert_eq([finale.running, finale.visible, paused, player.camera.offset], [false, false, false, cam_base], "the finale ends: the game runs again and the camera is back")
+	assert_eq([console.is_solved, console.finale_running(), shutdown_count[0]], [true, false, 1], "the console is solved and core_shutdown was sent once")
+	assert_eq([gate3.is_open, gate3.collision_layer], [true, 0], "the third gate opens and loses its collision")
+	assert_eq([play.wiring.puzzles_solved(), play.mission.puzzles_solved, play._puzzles_solved], [3, 3, 3], "the wiring and the mission count three solved puzzles")
+	assert_eq(play.mission.current_stage(), 1, "three puzzles solved moves the mission on to the towers")
+	console.interact()
+	assert_eq([popup.is_open, console.message], [false, console.DONE_TEXT], "a solved console only says the core is off")
+
+	# The open third gate has no collision left (checked directly, like the second gate).
+	assert_eq([gate3.is_open, gate3.collision_layer, gate3.gate_rect()], [true, 0, room.GATE3_RECT], "the open third gate has no collision left and stays where it was")
 	stray.queue_free()
 	play.queue_free()
 	await process_frame

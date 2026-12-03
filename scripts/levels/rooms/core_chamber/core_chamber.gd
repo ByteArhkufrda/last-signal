@@ -38,6 +38,15 @@ const COOLANT_SCENE: PackedScene = preload("res://scenes/levels/rooms/core_chamb
 const CHIP_POS := Vector2(470, 150)
 const COOLANT_POS := Vector2(190, 150)
 const GATE2_RECT := Rect2(40, 8, 16, 176)
+## Core heartbeat (step 5): the core console stands in the middle of the
+## room; the third gate is a short bar in front of the north exit (it is
+## the way out, so it opens last). core_shutdown is sent once the
+## console's finale is over, together with the third gate opening.
+const CORE_CONSOLE_SCENE: PackedScene = preload("res://scenes/levels/rooms/core_chamber/core_console_core_chamber.tscn")
+const CORE_CONSOLE_POS := Vector2(320, 100)
+const GATE3_RECT := Rect2(288, 8, 32, 8)
+
+signal core_shutdown
 
 ## Last Signal — Core Chamber room (core_chamber), mission 4, step 1 of 6.
 ##
@@ -50,6 +59,9 @@ const GATE2_RECT := Rect2(40, 8, 16, 176)
 ## east end (outside wall_rects() and the nav grid). Step 4 adds the second
 ## puzzle, "core coolant circuit": a hidden chip, a coolant panel and a
 ## second gate that closes off the west end (same rules as the first gate).
+## Step 5 adds the third puzzle, "core heartbeat", and the finale: the core
+## console in the middle of the room (locked until both panels are solved),
+## a third gate in front of the north exit, and the core_shutdown signal.
 ## The room is NOT placed in the
 ## station layout (level_01.gd does not know it), so it is played only
 ## through play_core_chamber.tscn. The floor-pattern tile offset (40, 46)
@@ -71,6 +83,7 @@ func _ready() -> void:
 	_add_prop(preload("res://assets/sprites/props/tower_1_satellite.png"), Vector2(510, 84))
 	_add_gate_puzzle()
 	_add_coolant_puzzle()
+	_add_core_console()
 
 
 ## Keycard, panel and gate of the gate-ring puzzle. Solving the panel
@@ -109,6 +122,29 @@ func _add_coolant_puzzle() -> void:
 	panel.position = COOLANT_POS
 	add_child(panel)
 	panel.solved.connect(func() -> void: gate.open())
+
+
+## Core console and third gate. The console needs the gate panel and the
+## coolant panel solved. When its finale is over it opens the third gate and
+## the room sends core_shutdown (the wiring counts the puzzle in the mission).
+func _add_core_console() -> void:
+	var gate: StaticBody2D = GATE_SCENE.instantiate()
+	gate.name = "Gate3"
+	gate.size = GATE3_RECT.size
+	gate.position = GATE3_RECT.get_center()
+	add_child(gate)
+	var console: Node2D = CORE_CONSOLE_SCENE.instantiate()
+	console.name = "CoreConsole"
+	console.position = CORE_CONSOLE_POS
+	add_child(console)
+	console.add_requirement(get_node("Panel"))
+	console.add_requirement(get_node("CoolantPanel"))
+	console.solved.connect(_on_core_console_solved.bind(gate))
+
+
+func _on_core_console_solved(gate: StaticBody2D) -> void:
+	gate.open()
+	core_shutdown.emit()
 
 
 func wall_rects() -> Array[Rect2]:
