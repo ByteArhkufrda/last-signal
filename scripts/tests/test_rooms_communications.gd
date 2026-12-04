@@ -1,6 +1,7 @@
 extends SceneTree
-## Communications room, port step 1: the gate-ring puzzle and the destiny
-## board. Run: godot --headless --path . --script res://scripts/tests/test_rooms_communications.gd
+## Communications room, port steps 1 and 2: the gate-ring puzzle, the
+## coolant circuit with its hidden chip, the core heartbeat with the finale,
+## the three gates and the destiny board. Run: godot --headless --path . --script res://scripts/tests/test_rooms_communications.gd
 ## Exit 0 = all checks pass.
 ##
 ## Parts: (1) placement: keycard, panel and gate inside the floor polygon,
@@ -20,6 +21,12 @@ const POPUP_SCENE_PATH := "res://scenes/levels/rooms/communications/popup_commun
 const POPUP_SCRIPT_PATH := "res://scripts/levels/rooms/communications/popup_communications.gd"
 const PAUSE_MENU_SCENE_PATH := "res://scenes/ui/pause_menu.tscn"
 const NEW_SCRIPTS := [
+	"res://scripts/levels/rooms/communications/pipes_communications.gd",
+	"res://scripts/levels/rooms/communications/coolant_communications.gd",
+	"res://scripts/levels/rooms/communications/chip_communications.gd",
+	"res://scripts/levels/rooms/communications/beat_communications.gd",
+	"res://scripts/levels/rooms/communications/core_console_communications.gd",
+	"res://scripts/levels/rooms/communications/finale_communications.gd",
 	"res://scripts/levels/rooms/communications/popup_communications.gd",
 	"res://scripts/levels/rooms/communications/rings_communications.gd",
 	"res://scripts/levels/rooms/communications/panel_communications.gd",
@@ -32,7 +39,7 @@ const SHARED_SCRIPTS := [
 	"res://scripts/ui/pause_menu.gd", "res://scripts/ui/hud.gd",
 	"res://scripts/characters/player.gd", "res://scripts/systems/mission.gd",
 ]
-const NEW_NAMES := ["popup_communications", "rings_communications", "panel_communications", "keycard_communications", "gate_communications", "destiny_board_communications"]
+const NEW_NAMES := ["popup_communications", "rings_communications", "panel_communications", "keycard_communications", "gate_communications", "destiny_board_communications", "pipes_communications", "coolant_communications", "chip_communications", "beat_communications", "core_console_communications", "finale_communications"]
 
 ## Spawn (world px): (1110, 352) image x 3.
 const SPAWN := Vector2(3330, 1056)
@@ -45,6 +52,17 @@ const GRID_STEP := 6.0
 const WALK_MARGIN := 8.0
 const PLAYER_HALF := 7.0
 const GATE_SEEDS := 40
+## East of every gate bar (the wall is at x 3561 there): reachable only
+## once all three gates are open.
+const BEYOND_SPOT := Vector2(3535, 1056)
+const PIPES_SCRIPT_PATH := "res://scripts/levels/rooms/communications/pipes_communications.gd"
+const PIPES_SEEDS := 40
+const PIPES_DENIED_TEXT := "تراشه‌ی تنظیم‌کننده لازم است"
+const PIPES_CHIP_NAME := "تراشه‌ی خنک‌کننده"
+const BEAT_SCRIPT_PATH := "res://scripts/levels/rooms/communications/beat_communications.gd"
+const BEAT_LOCKED_TEXT := "هسته قفل است"
+const BEAT_FINAL_MESSAGE := "اگر می‌خواهی انسان‌ها در امان بمانند، پیام را ارسال نکن."
+const SPACE_SPOT := Vector2(3400, 1056)
 const GATE_DENIED_TEXT := "کارت دسترسی لازم است"
 const POPUP_CONFIRM_TIME := 0.6
 const POPUP_ESC := ["ui_cancel", "pause"]
@@ -86,6 +104,13 @@ func _run() -> void:
 	await _test_flow()
 	await _test_board()
 	await _test_reassembled()
+	await _test_layout2()
+	await _test_reach2()
+	await _test_pipes_grid()
+	await _test_pipes_room()
+	await _test_beat_puzzle()
+	await _test_beat_room()
+	await _test_board3()
 	print("test_rooms_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -735,7 +760,7 @@ func _test_board() -> void:
 	assert_eq(board.PANEL_SIZE, Vector2(560, 330), "the panel fits the 640x360 viewport")
 	# (b) get_objectives(): the contract rows, one objective for now.
 	var rows: Array = mission.get_objectives()
-	assert_eq(rows.size(), 1, "one objective for now")
+	assert_eq(rows.size(), 3, "three objectives")
 	var row: Dictionary = rows[0]
 	assert_eq([row["id"], row["title"], row["done"]], ["gate_rings", "هم‌ترازی حلقه‌های دروازه", false], "the objective is the gate-ring alignment, not done yet")
 	assert_true(str(row["hint"]) != "" and not str(row["hint"]).contains("چپ") and not str(row["hint"]).contains("راست"), "the hint says what to do, not how to solve it")
@@ -782,9 +807,852 @@ func _test_reassembled() -> void:
 	root.add_child(room)
 	await process_frame
 	var absent: Array = []
-	for node_name in ["Panel", "Keycard", "Gate"]:
+	for node_name in ["Panel", "Keycard", "Gate", "Gate2", "Gate3", "CoolantChip", "CoolantPanel", "CoreConsole"]:
 		absent.append(room.get_node_or_null(node_name) == null)
-	assert_eq([room.standalone, absent], [false, [true, true, true]], "in the reassembled level the room builds no puzzle objects")
+	assert_eq([room.standalone, absent], [false, [true, true, true, true, true, true, true, true]], "in the reassembled level the room builds no puzzle objects, chip or gates")
 	assert_eq(get_nodes_in_group("puzzles").size(), 0, "no puzzle node leaks into the group")
 	room.queue_free()
 	await process_frame
+
+
+## ---- Port step 2: placement of the new objects and the three gates ------
+func _count_in_subtree(group: String, scope: Node) -> int:
+	var count := 0
+	for node in get_nodes_in_group(group):
+		if scope.is_ancestor_of(node):
+			count += 1
+	return count
+
+
+## True when any entry is null (a missing node). Compared one by one: an
+## array literal with null does not equal an array that holds null objects.
+func _any_null(nodes: Array) -> bool:
+	for n in nodes:
+		if n == null:
+			return true
+	return false
+
+
+func _test_layout2() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var chip: Node2D = room.get_node_or_null("CoolantChip")
+	var coolant: Node2D = room.get_node_or_null("CoolantPanel")
+	var console: Node2D = room.get_node_or_null("CoreConsole")
+	var gates: Array = [room.get_node_or_null("Gate"), room.get_node_or_null("Gate2"), room.get_node_or_null("Gate3")]
+	assert_true(chip != null and coolant != null and console != null and not _any_null(gates), "the standalone room builds the chip, the coolant panel, the core console and three gates")
+	if chip == null or coolant == null or console == null or _any_null(gates):
+		await _free_play(play)
+		return
+	assert_eq([chip.position, coolant.position, console.position], [SPAWN + room.CHIP_OFFSET, SPAWN + room.COOLANT_OFFSET, SPAWN + room.CORE_CONSOLE_OFFSET], "chip, coolant panel and core console stand at their offsets from the spawn")
+	var spots: Dictionary = {"keycard": room.get_node("Keycard"), "panel": room.get_node("Panel"), "chip": chip, "coolant": coolant, "console": console}
+	var inside := true
+	var no_hole := true
+	var wall_ok := true
+	var spawn_ok := true
+	for spot_name in spots:
+		var p: Vector2 = (spots[spot_name] as Node2D).position
+		if not _in_floor(p):
+			inside = false
+		if _in_hole(p):
+			no_hole = false
+		if _wall_distance(p) < SAFE_WALL:
+			wall_ok = false
+		if p.distance_to(SPAWN) < 60.0:
+			spawn_ok = false
+	assert_eq([inside, no_hole], [true, true], "every spot is inside the floor polygon and outside the holes")
+	assert_eq([wall_ok, spawn_ok], [true, true], "every spot keeps %d px from every wall and is off the spawn point" % int(SAFE_WALL))
+	var apart_ok := true
+	var names: Array = spots.keys()
+	for i in names.size():
+		for j in range(i + 1, names.size()):
+			if (spots[names[i]] as Node2D).position.distance_to((spots[names[j]] as Node2D).position) < MIN_APART:
+				apart_ok = false
+	assert_true(apart_ok, "every two spots are %d px apart or more (nothing is within each other's reach)" % int(MIN_APART))
+	var rects: Array = [room.gate_rect(), room.gate2_rect(), room.gate3_rect()]
+	var clear_ok := true
+	for rect in rects:
+		for spot_name in spots:
+			if (rect as Rect2).grow(SAFE_WALL).has_point((spots[spot_name] as Node2D).position):
+				clear_ok = false
+	assert_true(clear_ok, "every spot keeps %d px from every gate bar" % int(SAFE_WALL))
+	var west_ok := true
+	for spot_name in spots:
+		if (spots[spot_name] as Node2D).position.x >= (rects[0] as Rect2).position.x:
+			west_ok = false
+	assert_true(west_ok, "every spot stands west of the first gate bar")
+	assert_eq([(gates[0] as Node2D).position, (gates[1] as Node2D).position, (gates[2] as Node2D).position], [(rects[0] as Rect2).get_center(), (rects[1] as Rect2).get_center(), (rects[2] as Rect2).get_center()], "the gate nodes stand at the rectangles the room reports")
+	assert_true((rects[0] as Rect2).end.x < (rects[1] as Rect2).position.x and (rects[1] as Rect2).end.x < (rects[2] as Rect2).position.x, "the three bars stand one behind the other, west to east, without touching")
+	assert_true((rects[1] as Rect2).position.x - (rects[0] as Rect2).end.x >= 14.0 and (rects[2] as Rect2).position.x - (rects[1] as Rect2).end.x >= 14.0, "the gaps between the bars are wider than the player")
+	var sealed_ok := true
+	var closed_ok := true
+	for i in 3:
+		var rect: Rect2 = rects[i]
+		var mid_x: float = rect.get_center().x
+		if not (_in_floor(Vector2(mid_x, rect.position.y + 60.0)) and _in_floor(Vector2(mid_x, rect.end.y - 60.0))):
+			sealed_ok = false
+		if _in_floor(Vector2(mid_x, rect.position.y)) or _in_floor(Vector2(mid_x, rect.end.y)):
+			sealed_ok = false
+		var gate: StaticBody2D = gates[i]
+		if gate.is_open or gate.collision_layer != 1 or gate.is_in_group("interactable"):
+			closed_ok = false
+	assert_true(sealed_ok, "each bar stands on the floor and both of its ends reach past it into the walls")
+	assert_true(closed_ok, "all three gates start closed on collision layer 1")
+	assert_eq([chip.is_in_group("hidden"), chip.is_in_group("interactable"), chip.visible, chip.is_revealed], [true, false, false, false], "the chip is a hidden object, out of reach until a radar pulse reveals it")
+	assert_eq([coolant.is_in_group("interactable"), coolant.is_in_group("puzzles"), console.is_in_group("interactable"), console.is_in_group("puzzles")], [true, true, true, true], "the coolant panel and the core console are interactable puzzles")
+	assert_eq(_count_in_subtree("puzzles", room), 3, "the room holds three puzzles")
+	assert_eq(_count_in_subtree("hidden", room), 1, "the room holds one hidden object")
+	assert_eq([console.requirements.size(), console.requirements.has(room.get_node("Panel")), console.requirements.has(coolant)], [2, true, true], "the core console waits for the gate panel and the coolant panel")
+	assert_eq(room.get_node("ShipWalls").get_child_count(), MapData.wall_segments().size(), "the walls are still untouched")
+	await _free_play(play)
+
+
+## Cells reachable from the spawn with several blocking rectangles.
+func _reach_many(grid: Dictionary, blockers: Array) -> Dictionary:
+	var cells: Dictionary = grid["cells"]
+	var seen := {}
+	var start: Vector2i = _cell_of(grid, SPAWN)
+	var queue: Array = [start]
+	seen[start] = true
+	var head := 0
+	var grown: Array = []
+	for b in blockers:
+		grown.append((b as Rect2).grow(PLAYER_HALF))
+	while head < queue.size():
+		var c: Vector2i = queue[head]
+		head += 1
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if seen.has(n) or not cells.has(n):
+				continue
+			var world: Vector2 = (grid["lo"] as Vector2) + Vector2(n) * GRID_STEP
+			var blocked := false
+			for g in grown:
+				if (g as Rect2).has_point(world):
+					blocked = true
+			if blocked:
+				continue
+			seen[n] = true
+			queue.append(n)
+	return seen
+
+
+func _test_reach2() -> void:
+	var room: Node2D = ROOM_SCENE.instantiate()
+	room.standalone = true
+	root.add_child(room)
+	await process_frame
+	var grid: Dictionary = _walk_grid()
+	var rects: Array = [room.gate_rect(), room.gate2_rect(), room.gate3_rect()]
+	var closed: Dictionary = _reach_many(grid, rects)
+	var targets := {"keycard": room.KEYCARD_OFFSET, "panel": room.PANEL_OFFSET, "chip": room.CHIP_OFFSET, "coolant": room.COOLANT_OFFSET, "console": room.CORE_CONSOLE_OFFSET}
+	var reach_ok := true
+	for target_name in targets:
+		if not closed.has(_cell_of(grid, SPAWN + (targets[target_name] as Vector2))):
+			reach_ok = false
+	assert_true(reach_ok, "the keycard, both panels, the chip and the core console are all reachable from the spawn while the three gates are closed")
+	assert_eq(closed.has(_cell_of(grid, WEST_SPOT)), true, "the open west side (the entrance) stays reachable with every gate closed")
+	assert_eq(closed.has(_cell_of(grid, BEYOND_SPOT)), false, "the far east end is sealed while the gates are closed")
+	var alone_ok := true
+	for i in 3:
+		if _reach_many(grid, [rects[i]]).has(_cell_of(grid, BEYOND_SPOT)):
+			alone_ok = false
+	assert_true(alone_ok, "each of the three bars seals the east end on its own")
+	var open_all: Dictionary = _reach_many(grid, [])
+	assert_eq([open_all.has(_cell_of(grid, BEYOND_SPOT)), open_all.size() > closed.size()], [true, true], "with all three gates open the far east end is reachable")
+	room.queue_free()
+	await process_frame
+
+
+## ---- Puzzle 2: the pipe grid alone -----------------------------------
+func _pipes_click(pipes: Control, pos: Vector2, button: MouseButton) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
+	ev.pressed = true
+	ev.position = pos
+	pipes._gui_input(ev)
+
+
+func _pipes_accept(pipes: Control) -> void:
+	var ev := InputEventAction.new()
+	ev.action = "ui_accept"
+	ev.pressed = true
+	pipes._gui_input(ev)
+
+
+
+func _test_pipes_grid() -> void:
+	var pipes: Control = (load(PIPES_SCRIPT_PATH) as GDScript).new()
+	root.add_child(pipes)
+	pipes.size = Vector2(416, 180)
+	var done_count := [0]
+	var heat_count := [0]
+	pipes.completed.connect(func(): done_count[0] += 1)
+	pipes.overheated.connect(func(): heat_count[0] += 1)
+	var cols: int = pipes.COLS
+
+	# Pieces: turning a mask clockwise, and which kind fits which openings.
+	assert_eq([pipes.COLS, pipes.ROWS, pipes.SOURCE_ROW, pipes.VALVE_ROWS], [5, 4, 1, [0, 2, 3]], "the grid is 5x4, source on row 1, valves on rows 0, 2 and 3")
+	assert_eq([pipes.rotate_mask(1, 1), pipes.rotate_mask(8, 1), pipes.rotate_mask(5, 1), pipes.rotate_mask(3, 4)], [2, 1, 10, 3], "turning a piece moves its openings clockwise")
+	assert_eq([pipes.kind_for_mask(5), pipes.kind_for_mask(10), pipes.kind_for_mask(3), pipes.kind_for_mask(6), pipes.kind_for_mask(11)], [0, 0, 1, 1, 2], "two opposite openings are straight, two adjacent bent, three a T")
+
+	# Connections, on a hand-made layout: a trunk along row 1 and a T at
+	# the right end feeding the three valves.
+	for i in cols * 4:
+		pipes.set_piece(i, 0, 0)
+	assert_eq([pipes.valves_filled(), pipes.fill_cells()[pipes.cell_index(0, 1)]], [0, false], "a source cell that does not open to the left stays dry")
+	for c in cols:
+		pipes.set_piece(pipes.cell_index(c, 1), 0, 1)
+	assert_eq([pipes.fill_cells()[pipes.cell_index(4, 1)], pipes.valves_filled()], [true, 0], "the trunk carries the liquid to the right end but no valve yet")
+	pipes.set_piece(pipes.cell_index(4, 1), 2, 3)
+	pipes.set_piece(pipes.cell_index(4, 0), 1, 1)
+	assert_eq(pipes.valves_filled(), 1, "the first valve is fed")
+	pipes.set_piece(pipes.cell_index(4, 2), 2, 1)
+	assert_eq(pipes.valves_filled(), 2, "the second valve is fed")
+	pipes.set_piece(pipes.cell_index(4, 3), 1, 0)
+	assert_eq([pipes.valves_filled(), pipes.is_solved()], [3, true], "all three valves fed means solved")
+	pipes.set_piece(pipes.cell_index(2, 1), 0, 0)
+	assert_eq([pipes.valves_filled(), pipes.is_solved()], [0, false], "a turned trunk piece cuts the liquid")
+	pipes.set_piece(pipes.cell_index(2, 1), 0, 1)
+	pipes.set_piece(pipes.cell_index(1, 1), 1, 0)
+	assert_eq([pipes.fill_cells()[pipes.cell_index(1, 1)], pipes.valves_filled()], [false, 0], "an opening facing a closed side is not a connection")
+	pipes.set_piece(pipes.cell_index(1, 1), 0, 1)
+	assert_true(pipes.is_solved(), "putting the pieces back restores the flow")
+
+	# A real turn solves it: break one piece, turn it back with rotate_cell.
+	var key_cell: int = pipes.cell_index(2, 1)
+	pipes.set_piece(key_cell, 0, 0)
+	assert_eq([pipes.rotate_cell(99), pipes.rotate_cell(key_cell, 0)], [false, false], "a bad cell or a zero turn is ignored")
+	assert_eq(pipes.rotate_cell(key_cell), true, "rotate_cell turns a piece")
+	assert_eq([done_count[0], pipes.locked, pipes.is_solved()], [1, true, true], "the last turn emits completed once and locks the grid")
+	assert_eq(pipes.rotate_cell(key_cell), false, "a locked grid ignores turns")
+	pipes.handle_direction(Vector2i.RIGHT)
+	assert_eq(pipes.cursor, Vector2i(0, 1), "a locked grid ignores the cursor keys")
+
+	# Always solvable: 40 seeds. Never already solved; the carved tree is a
+	# tree (2-3 openings per cell, source and valves open outwards, edges =
+	# cells - 1); the listed turns solve it; the same seed repeats.
+	var seen := {}
+	var all_unsolved := true
+	var all_solved_by_turns := true
+	var all_tree_ok := true
+	var all_kinds_fit := true
+	var all_turns_positive := true
+	for seed_value in range(1, PIPES_SEEDS + 1):
+		pipes.build(seed_value)
+		seen[str(pipes.tree_masks)] = true
+		if pipes.is_solved():
+			all_unsolved = false
+		var tree_cells := 0
+		var bits := 0
+		for i in cols * 4:
+			var m: int = pipes.tree_masks[i]
+			if m == 0:
+				continue
+			tree_cells += 1
+			bits += pipes.bit_count(m)
+			if pipes.bit_count(m) < 2 or pipes.bit_count(m) > 3:
+				all_tree_ok = false
+			if pipes.kinds[i] != pipes.kind_for_mask(m):
+				all_kinds_fit = false
+		if pipes.tree_masks[pipes.cell_index(0, 1)] & pipes.LEFT == 0:
+			all_tree_ok = false
+		for r in pipes.VALVE_ROWS:
+			if pipes.tree_masks[pipes.cell_index(cols - 1, r)] & pipes.RIGHT == 0:
+				all_tree_ok = false
+		# 4 openings face outwards (the inlet and three outlets); the rest pair up into edges.
+		if bits - 4 != 2 * (tree_cells - 1):
+			all_tree_ok = false
+		var turns: int = pipes.solution_turns()
+		if turns <= 0:
+			all_turns_positive = false
+		var moves: Array = pipes.solution_moves()
+		for i in moves:
+			pipes.rotate_cell(i)
+		if not pipes.is_solved():
+			all_solved_by_turns = false
+	assert_true(all_unsolved, "no built grid is already solved")
+	assert_true(all_tree_ok, "every carved solution is a tree fed by the source and ending at the three valves")
+	assert_true(all_kinds_fit, "every tree cell has the piece kind its openings need")
+	assert_true(all_turns_positive, "every start needs at least one turn")
+	assert_true(all_solved_by_turns, "the listed turns solve every built grid")
+	assert_true(seen.size() >= 10, "different seeds give different layouts")
+	pipes.build(7)
+	var first_rots: Array = pipes.rots.duplicate()
+	var first_masks: Array = pipes.tree_masks.duplicate()
+	pipes.build(7)
+	assert_eq([pipes.rots, pipes.tree_masks], [first_rots, first_masks], "the same seed gives the same grid")
+
+	# Core temperature: rises while open, overheats into a reshuffle with a
+	# message, stops when closed or solved, and starts cold on reset.
+	pipes.reset(5)
+	assert_eq([pipes.temperature, pipes.active, pipes.cursor, pipes.locked], [0.0, true, Vector2i(0, 1), false], "reset gives a cold core, an open session and the cursor on the source row")
+	pipes.step(10.0)
+	assert_true(is_equal_approx(pipes.temperature, 10.0 * pipes.TEMP_RISE_PER_SECOND), "the core heats TEMP_RISE_PER_SECOND each second")
+	var before_rots: Array = pipes.rots.duplicate()
+	pipes.step(100.0)
+	assert_eq([heat_count[0], pipes.temperature], [1, 0.0], "a full bar overheats once and cools the core")
+	assert_true(pipes.rots != before_rots and not pipes.is_solved(), "overheating reshuffles the grid")
+	var message_label: Label = pipes.get_node("MessageLabel")
+	assert_eq([pipes.message_left, message_label.visible, message_label.text], [pipes.OVERHEAT_MESSAGE_TIME, true, pipes.OVERHEAT_MESSAGE], "overheating shows the message")
+	pipes.step(pipes.OVERHEAT_MESSAGE_TIME + 0.1)
+	assert_eq([message_label.visible, pipes.message_left], [false, 0.0], "the message goes away by itself")
+	# build() never demands a change (same seed, same grid), the overheat
+	# reshuffle always does: 30 reshuffles, each differs from the grid before.
+	var shuffle_rng := RandomNumberGenerator.new()
+	shuffle_rng.seed = 3
+	var always_differs := true
+	for n in 30:
+		var previous: Array = pipes.rots.duplicate()
+		pipes.scramble_rotations(shuffle_rng, true)
+		if pipes.rots == previous or pipes.is_solved():
+			always_differs = false
+	assert_true(always_differs, "every overheat reshuffle differs from the grid before and is not solved")
+	var warm: float = pipes.temperature
+	pipes.active = false
+	pipes.step(100.0)
+	assert_eq([pipes.temperature, heat_count[0]], [warm, 1], "a closed popup does not heat the core")
+	pipes.active = true
+	pipes.locked = true
+	pipes.step(100.0)
+	assert_eq([pipes.temperature, heat_count[0]], [warm, 1], "a solved grid does not heat the core")
+	pipes.reset(6)
+	assert_eq(pipes.temperature, 0.0, "reset cools the core")
+
+	# Keyboard: the cursor moves (clamped), Space / Enter (ui_accept) turns.
+	for i in 7:
+		pipes.handle_direction(Vector2i.RIGHT)
+	assert_eq(pipes.cursor, Vector2i(cols - 1, 1), "right moves the cursor and stops at the last column")
+	for i in 5:
+		pipes.handle_direction(Vector2i.DOWN)
+	assert_eq(pipes.cursor, Vector2i(cols - 1, 3), "down stops at the last row")
+	for i in 9:
+		pipes.handle_direction(Vector2i.UP)
+		pipes.handle_direction(Vector2i.LEFT)
+	assert_eq(pipes.cursor, Vector2i(0, 0), "up and left stop at the first cell")
+	for i in cols * 4:
+		pipes.set_piece(i, 0, 0)
+	_pipes_accept(pipes)
+	assert_eq(pipes.rots[0], 1, "ui_accept turns the selected piece one quarter clockwise")
+
+	# Mouse: hit test, click selects and turns, right click turns back.
+	var target: Vector2i = Vector2i(2, 3)
+	assert_eq([pipes.cell_at(pipes.cell_center(2, 3)), pipes.cell_at(Vector2(5, 5)), pipes.cell_at(pipes.GRID_ORIGIN + Vector2(cols * pipes.CELL + 1.0, 1.0))], [target, Vector2i(-1, -1), Vector2i(-1, -1)], "cells are hit inside the grid only")
+	var target_cell: int = pipes.cell_index(target.x, target.y)
+	_pipes_click(pipes, pipes.cell_center(target.x, target.y), MOUSE_BUTTON_LEFT)
+	assert_eq([pipes.cursor, pipes.rots[target_cell]], [target, 1], "a left click selects a piece and turns it clockwise")
+	_pipes_click(pipes, pipes.cell_center(target.x, target.y), MOUSE_BUTTON_RIGHT)
+	assert_eq(pipes.rots[target_cell], 0, "a right click turns it back")
+
+	# Labels are explicit RTL; constants sit above the first function; no
+	# global class_name; nothing shared knows the new scripts.
+	var labels: Array = pipes.find_children("*", "Label", true, false)
+	var rtl := 0
+	for l in labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			rtl += 1
+	assert_eq([labels.size(), rtl], [3, 3], "the pipe grid's labels are explicit RTL")
+	var src: String = FileAccess.get_file_as_string(PIPES_SCRIPT_PATH)
+	var first_func: int = src.find("\nfunc ")
+	var on_top: Array = []
+	for const_name in ["const TEMP_RISE_PER_SECOND", "const TEMP_MAX", "const OVERHEAT_MESSAGE"]:
+		var at: int = src.find(const_name)
+		on_top.append(at >= 0 and at < first_func)
+	assert_eq(on_top, [true, true, true], "temperature constants are at the top of the file")
+	var class_names := 0
+	for script_path in NEW_SCRIPTS:
+		if _declares_class_name(script_path):
+			class_names += 1
+	assert_eq(class_names, 0, "the new scripts declare no global class_name")
+	var leaks := 0
+	for script_path in SHARED_SCRIPTS:
+		var text: String = FileAccess.get_file_as_string(script_path)
+		if text.contains("pipes_communications") or text.contains("coolant_communications") or text.contains("chip_communications"):
+			leaks += 1
+	assert_eq(leaks, 0, "no shared script references the new puzzle files")
+	pipes.queue_free()
+
+
+
+## ---- Puzzle 2: the room flow (chip, radar, panel, popup, second gate) ----
+func _test_pipes_room() -> void:
+	var stray := CharacterBody2D.new()
+	stray.add_to_group("player")
+	root.add_child(stray)
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var player: CharacterBody2D = play.player
+	var coolant: Node2D = room.get_node("CoolantPanel")
+	var chip: Node2D = room.get_node("CoolantChip")
+	var gate1: StaticBody2D = room.get_node("Gate")
+	var gate2: StaticBody2D = room.get_node("Gate2")
+	assert_true(get_first_node_in_group("player") != player, "another player comes first in the group")
+	assert_eq([gate2.collision_layer, gate2.is_open, gate2.gate_rect() != gate1.gate_rect()], [1, false, true], "the second gate starts closed on collision layer 1, behind the first")
+
+	# The first puzzle counts first (simulated: the flow test solves it for
+	# real); its gate opens, so the walk below can reach the second one.
+	room.get_node("Panel").solved.emit()
+	assert_eq([play.mission.puzzles_solved, gate1.is_open], [1, true], "the first puzzle counts and opens the first gate")
+	player.global_position = SPACE_SPOT
+	player.velocity = Vector2.ZERO
+	await _walk(player, "move_right", 40)
+	assert_true(player.global_position.x < gate2.gate_rect().position.x, "the closed second gate stops the player")
+	assert_true(player.global_position.x > gate1.gate_rect().end.x, "the player is past the open first gate")
+
+	# No chip: the panel only says so.
+	player.global_position = coolant.global_position + Vector2(0, 30)
+	assert_eq(coolant.DENIED_TEXT, PIPES_DENIED_TEXT, "the denial text")
+	var denied_count := [0]
+	coolant.denied.connect(func(): denied_count[0] += 1)
+	coolant.interact()
+	var bubble: Label = coolant.get_node("Bubble")
+	assert_eq([denied_count[0], coolant.popup == null], [1, true], "without the chip the panel emits denied and opens nothing")
+	assert_eq([coolant.message, bubble.text], [PIPES_DENIED_TEXT, PIPES_DENIED_TEXT], "the HUD message and the bubble show the denial text")
+	assert_eq([bubble.visible, bubble.text_direction], [get_nodes_in_group("hud").is_empty(), Control.TEXT_DIRECTION_RTL], "the bubble shows only without a HUD and is explicit RTL")
+
+	# The chip: a radar pulse (Q) reveals it, picking it up fills the inventory.
+	player.global_position = chip.global_position + Vector2(-30, -20)
+	player.velocity = Vector2.ZERO
+	for i in 2:
+		await physics_frame
+	Input.action_press("radar_pulse")
+	for i in 5:
+		await physics_frame
+	Input.action_release("radar_pulse")
+	for i in 120:
+		if chip.is_revealed:
+			break
+		await physics_frame
+	assert_eq([chip.is_revealed, chip.visible, chip.is_in_group("interactable")], [true, true, true], "a radar pulse reveals the chip and makes it interactable")
+	assert_eq(player.ITEM_DISPLAY.get("coolant_chip", ""), PIPES_CHIP_NAME, "the inventory knows the chip's name")
+	chip.interact()
+	assert_eq(int(player.inventory.get("coolant_chip", 0)), 1, "picking the chip up puts it in the inventory")
+	assert_true(chip.is_queued_for_deletion(), "the chip disappears from the room")
+
+	# With the chip the popup opens with the pipe grid inside.
+	coolant.interact()
+	var popup: CanvasLayer = coolant.popup
+	assert_true(popup != null and popup.is_open and paused, "with the chip the popup opens and the game freezes")
+	assert_eq(popup.current_title, coolant.POPUP_TITLE, "the popup carries the puzzle title")
+	var popup_labels: Array = popup.find_children("*", "Label", true, false)
+	var popup_rtl := 0
+	for l in popup_labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			popup_rtl += 1
+	assert_eq([popup_labels.size(), popup_rtl], [6, 6], "every label of the open puzzle is explicit RTL")
+	var grid: Control = coolant.pipes
+	assert_eq(grid.get_parent(), popup.content, "the pipe grid lives inside the popup content")
+	assert_eq([grid.active, grid.is_solved(), grid.temperature], [true, false, 0.0], "the grid starts active, unsolved and cold")
+
+	# Closing without solving: nothing opens, the core is cold again next time.
+	grid.step(10.0)
+	popup.close()
+	assert_eq([popup.is_open, grid.active, paused], [false, false, false], "closing stops the heating and unfreezes the game")
+	assert_eq([gate2.is_open, play.mission.puzzles_solved, coolant.is_solved, coolant._fresh_needed], [false, 1, false, true], "an unsolved close opens nothing and asks for a fresh puzzle")
+	coolant.interact()
+	assert_eq([popup.is_open, grid.temperature, coolant._fresh_needed], [true, 0.0, false], "opening again gives a new puzzle and a cold core")
+
+	# Solve it with the keys' own path: cursor + ui_accept.
+	var solution: Array = grid.solution_moves()
+	for i in solution:
+		grid.cursor = Vector2i(grid.col_of(i), grid.row_of(i))
+		_pipes_accept(grid)
+	assert_true(grid.is_solved() and popup.is_confirming(), "the listed turns solve the grid and start the confirmation")
+	assert_eq([gate2.is_open, play.mission.puzzles_solved], [false, 1], "nothing opens before the confirmation ends")
+	popup.step(1.0)
+	assert_eq([popup.is_open, coolant.is_solved, paused], [false, true, false], "the solved popup closes and the game runs")
+	assert_eq([play.wiring.puzzles_solved(), play.mission.puzzles_solved], [2, 2], "the wiring and the mission count two solved puzzles")
+	assert_true(play.mission.current_text().contains("2/3"), "the mission text shows 2/3")
+	assert_eq([gate2.is_open, gate2.collision_layer, gate1.is_open], [true, 0, true], "solving opens the second gate and leaves the first one open")
+	coolant.interact()
+	assert_eq([popup.is_open, coolant.message], [false, coolant.DONE_TEXT], "a solved panel only says it is active")
+
+	# Open second gate lets the player on (the third one stops them).
+	player.global_position = SPACE_SPOT
+	player.velocity = Vector2.ZERO
+	await _walk(player, "move_right", 40)
+	assert_true(player.global_position.x > gate2.gate_rect().end.x, "the player walks through the open second gate")
+	assert_true(player.global_position.x < room.gate3_rect().position.x, "the closed third gate stops the player")
+	stray.queue_free()
+	await _free_play(play)
+
+
+## ---- Puzzle 3: the heartbeat alone ------------------------------------
+## Press times that repeat `offsets`, the first one at `origin`.
+func _beat_presses(offsets: Array, origin: float) -> Array:
+	var presses: Array = []
+	for offset in offsets:
+		presses.append(origin + float(offset))
+	return presses
+
+
+## Steps the puzzle until it waits for the player.
+func _beat_to_input(beat: Control) -> void:
+	for i in 2000:
+		if beat.phase == beat.PHASE_INPUT:
+			return
+		beat.step(0.1)
+
+
+## Taps `offsets` with exact timing. With use_events the taps come through
+## _gui_input: Space / Enter actions on even beats, the left mouse button on
+## odd ones (each one pressed and released at once).
+func _beat_play(beat: Control, offsets: Array, use_events: bool = false) -> void:
+	for i in offsets.size():
+		if i > 0:
+			beat.step(float(offsets[i]) - float(offsets[i - 1]))
+		if not use_events:
+			beat.press()
+		elif i % 2 == 0:
+			var action := InputEventAction.new()
+			action.action = "ui_accept"
+			action.pressed = true
+			beat._gui_input(action)
+			action.pressed = false
+			beat._gui_input(action)
+		else:
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.position = Vector2(100, 60)
+			click.pressed = true
+			beat._gui_input(click)
+			click.pressed = false
+			beat._gui_input(click)
+
+
+## Plays the current round of the puzzle correctly.
+func _beat_clear_round(beat: Control) -> void:
+	_beat_to_input(beat)
+	_beat_play(beat, beat.offsets_of(beat.round_index))
+
+
+
+func _test_beat_puzzle() -> void:
+	var beat: Control = (load(BEAT_SCRIPT_PATH) as GDScript).new()
+	root.add_child(beat)
+	beat.size = Vector2(416, 180)
+	var done_count := [0]
+	var mistakes := [0]
+	var cleared: Array = []
+	beat.completed.connect(func(): done_count[0] += 1)
+	beat.mistake.connect(func(): mistakes[0] += 1)
+	beat.round_cleared.connect(func(index): cleared.append(index))
+
+	# Rounds: 3, 4 and 5 beats, the first at 0, never closer than MIN_BEAT_GAP,
+	# all on the timeline; round one is a heartbeat (two close beats, a pause).
+	var sizes: Array = []
+	var shape_ok := true
+	var distinct := {}
+	for pattern in beat.ROUND_PATTERNS:
+		sizes.append(pattern.size())
+		distinct[str(pattern)] = true
+		if float(pattern[0]) != 0.0 or float(pattern[pattern.size() - 1]) > beat.TIMELINE_SPAN:
+			shape_ok = false
+		for i in range(1, pattern.size()):
+			if float(pattern[i]) - float(pattern[i - 1]) < beat.MIN_BEAT_GAP:
+				shape_ok = false
+	var first_round: Array = beat.ROUND_PATTERNS[0]
+	var heartbeat_like: bool = float(first_round[1]) - float(first_round[0]) < float(first_round[2]) - float(first_round[1])
+	assert_eq([sizes, shape_ok, distinct.size(), heartbeat_like], [[3, 4, 5], true, 3, true], "three different rounds of 3, 4 and 5 beats, well spaced, the first like a heartbeat")
+	assert_true(beat.MIN_BEAT_GAP >= 0.4 and beat.TIMING_WINDOW >= 0.35 and beat.TIMING_WINDOW <= 0.45, "the spacing and the error window are the agreed constants")
+	assert_eq([beat.fa_digits(12), beat.fa_digits(3)], ["۱۲", "۳"], "round numbers are written in Persian digits")
+	assert_true(is_equal_approx(beat.ecg_wave(0.3), 1.0) and beat.ecg_wave(0.9) == 0.0, "the heartbeat line has a sharp peak and a flat rest")
+	assert_true(beat.INPUT_TEXT.contains("Space") and beat.INPUT_TEXT.contains("کلیک") and beat.INPUT_TEXT.contains("سریع"), "the hint tells the player to tap quickly with Space or a click")
+
+	# The timeline: dots spaced like the time between the beats.
+	assert_true(is_equal_approx(beat.timeline_x(0.0), beat.TIMELINE_X_FROM) and is_equal_approx(beat.timeline_x(beat.TIMELINE_SPAN), beat.TIMELINE_X_TO), "the timeline runs from its first to its last x")
+	assert_true(is_equal_approx((beat.timeline_x(1.0) - beat.timeline_x(0.0)) * 2.0, beat.timeline_x(2.0) - beat.timeline_x(0.0)), "double the time is double the distance on the timeline")
+
+	# The judge: pure, no real time. Only the spacing from the first press counts.
+	var pattern: Array = [0.0, 0.5, 1.6]
+	assert_eq([beat.judge(pattern, _beat_presses(pattern, 0.0)), beat.judge(pattern, _beat_presses(pattern, 123.4))], [true, true], "a perfect repeat is right, wherever the first press comes")
+	assert_eq(beat.first_error(pattern, _beat_presses(pattern, 0.0)), -1, "a right repeat has no wrong press")
+	var late: Array = _beat_presses(pattern, 0.0)
+	late[2] = float(late[2]) + beat.TIMING_WINDOW - 0.05
+	assert_true(beat.judge(pattern, late), "a press inside the error window is still right")
+	late[2] = float(late[2]) + 0.1
+	assert_eq([beat.judge(pattern, late), beat.first_error(pattern, late)], [false, 2], "a press outside the window is wrong, and the judge says which one")
+	var early: Array = _beat_presses(pattern, 0.0)
+	early[1] = float(early[1]) - beat.TIMING_WINDOW - 0.05
+	assert_eq([beat.judge(pattern, early), beat.first_error(pattern, early)], [false, 1], "a press that comes too early is wrong too")
+	var fewer: Array = _beat_presses(pattern, 0.0)
+	fewer.pop_back()
+	var extra: Array = _beat_presses(pattern, 0.0)
+	extra.append(5.0)
+	assert_eq([beat.first_error(pattern, fewer), beat.first_error(pattern, extra), beat.first_error(pattern, [])], [2, 3, 0], "a missing, an extra or no press at all is wrong")
+
+	# The pattern plays: every beat is lit exactly while it pulses.
+	beat.reset()
+	assert_eq([beat.active, beat.phase == beat.PHASE_SHOW, beat.round_index, beat.ecg_visible()], [true, true, 0, false], "a fresh puzzle starts by showing round one, without the heartbeat line")
+	var lit_ok := true
+	for r in 3:
+		var round_offsets: Array = beat.offsets_of(r)
+		for i in round_offsets.size():
+			var start: float = float(round_offsets[i])
+			if beat.lit_beat(r, start) != i or beat.lit_beat(r, start + beat.PULSE_TIME + 0.01) != -1 or beat.lit_beat(r, start - 0.01) != -1:
+				lit_ok = false
+	assert_true(lit_ok, "every beat of every round is lit exactly while it pulses")
+	assert_eq([beat.press(), beat.presses.size()], [false, 0], "tapping while the pattern plays does nothing")
+	_beat_to_input(beat)
+	assert_eq([beat.phase == beat.PHASE_INPUT, beat.message], [true, beat.INPUT_TEXT], "after the pattern the puzzle waits for the player")
+
+	# A mistake: the same round again, same pattern, with a message; the taps
+	# on the timeline are green where right and red where wrong.
+	var round_offsets0: Array = beat.offsets_of(0).duplicate()
+	var shifted: Array = round_offsets0.duplicate()
+	shifted[1] = float(shifted[1]) + 0.5
+	_beat_play(beat, shifted)
+	assert_eq([beat.phase == beat.PHASE_BAD, mistakes[0], beat.round_index, beat.message], [true, 1, 0, beat.BAD_TEXT], "a wrong repeat is a mistake with a message, nothing more")
+	assert_eq([beat.press_ok(0), beat.press_ok(1), beat.press_ok(2)], [true, false, true], "the taps are green where they fall right and red where they do not")
+	beat.step(beat.BAD_PAUSE + 0.01)
+	assert_eq([beat.phase == beat.PHASE_SHOW, beat.round_index, beat.offsets_of(0), beat.presses.size()], [true, 0, round_offsets0, 0], "the same round starts again from the beginning with the same pattern")
+
+	# Round one cleared: story line, no heartbeat line yet, then round two.
+	_beat_clear_round(beat)
+	assert_eq([beat.phase == beat.PHASE_OK, cleared, beat.story_text, done_count[0]], [true, [0], beat.STORY_LINES[0], 0], "round one cleared shows the first story line")
+	assert_eq([beat.round_index, beat.ecg_visible()], [0, false], "the heartbeat line is not there before round two")
+	beat.step(beat.OK_PAUSE + beat.STORY_TIME + 0.01)
+	assert_eq([beat.phase == beat.PHASE_SHOW, beat.round_index, beat.ecg_visible(), beat.story_text, beat.offsets_of(1).size()], [true, 1, true, "", 4], "round two shows the heartbeat line and a longer pattern")
+
+	# Giving up halfway is a mistake; waiting before the first tap only replays.
+	_beat_to_input(beat)
+	beat.press()
+	beat.step(beat.STALL_LIMIT + 0.1)
+	assert_eq([beat.phase == beat.PHASE_BAD, mistakes[0]], [true, 2], "stopping halfway through the pattern is a mistake")
+	beat.step(beat.BAD_PAUSE + 0.01)
+	_beat_to_input(beat)
+	beat.step(beat.IDLE_REPLAY + 0.1)
+	assert_eq([beat.phase == beat.PHASE_SHOW, mistakes[0], beat.round_index], [true, 2, 1], "no tap at all only replays the pattern, no mistake")
+
+	# Only the moment of the tap counts, not how long the key is held; each
+	# tap lights the core.
+	_beat_to_input(beat)
+	var hold := InputEventAction.new()
+	hold.action = "ui_accept"
+	hold.pressed = true
+	beat._gui_input(hold)
+	assert_eq([beat.presses.size(), beat.glow], [1, 1.0], "a tap is counted when the key goes down and lights the core")
+	beat.step(0.8)
+	hold.pressed = false
+	beat._gui_input(hold)
+	assert_eq([beat.presses.size(), beat.phase == beat.PHASE_INPUT], [1, true], "holding the key longer makes no difference and releasing adds no tap")
+	beat.step(beat.STALL_LIMIT + 0.1)
+	beat.step(beat.BAD_PAUSE + 0.01)
+
+	# Round two, then round three: the last one finishes the puzzle once.
+	_beat_clear_round(beat)
+	assert_eq([beat.phase == beat.PHASE_OK, cleared, beat.story_text], [true, [0, 1], beat.STORY_LINES[1]], "round two cleared shows the second story line")
+	beat.step(beat.OK_PAUSE + beat.STORY_TIME + 0.01)
+	assert_eq([beat.round_index, beat.offsets_of(2).size()], [2, 5], "round three is the longest")
+	_beat_clear_round(beat)
+	assert_eq([done_count[0], beat.locked, beat.phase == beat.PHASE_DONE, cleared], [1, true, true, [0, 1, 2]], "round three emits completed once and locks the puzzle")
+	assert_eq(beat.press(), false, "a finished puzzle ignores the player")
+	beat.step(30.0)
+	assert_eq([done_count[0], beat.phase == beat.PHASE_DONE], [1, true], "time passing never completes it twice")
+
+	# Real input events: Space / Enter (ui_accept) and the left mouse button.
+	beat.reset()
+	_beat_to_input(beat)
+	var right_click := InputEventMouseButton.new()
+	right_click.button_index = MOUSE_BUTTON_RIGHT
+	right_click.pressed = true
+	beat._gui_input(right_click)
+	right_click.pressed = false
+	beat._gui_input(right_click)
+	assert_eq(beat.presses.size(), 0, "the right mouse button does nothing")
+	_beat_play(beat, beat.offsets_of(0), true)
+	assert_eq([beat.phase == beat.PHASE_OK, cleared.size()], [true, 4], "ui_accept and the left mouse button play the pattern")
+	assert_eq([beat.focus_mode, beat.mouse_filter], [Control.FOCUS_ALL, Control.MOUSE_FILTER_STOP], "the puzzle takes keyboard focus and the mouse")
+
+	# Source checks.
+	var labels: Array = beat.find_children("*", "Label", true, false)
+	var rtl := 0
+	for l in labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			rtl += 1
+	assert_eq([labels.size(), rtl], [3, 3], "the puzzle's labels are explicit RTL")
+	var src: String = FileAccess.get_file_as_string(BEAT_SCRIPT_PATH)
+	var first_func: int = src.find("\nfunc ")
+	var on_top: Array = []
+	for const_name in ["const ROUND_PATTERNS", "const MIN_BEAT_GAP", "const TIMING_WINDOW", "const STORY_LINES"]:
+		var at: int = src.find(const_name)
+		on_top.append(at >= 0 and at < first_func)
+	assert_eq(on_top, [true, true, true, true], "the patterns, spacing, error window and story lines are constants at the top of the file")
+	var class_names := 0
+	for script_path in NEW_SCRIPTS:
+		if _declares_class_name(script_path):
+			class_names += 1
+	assert_eq(class_names, 0, "the new scripts declare no global class_name")
+	var leaks := 0
+	for script_path in SHARED_SCRIPTS:
+		var text: String = FileAccess.get_file_as_string(script_path)
+		if text.contains("beat_communications") or text.contains("core_console_communications") or text.contains("finale_communications"):
+			leaks += 1
+	assert_eq(leaks, 0, "no shared script references the new puzzle files")
+	beat.queue_free()
+
+
+
+## ---- Puzzle 3: the room flow (locked console, popup, finale, third gate) ---
+func _test_beat_room() -> void:
+	var stray := CharacterBody2D.new()
+	stray.add_to_group("player")
+	root.add_child(stray)
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var player: CharacterBody2D = play.player
+	var console: Node2D = room.get_node("CoreConsole")
+	var gate_panel: Node2D = room.get_node("Panel")
+	var coolant: Node2D = room.get_node("CoolantPanel")
+	var gate1: StaticBody2D = room.get_node("Gate")
+	var gate2: StaticBody2D = room.get_node("Gate2")
+	var gate3: StaticBody2D = room.get_node("Gate3")
+	var shutdown_count := [0]
+	room.core_shutdown.connect(func(): shutdown_count[0] += 1)
+	assert_true(get_first_node_in_group("player") != player, "another player comes first in the group")
+	assert_eq([gate3.collision_layer, gate3.is_open, gate3.gate_rect()], [1, false, room.gate3_rect()], "the third gate starts closed on collision layer 1")
+
+	# Locked: until both earlier puzzles are solved the core only says so.
+	player.global_position = console.global_position + Vector2(0, 30)
+	var denied_count := [0]
+	console.denied.connect(func(): denied_count[0] += 1)
+	console.interact()
+	var bubble: Label = console.get_node("Bubble")
+	assert_eq([denied_count[0], console.popup == null], [1, true], "with no puzzle solved the console emits denied and opens nothing")
+	assert_eq([console.message, bubble.text], [BEAT_LOCKED_TEXT, BEAT_LOCKED_TEXT], "the HUD message and the bubble show that the core is locked")
+	assert_eq([bubble.visible, bubble.text_direction], [get_nodes_in_group("hud").is_empty(), Control.TEXT_DIRECTION_RTL], "the bubble shows only without a HUD and is explicit RTL")
+	# Puzzle 2 alone is not enough (simulated: their own tests solve them for real).
+	coolant.is_solved = true
+	coolant.solved.emit()
+	console.interact()
+	assert_eq([denied_count[0], console.popup == null, play.mission.puzzles_solved, gate2.is_open], [2, true, 1, true], "one solved puzzle still leaves the core locked")
+	gate_panel.is_solved = true
+	gate_panel.solved.emit()
+	assert_eq([console.is_unlocked(), play.mission.puzzles_solved, gate1.is_open], [true, 2, true], "both earlier puzzles solved unlock the core")
+
+	# The third gate is still closed: it stops a walk to the east.
+	var stand: Vector2 = player.global_position
+	player.global_position = SPACE_SPOT
+	player.velocity = Vector2.ZERO
+	await _walk(player, "move_right", 80)
+	assert_true(player.global_position.x < gate3.gate_rect().position.x and player.global_position.x > gate2.gate_rect().end.x, "the closed third gate stops the player, past the open first two")
+	player.global_position = stand
+
+	# Unlocked: the popup opens with the heartbeat puzzle inside.
+	console.interact()
+	var popup: CanvasLayer = console.popup
+	assert_true(popup != null and popup.is_open and paused, "unlocked, the popup opens and the game freezes")
+	assert_eq(popup.current_title, console.POPUP_TITLE, "the popup carries the puzzle title")
+	var popup_labels: Array = popup.find_children("*", "Label", true, false)
+	var popup_rtl := 0
+	for l in popup_labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			popup_rtl += 1
+	assert_eq([popup_labels.size(), popup_rtl], [6, 6], "every label of the open puzzle is explicit RTL")
+	var puzzle: Control = console.beat
+	assert_eq(puzzle.get_parent(), popup.content, "the heartbeat puzzle lives inside the popup content")
+	assert_eq([puzzle.active, puzzle.phase == puzzle.PHASE_SHOW, puzzle.round_index], [true, true, 0], "the puzzle starts active, on round one")
+
+	# Closing without solving resets the progress: round one again, nothing opened.
+	_beat_clear_round(puzzle)
+	puzzle.step(puzzle.OK_PAUSE + puzzle.STORY_TIME + 0.01)
+	assert_eq(puzzle.round_index, 1, "round one cleared moves on to round two")
+	popup.close()
+	assert_eq([popup.is_open, puzzle.active, paused], [false, false, false], "closing stops the puzzle and unfreezes the game")
+	assert_eq([gate3.is_open, play.mission.puzzles_solved, console.is_solved, console.finale == null, console._fresh_needed], [false, 2, false, true, true], "an unsolved close opens nothing and asks for a fresh puzzle")
+	console.interact()
+	assert_eq([popup.is_open, puzzle.round_index, puzzle.presses.size(), console._fresh_needed], [true, 0, 0, false], "opening again starts from round one")
+
+	# The three rounds, for real. Nothing happens until the confirmation ends.
+	for r in 3:
+		assert_eq(puzzle.round_index, r, "round %d is the one being played" % (r + 1))
+		_beat_clear_round(puzzle)
+		if r < 2:
+			puzzle.step(puzzle.OK_PAUSE + puzzle.STORY_TIME + 0.01)
+	assert_true(puzzle.locked and popup.is_confirming(), "the third round starts the confirmation")
+	assert_eq([gate3.is_open, play.mission.puzzles_solved, console.is_solved, console.finale == null], [false, 2, false, true], "nothing opens before the confirmation ends")
+	var cam_base: Vector2 = player.camera.offset
+	popup.step(1.0)
+	var finale: CanvasLayer = console.finale
+	assert_true(finale != null and finale.running, "when the popup closes the finale starts")
+	assert_eq([popup.is_open, paused, console.finale_running()], [false, true, true], "the game stays frozen while the finale plays")
+	assert_eq([gate3.is_open, play.mission.puzzles_solved, console.is_solved, shutdown_count[0]], [false, 2, false, 0], "the mission, the gate and the shutdown wait for the end of the finale")
+	assert_eq(finale.start(null), false, "a running finale cannot be started again")
+	assert_eq(finale.FINAL_MESSAGE, BEAT_FINAL_MESSAGE, "the finale's message is exactly the AI's last sentence")
+
+	# The finale: lights dim, the camera shakes, the message is typed out.
+	finale.step(finale.DIM_TIME * 0.5)
+	assert_true(is_equal_approx(finale.dim_alpha, finale.DIM_ALPHA * 0.5) and finale.visible, "the lights go down gradually")
+	assert_true(finale.shake_offset != Vector2.ZERO and player.camera.offset == cam_base + finale.shake_offset, "the camera shakes")
+	var message: Label = finale.get_node("Message")
+	assert_eq([finale.typed_count, message.visible], [0, false], "no letter is typed while the lights are still going down")
+	finale.step(finale.DIM_TIME * 0.5 + finale.TYPE_DELAY + 0.01)
+	assert_eq([finale.phase == finale.PHASE_TYPE, finale.dim_alpha], [true, finale.DIM_ALPHA], "then the message starts, in the dark")
+	finale.step(finale.TYPE_INTERVAL * 5.0 + 0.005)
+	assert_eq([finale.typed_count, message.visible_characters, message.visible, message.text], [5, 5, true, BEAT_FINAL_MESSAGE], "the message is typed letter by letter")
+	assert_eq(message.text_direction, Control.TEXT_DIRECTION_RTL, "the message label is explicit RTL")
+	finale.step(10.0)
+	assert_eq([finale.typed_count, message.visible_characters, finale.phase == finale.PHASE_HOLD], [BEAT_FINAL_MESSAGE.length(), BEAT_FINAL_MESSAGE.length(), true], "the whole sentence is typed and stays")
+	finale.step(finale.HOLD_TIME + 0.01)
+	assert_true(finale.phase == finale.PHASE_LIGHTS and console.finale_running(), "then the lights come back")
+	finale.step(finale.LIGHTS_TIME * 0.5)
+	assert_true(is_equal_approx(finale.dim_alpha, finale.DIM_ALPHA * 0.5), "the lights come back gradually")
+	finale.step(finale.LIGHTS_TIME)
+
+	# After the finale: solved, third gate open, mission 3/3, core_shutdown.
+	assert_eq([finale.running, finale.visible, paused, player.camera.offset], [false, false, false, cam_base], "the finale ends: the game runs again and the camera is back")
+	assert_eq([console.is_solved, console.finale_running(), shutdown_count[0]], [true, false, 1], "the console is solved and core_shutdown was sent once")
+	assert_eq([gate3.is_open, gate3.collision_layer], [true, 0], "the third gate opens and loses its collision")
+	assert_eq([play.wiring.puzzles_solved(), play.mission.puzzles_solved], [3, 3], "the wiring and the mission count three solved puzzles")
+	assert_eq(play.mission.current_stage(), 1, "three puzzles solved moves the mission on to the towers")
+	console.interact()
+	assert_eq([popup.is_open, console.message], [false, console.DONE_TEXT], "a solved console only says the core is off")
+
+	# All three gates open: the player walks to the far east end.
+	player.global_position = SPACE_SPOT
+	player.velocity = Vector2.ZERO
+	await _walk(player, "move_right", 80)
+	assert_true(player.global_position.x > gate3.gate_rect().end.x + 6.0, "the player walks through all three open gates")
+	stray.queue_free()
+	await _free_play(play)
+
+
+## ---- The destiny board with three objectives ----------------------------
+func _test_board3() -> void:
+	var play: Node2D = await _new_play()
+	var mission: Node = play.mission
+	var board: Control = mission.get("_board")
+	var rows: Array = mission.get_objectives()
+	var ids: Array = []
+	var titles: Array = []
+	var done: Array = []
+	var hints_ok := true
+	for row in rows:
+		ids.append(row["id"])
+		titles.append(row["title"])
+		done.append(row["done"])
+		if str(row["hint"]) == "" or str(row["hint"]).contains("چپ") or str(row["hint"]).contains("راست"):
+			hints_ok = false
+	assert_eq(ids, ["gate_rings", "coolant_circuit", "core_beat"], "the board lists the three objectives in order")
+	assert_eq(titles, ["هم‌ترازی حلقه‌های دروازه", "مدار خنک‌کننده", "ضرب‌آهنگ هسته"], "the three objective titles")
+	assert_eq([done, hints_ok], [[false, false, false], true], "nothing is done at the start and the hints say what to do, not how to solve")
+	assert_eq(board.objectives(), rows, "the board shows what the mission reports")
+	var room: Node2D = play.room
+	room.get_node("Panel").solved.emit()
+	assert_eq([mission.get_objectives()[0]["done"], mission.get_objectives()[1]["done"], mission.get_objectives()[2]["done"]], [true, false, false], "solving the gate panel ticks the first objective")
+	room.get_node("CoolantPanel").solved.emit()
+	assert_eq([mission.get_objectives()[0]["done"], mission.get_objectives()[1]["done"], mission.get_objectives()[2]["done"]], [true, true, false], "solving the coolant panel ticks the second objective")
+	room.get_node("CoreConsole").solved.emit()
+	var final_rows: Array = mission.get_objectives()
+	assert_eq([final_rows[0]["done"], final_rows[1]["done"], final_rows[2]["done"]], [true, true, true], "solving the core console ticks the third objective")
+	assert_eq(mission.get("_done"), {"Panel": true, "CoolantPanel": true, "CoreConsole": true}, "the mission remembers the three solved puzzles by node name")
+	mission._open_board()
+	assert_eq([board.objectives()[0]["done"], board.objectives()[1]["done"], board.objectives()[2]["done"]], [true, true, true], "the open board shows three ticks")
+	assert_eq([board.visible, play.player.input_frozen], [true, true], "the board is open and the player is frozen")
+	await _press_key(KEY_ESCAPE)
+	await create_timer(0.1).timeout
+	assert_eq([board.visible, play.player.input_frozen], [false, false], "Esc closes the board and unfreezes the player")
+	await _press_board_key()
+	assert_eq(board.visible, true, "B opens the board again")
+	mission._close_board()
+	await _free_play(play)

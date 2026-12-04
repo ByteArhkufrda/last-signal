@@ -105,7 +105,7 @@ var inventory: Dictionary = {}
 ## medical_wing player copies (set by the room mission).
 var input_frozen: bool = false
 
-const ITEM_DISPLAY := {"energy_cell": "سلول انرژی", "battery": "باتری", "fuse": "فیوز", "keycard": "کارت دسترسی"}
+const ITEM_DISPLAY := {"energy_cell": "سلول انرژی", "battery": "باتری", "fuse": "فیوز", "keycard": "کارت دسترسی", "coolant_chip": "تراشه‌ی خنک‌کننده"}
 
 ## Nearest interactable in range right now (null when none).
 var _current_interactable: Node = null

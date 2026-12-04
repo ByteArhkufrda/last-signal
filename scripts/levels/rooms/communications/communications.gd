@@ -25,25 +25,43 @@ const WORLD_SIZE := Vector2(1280, 720) * MAP_SCALE
 const KEYCARD_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/keycard_communications.tscn")
 const PANEL_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/panel_communications.tscn")
 const GATE_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/gate_communications.tscn")
+const CHIP_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/chip_communications.tscn")
+const COOLANT_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/coolant_communications.tscn")
+const CORE_CONSOLE_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/core_console_communications.tscn")
 const ROOM_KEY := "communications"
 const AREA_NAME := "محوطه‌ی مخابرات"
 ## Standalone spawn (world px): the room-rect centre (verified walkable);
 ## the corridor's spawn is the canonical SPAWN (520, 350) x 3.
 const SPAWN := Vector2(1110, 352) * MAP_SCALE
-## Gate-ring puzzle (port step 1), standalone only like the other room
-## content. Everything is an offset (world px) from SPAWN, which sits in
-## the middle of the main hall. The checks in test_rooms_communications.gd
-## keep each spot inside the floor polygon, 40+ px from every wall and
-## 100+ px from the others, and reachable before the gate opens.
-## - keycard: south-west of the spawn, near the open west side;
-## - panel: north of the spawn, 65 px west of the gate bar;
-## - gate: a full-height bar that closes the east end of the hall (it
-##   overshoots the walls a little, so nothing slips past its ends). The
-##   west side stays open: the room can always be entered and left.
+## The room's puzzles (port steps 1 and 2), standalone only like the other
+## room content. Everything is an offset (world px) from SPAWN, which sits
+## in the middle of the main hall. The checks in
+## test_rooms_communications.gd keep each spot inside the floor polygon,
+## 40+ px from every wall and from the gate bars, 100+ px from the other
+## spots, and reachable from the west entrance while the gates are closed.
+## - keycard (puzzle 1): south-west of the spawn, near the open west side;
+## - panel (puzzle 1): north of the spawn;
+## - chip (puzzle 2, hidden, a radar pulse reveals it): far south;
+## - coolant panel (puzzle 2): north-west;
+## - core console (puzzle 3 and the finale): west of the spawn, the middle
+##   of the hall.
+## The three gates are full-height bars one behind the other at the east
+## end of the hall (they overshoot the walls a little, so nothing slips
+## past their ends); every spot above stands west of the first one. The
+## west side stays open: the room can always be entered and left.
 const KEYCARD_OFFSET := Vector2(-150, 130)
 const PANEL_OFFSET := Vector2(35, -150)
+const CHIP_OFFSET := Vector2(10, 234)
+const COOLANT_OFFSET := Vector2(-130, -156)
+const CORE_CONSOLE_OFFSET := Vector2(-80, 0)
 const GATE_OFFSET := Vector2(100, 12)
+const GATE2_OFFSET := Vector2(135, 12)
+const GATE3_OFFSET := Vector2(170, 12)
 const GATE_SIZE := Vector2(16, 636)
+
+## Sent once when the core console's finale is over (the third gate opens
+## with it).
+signal core_shutdown
 
 ## Set by the launcher for standalone play.
 var standalone: bool = false
@@ -57,15 +75,26 @@ func _ready() -> void:
 	if standalone:
 		_build_doors()
 		_build_gate_puzzle()
+		_build_coolant_puzzle()
+		_build_core_console()
 
 
 func spawn_world() -> Vector2:
 	return SPAWN
 
 
-## Where the gate bar stands (world px).
+## Where the first gate bar stands (world px).
 func gate_rect() -> Rect2:
 	return Rect2(SPAWN + GATE_OFFSET - GATE_SIZE * 0.5, GATE_SIZE)
+
+
+## The second and the third gate bar.
+func gate2_rect() -> Rect2:
+	return Rect2(SPAWN + GATE2_OFFSET - GATE_SIZE * 0.5, GATE_SIZE)
+
+
+func gate3_rect() -> Rect2:
+	return Rect2(SPAWN + GATE3_OFFSET - GATE_SIZE * 0.5, GATE_SIZE)
 
 
 ## Bounding box of this room's floor polygon(s), in world px (camera limits).
@@ -127,11 +156,7 @@ func _build_walls() -> void:
 ## gate-ring puzzle. Solving the panel opens the gate (the wiring counts
 ## the puzzle in the mission; the mission ticks its board row).
 func _build_gate_puzzle() -> void:
-	var gate: StaticBody2D = GATE_SCENE.instantiate()
-	gate.name = "Gate"
-	gate.size = GATE_SIZE
-	gate.position = gate_rect().get_center()
-	add_child(gate)
+	var gate: StaticBody2D = _make_gate("Gate", gate_rect())
 	var keycard: Node2D = KEYCARD_SCENE.instantiate()
 	keycard.name = "Keycard"
 	keycard.position = SPAWN + KEYCARD_OFFSET
@@ -141,6 +166,50 @@ func _build_gate_puzzle() -> void:
 	panel.position = SPAWN + PANEL_OFFSET
 	add_child(panel)
 	panel.solved.connect(func() -> void: gate.open())
+
+
+## A gate bar of the hall, closed, on collision layer 1.
+func _make_gate(gate_name: String, rect: Rect2) -> StaticBody2D:
+	var gate: StaticBody2D = GATE_SCENE.instantiate()
+	gate.name = gate_name
+	gate.size = GATE_SIZE
+	gate.position = rect.get_center()
+	add_child(gate)
+	return gate
+
+
+## Standalone only: the hidden chip, the coolant panel and the second gate
+## of the coolant circuit. Solving the panel opens the second gate.
+func _build_coolant_puzzle() -> void:
+	var gate: StaticBody2D = _make_gate("Gate2", gate2_rect())
+	var chip: Node2D = CHIP_SCENE.instantiate()
+	chip.name = "CoolantChip"
+	chip.position = SPAWN + CHIP_OFFSET
+	add_child(chip)
+	var panel: Node2D = COOLANT_SCENE.instantiate()
+	panel.name = "CoolantPanel"
+	panel.position = SPAWN + COOLANT_OFFSET
+	add_child(panel)
+	panel.solved.connect(func() -> void: gate.open())
+
+
+## Standalone only: the core console and the third gate. The console needs
+## the gate panel and the coolant panel solved; when its finale is over the
+## third gate opens and the room sends core_shutdown.
+func _build_core_console() -> void:
+	var gate: StaticBody2D = _make_gate("Gate3", gate3_rect())
+	var console: Node2D = CORE_CONSOLE_SCENE.instantiate()
+	console.name = "CoreConsole"
+	console.position = SPAWN + CORE_CONSOLE_OFFSET
+	add_child(console)
+	console.add_requirement(get_node("Panel"))
+	console.add_requirement(get_node("CoolantPanel"))
+	console.solved.connect(_on_core_console_solved.bind(gate))
+
+
+func _on_core_console_solved(gate: StaticBody2D) -> void:
+	gate.open()
+	core_shutdown.emit()
 
 
 ## Standalone only: this room's door copies seal its doorway(s).
