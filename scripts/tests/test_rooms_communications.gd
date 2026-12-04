@@ -1,7 +1,8 @@
 extends SceneTree
-## Communications room, port steps 1 and 2: the gate-ring puzzle, the
-## coolant circuit with its hidden chip, the core heartbeat with the finale,
-## the three gates and the destiny board. Run: godot --headless --path . --script res://scripts/tests/test_rooms_communications.gd
+## Communications room, port steps 1-3: the gate-ring puzzle, the coolant
+## circuit with its hidden chip, the core heartbeat with the finale, the
+## three gates, the three crew logs, the AI's broken-off messages and the
+## destiny board. Run: godot --headless --path . --script res://scripts/tests/test_rooms_communications.gd
 ## Exit 0 = all checks pass.
 ##
 ## Parts: (1) placement: keycard, panel and gate inside the floor polygon,
@@ -21,6 +22,8 @@ const POPUP_SCENE_PATH := "res://scenes/levels/rooms/communications/popup_commun
 const POPUP_SCRIPT_PATH := "res://scripts/levels/rooms/communications/popup_communications.gd"
 const PAUSE_MENU_SCENE_PATH := "res://scenes/ui/pause_menu.tscn"
 const NEW_SCRIPTS := [
+	"res://scripts/levels/rooms/communications/log_communications.gd",
+	"res://scripts/levels/rooms/communications/glitch_communications.gd",
 	"res://scripts/levels/rooms/communications/pipes_communications.gd",
 	"res://scripts/levels/rooms/communications/coolant_communications.gd",
 	"res://scripts/levels/rooms/communications/chip_communications.gd",
@@ -39,7 +42,7 @@ const SHARED_SCRIPTS := [
 	"res://scripts/ui/pause_menu.gd", "res://scripts/ui/hud.gd",
 	"res://scripts/characters/player.gd", "res://scripts/systems/mission.gd",
 ]
-const NEW_NAMES := ["popup_communications", "rings_communications", "panel_communications", "keycard_communications", "gate_communications", "destiny_board_communications", "pipes_communications", "coolant_communications", "chip_communications", "beat_communications", "core_console_communications", "finale_communications"]
+const NEW_NAMES := ["popup_communications", "rings_communications", "panel_communications", "keycard_communications", "gate_communications", "destiny_board_communications", "pipes_communications", "coolant_communications", "chip_communications", "beat_communications", "core_console_communications", "finale_communications", "log_communications", "glitch_communications"]
 
 ## Spawn (world px): (1110, 352) image x 3.
 const SPAWN := Vector2(3330, 1056)
@@ -63,6 +66,17 @@ const BEAT_SCRIPT_PATH := "res://scripts/levels/rooms/communications/beat_commun
 const BEAT_LOCKED_TEXT := "هسته قفل است"
 const BEAT_FINAL_MESSAGE := "اگر می‌خواهی انسان‌ها در امان بمانند، پیام را ارسال نکن."
 const SPACE_SPOT := Vector2(3400, 1056)
+const LOG_TITLES := ["لاگ خدمه — ناهنجاری", "لاگ هوش مرکزی", "پیام آخر خدمه"]
+const LOG_TEXTS := [
+	"ناهنجاری آروم شده. یه ضربان داره: دو تا نزدیک هم، بعد یه مکث. هوش مرکزی می‌گه داره یه چیزی رو ازش جدا می‌کنه. هر دفعه نزدیک‌تر می‌شیم، ضربانش واضح‌تر می‌شه.",
+	"گزارش هوش مرکزی: موضوع داخل سفینه پیدا شد. بیرون نیست، همین‌جاست. نباید به زمین برسه. دارم مسیرها رو می‌بندم.",
+	"یه نور شدید بود. بعدش همه‌جا ساکت شد. بقیه... نیستن. ولی هنوز یه ضربان می‌شنوم. خیلی نزدیکه.",
+]
+const GLITCH_TEXTS := [
+	"دروازه… قفله… برگرد… بر… [قطع شد]",
+	"خنک‌کننده… بسته‌ست… هسته… داغ می‌شه… نذار… [قطع شد]",
+	"نباید… نباید… ضربان… گوش نکن… [قطع شد]",
+]
 const GATE_DENIED_TEXT := "کارت دسترسی لازم است"
 const POPUP_CONFIRM_TIME := 0.6
 const POPUP_ESC := ["ui_cancel", "pause"]
@@ -111,6 +125,9 @@ func _run() -> void:
 	await _test_beat_puzzle()
 	await _test_beat_room()
 	await _test_board3()
+	await _test_layout3()
+	await _test_logs()
+	await _test_glitch()
 	print("test_rooms_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -1656,3 +1673,220 @@ func _test_board3() -> void:
 	assert_eq(board.visible, true, "B opens the board again")
 	mission._close_board()
 	await _free_play(play)
+
+
+## ---- Port step 3: the three crew logs ------------------------------------
+func _test_layout3() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var logs: Array = []
+	for i in 3:
+		logs.append(room.get_node_or_null("CrewLog%d" % (i + 1)))
+	assert_true(not _any_null(logs), "the standalone room builds three crew logs")
+	if _any_null(logs):
+		await _free_play(play)
+		return
+	var others: Array = []
+	for node_name in ["Keycard", "Panel", "CoolantChip", "CoolantPanel", "CoreConsole"]:
+		others.append(room.get_node(node_name))
+	var rects: Array = [room.gate_rect(), room.gate2_rect(), room.gate3_rect()]
+	var floor_ok := true
+	var wall_ok := true
+	var apart_ok := true
+	var gate_ok := true
+	var spawn_ok := true
+	for i in 3:
+		var p: Vector2 = (logs[i] as Node2D).position
+		if p != SPAWN + (room.LOG_OFFSETS[i] as Vector2):
+			floor_ok = false
+		if not _in_floor(p) or _in_hole(p):
+			floor_ok = false
+		if _wall_distance(p) < SAFE_WALL:
+			wall_ok = false
+		if p.distance_to(SPAWN) < 60.0:
+			spawn_ok = false
+		for other in others:
+			if p.distance_to((other as Node2D).position) < MIN_APART:
+				apart_ok = false
+		for j in range(i + 1, 3):
+			if p.distance_to((logs[j] as Node2D).position) < MIN_APART:
+				apart_ok = false
+		for rect in rects:
+			if (rect as Rect2).grow(SAFE_WALL).has_point(p):
+				gate_ok = false
+	assert_true(floor_ok, "the logs stand at their offsets from the spawn, inside the floor polygon")
+	assert_eq([wall_ok, spawn_ok], [true, true], "every log keeps %d px from every wall and is off the spawn point" % int(SAFE_WALL))
+	assert_eq([apart_ok, gate_ok], [true, true], "every log is %d px from every other spot and %d px from every gate bar" % [int(MIN_APART), int(SAFE_WALL)])
+	var groups_ok := true
+	for crew_log in logs:
+		if not crew_log.is_in_group("interactable") or crew_log.is_in_group("puzzles") or crew_log.is_in_group("hidden"):
+			groups_ok = false
+	assert_true(groups_ok, "the logs are interactable, not puzzles or hidden objects")
+	assert_eq([_count_in_subtree("puzzles", room), _count_in_subtree("hidden", room)], [3, 1], "the logs do not change the puzzle or hidden-object count")
+	assert_eq(_count_in_subtree("interactable", room), 7, "the room holds seven interactables at the start (keycard, two panels, the console, three logs; the hidden chip is not one yet)")
+	await _free_play(play)
+	# Reachable from the spawn with all three gates closed.
+	var room2: Node2D = ROOM_SCENE.instantiate()
+	room2.standalone = true
+	root.add_child(room2)
+	await process_frame
+	var grid: Dictionary = _walk_grid()
+	var closed: Dictionary = _reach_many(grid, [room2.gate_rect(), room2.gate2_rect(), room2.gate3_rect()])
+	var reach_ok := true
+	for offset in room2.LOG_OFFSETS:
+		if not closed.has(_cell_of(grid, SPAWN + (offset as Vector2))):
+			reach_ok = false
+	assert_true(reach_ok, "all three logs are reachable from the spawn while the gates are closed")
+	room2.queue_free()
+	await process_frame
+
+
+func _test_logs() -> void:
+	var stray := CharacterBody2D.new()
+	stray.add_to_group("player")
+	root.add_child(stray)
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var logs: Array = []
+	for i in 3:
+		logs.append(room.get_node("CrewLog%d" % (i + 1)))
+	var read_counts: Array = []
+	room.crew_log_read.connect(func(count): read_counts.append(count))
+
+	# Content: exactly the agreed texts, story only, no clue to solve anything.
+	assert_eq([room.LOG_TITLES, room.LOG_TEXTS], [LOG_TITLES, LOG_TEXTS], "the room carries exactly the agreed titles and texts")
+	assert_eq([room.LOG_TEXTS.size(), room.LOG_TITLES.size(), room.LOG_OFFSETS.size()], [3, 3, 3], "three logs, each with a title, a text and a place")
+	var prefix_ok := true
+	var spoiler_free := true
+	var distinct := {}
+	for text in room.LOG_TEXTS:
+		if str(text).begins_with("می ") or str(text).contains(" می "):
+			prefix_ok = false
+		if str(text).contains("پیام را ارسال نکن") or str(text).contains("[قطع شد]"):
+			spoiler_free = false
+		distinct[str(text)] = true
+	assert_eq([prefix_ok, spoiler_free, distinct.size()], [true, true, 3], "no log uses a plain-space می prefix, gives the finale away, and the logs differ")
+	assert_eq([room.LOG_TEXTS[0].contains("نزدیک") and room.LOG_TEXTS[0].contains("مکث"), room.LOG_TEXTS[1].contains("نباید به زمین برسه"), room.LOG_TEXTS[2].contains("ضربان")], [true, true, true], "the logs follow the story: the rhythm, the AI's report, the last message")
+	assert_eq(room.logs_read, 0, "no log is read at the start")
+
+	# Reading: the popup opens with the title and the text, explicit RTL.
+	logs[0].interact()
+	var popup: CanvasLayer = logs[0].popup
+	assert_true(popup != null and popup.is_open and paused, "E opens the log in the popup and the game freezes")
+	assert_eq([popup.current_title, logs[0].text_label.text], [LOG_TITLES[0], LOG_TEXTS[0]], "the popup shows the log's title and text")
+	var popup_labels: Array = popup.find_children("*", "Label", true, false)
+	var popup_rtl := 0
+	for l in popup_labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			popup_rtl += 1
+	assert_eq([popup_labels.size(), popup_rtl, logs[0].close_button.text_direction], [4, 4, Control.TEXT_DIRECTION_RTL], "every label and the close button of the open log are explicit RTL")
+	assert_eq([logs[0].text_label.get_parent(), logs[0].close_button.get_parent()], [popup.content, popup.content], "the text and the button live inside the popup content")
+	assert_eq([logs[0].was_read, room.logs_read, read_counts], [true, 1, [1]], "the first reading is counted once")
+	logs[0].close_button.pressed.emit()
+	assert_eq([popup.is_open, paused], [false, false], "the close button closes the log and unfreezes the game")
+	logs[0].interact()
+	popup.close()
+	logs[0].interact()
+	popup.close()
+	assert_eq([room.logs_read, read_counts], [1, [1]], "reading the same log again never counts twice")
+	for i in [1, 2]:
+		logs[i].interact()
+		assert_eq([logs[i].popup.current_title, logs[i].text_label.text], [LOG_TITLES[i], LOG_TEXTS[i]], "log %d opens with its own title and text" % (i + 1))
+		logs[i].popup.close()
+	assert_eq([room.logs_read, read_counts], [3, [1, 2, 3]], "each of the three logs is counted once, in order")
+	assert_eq([play.mission.puzzles_solved, play.wiring.puzzles_solved()], [0, 0], "reading logs solves nothing")
+	assert_eq([_count_in_subtree("puzzles", room), play.mission.get_objectives()[0]["done"]], [3, false], "reading logs ticks no objective")
+
+	# Source checks: constants at the top, no global class names, no leaks.
+	var room_src: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/communications/communications.gd")
+	var first_func: int = room_src.find("\nfunc ")
+	var on_top: Array = []
+	for const_name in ["const LOG_OFFSETS", "const LOG_TITLES", "const LOG_TEXTS"]:
+		var at: int = room_src.find(const_name)
+		on_top.append(at >= 0 and at < first_func)
+	assert_eq(on_top, [true, true, true], "the log places, titles and texts are constants at the top of the room file")
+	var class_names := 0
+	for script_path in NEW_SCRIPTS:
+		if _declares_class_name(script_path):
+			class_names += 1
+	assert_eq(class_names, 0, "the new scripts declare no global class_name")
+	var leaks := 0
+	for script_path in SHARED_SCRIPTS:
+		var text: String = FileAccess.get_file_as_string(script_path)
+		for new_name in ["log_communications", "glitch_communications"]:
+			if text.contains(new_name):
+				leaks += 1
+	assert_eq(leaks, 0, "no shared script references the new files")
+	stray.queue_free()
+	await _free_play(play)
+
+
+## ---- Port step 3: the AI's broken-off messages ----------------------------
+func _test_glitch() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var player: CharacterBody2D = play.player
+	var gate_panel: Node2D = room.get_node("Panel")
+	var coolant: Node2D = room.get_node("CoolantPanel")
+	var console: Node2D = room.get_node("CoreConsole")
+	player.inventory["keycard"] = 1
+	player.inventory["coolant_chip"] = 1
+	var puzzles: Array = [gate_panel, coolant, console]
+	var texts: Array = []
+	var shown_ok := true
+	var text_ok := true
+	var once_ok := true
+	var rtl_ok := true
+	var clean_ok := true
+	for n in puzzles.size():
+		var puzzle: Node2D = puzzles[n]
+		var before_shown: bool = puzzle.glitch_shown
+		puzzle.interact()
+		if before_shown or not puzzle.popup.is_open or not puzzle.glitch_shown or not puzzle.glitch.running:
+			shown_ok = false
+		if puzzle.glitch.text != GLITCH_TEXTS[n] or puzzle.GLITCH_TEXT != GLITCH_TEXTS[n] or puzzle.message != GLITCH_TEXTS[n]:
+			text_ok = false
+		if puzzle.glitch.layer <= puzzle.popup.layer:
+			shown_ok = false
+		for ch in ["#", "%", "~"]:
+			if puzzle.GLITCH_TEXT.contains(ch):
+				clean_ok = false
+		if not puzzle.GLITCH_TEXT.ends_with("[قطع شد]"):
+			clean_ok = false
+		var banner_labels: Array = puzzle.glitch.find_children("*", "Label", true, false)
+		if banner_labels.size() != 1 or (banner_labels[0] as Label).text_direction != Control.TEXT_DIRECTION_RTL or (banner_labels[0] as Label).text != GLITCH_TEXTS[n]:
+			rtl_ok = false
+		texts.append(puzzle.GLITCH_TEXT)
+		puzzle.glitch.step(puzzle.glitch.SHOW_TIME + 0.1)
+		if puzzle.glitch.running or puzzle.glitch.visible:
+			shown_ok = false
+		puzzle.popup.close()
+		puzzle.interact()
+		if not puzzle.popup.is_open or puzzle.glitch.show_count != 1 or puzzle.glitch.running:
+			once_ok = false
+		puzzle.popup.close()
+		if puzzle == gate_panel or puzzle == coolant:
+			puzzle.is_solved = true
+	assert_eq([shown_ok, rtl_ok], [true, true], "each puzzle shows its message above the popup, in an explicit RTL banner")
+	assert_eq(text_ok, true, "the three messages are exactly the agreed texts")
+	assert_eq([once_ok, clean_ok], [true, true], "the message comes only the first time a puzzle opens, with no censor characters, ending with the cut-off mark")
+	var texts_differ := {}
+	for text in texts:
+		texts_differ[text] = true
+	assert_eq(texts_differ.size(), 3, "the three puzzles have three different messages")
+	await _free_play(play)
+	# The message is not shown when the puzzle refuses to open.
+	var play2: Node2D = await _new_play()
+	var locked_console: Node2D = play2.room.get_node("CoreConsole")
+	locked_console.interact()
+	assert_eq([locked_console.glitch_shown, locked_console.glitch == null], [false, true], "a locked console shows no message")
+	await _free_play(play2)
+
+	# Source checks.
+	var on_top: Array = []
+	for script_path in ["res://scripts/levels/rooms/communications/panel_communications.gd", "res://scripts/levels/rooms/communications/coolant_communications.gd", "res://scripts/levels/rooms/communications/core_console_communications.gd"]:
+		var src: String = FileAccess.get_file_as_string(script_path)
+		var at: int = src.find("const GLITCH_TEXT")
+		on_top.append(at >= 0 and at < src.find("\nfunc "))
+	assert_eq(on_top, [true, true, true], "the corrupted messages are constants at the top of their files")
+	assert_eq(FileAccess.get_file_as_string("res://scripts/levels/rooms/communications/glitch_communications.gd").contains("GARBLE"), false, "the banner no longer knows censor characters")

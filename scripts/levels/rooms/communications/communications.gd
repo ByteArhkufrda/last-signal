@@ -28,6 +28,7 @@ const GATE_SCENE: PackedScene = preload("res://scenes/levels/rooms/communication
 const CHIP_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/chip_communications.tscn")
 const COOLANT_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/coolant_communications.tscn")
 const CORE_CONSOLE_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/core_console_communications.tscn")
+const LOG_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/log_communications.tscn")
 const ROOM_KEY := "communications"
 const AREA_NAME := "محوطه‌ی مخابرات"
 ## Standalone spawn (world px): the room-rect centre (verified walkable);
@@ -58,10 +59,26 @@ const GATE_OFFSET := Vector2(100, 12)
 const GATE2_OFFSET := Vector2(135, 12)
 const GATE3_OFFSET := Vector2(170, 12)
 const GATE_SIZE := Vector2(16, 636)
+## Crew logs (port step 3): three readable logs west of the gates, each
+## 100+ px from every other spot (nothing is within each other's reach).
+## Story only: no clue, nothing to solve. Each counts the first time it is
+## read (logs_read, signal crew_log_read).
+const LOG_OFFSETS := [Vector2(-180, -16), Vector2(-40, 124), Vector2(-40, -226)]
+const LOG_TITLES := ["لاگ خدمه — ناهنجاری", "لاگ هوش مرکزی", "پیام آخر خدمه"]
+const LOG_TEXTS := [
+	"ناهنجاری آروم شده. یه ضربان داره: دو تا نزدیک هم، بعد یه مکث. هوش مرکزی می‌گه داره یه چیزی رو ازش جدا می‌کنه. هر دفعه نزدیک‌تر می‌شیم، ضربانش واضح‌تر می‌شه.",
+	"گزارش هوش مرکزی: موضوع داخل سفینه پیدا شد. بیرون نیست، همین‌جاست. نباید به زمین برسه. دارم مسیرها رو می‌بندم.",
+	"یه نور شدید بود. بعدش همه‌جا ساکت شد. بقیه... نیستن. ولی هنوز یه ضربان می‌شنوم. خیلی نزدیکه.",
+]
 
 ## Sent once when the core console's finale is over (the third gate opens
 ## with it).
 signal core_shutdown
+## Sent the first time each crew log is read, with the count so far.
+signal crew_log_read(count: int)
+
+## Crew logs read so far (each counts once).
+var logs_read: int = 0
 
 ## Set by the launcher for standalone play.
 var standalone: bool = false
@@ -77,6 +94,7 @@ func _ready() -> void:
 		_build_gate_puzzle()
 		_build_coolant_puzzle()
 		_build_core_console()
+		_build_crew_logs()
 
 
 func spawn_world() -> Vector2:
@@ -210,6 +228,25 @@ func _build_core_console() -> void:
 func _on_core_console_solved(gate: StaticBody2D) -> void:
 	gate.open()
 	core_shutdown.emit()
+
+
+## Standalone only: the three crew logs; the room counts each one's first
+## reading.
+func _build_crew_logs() -> void:
+	for i in LOG_OFFSETS.size():
+		var crew_log: Node2D = LOG_SCENE.instantiate()
+		crew_log.name = "CrewLog%d" % (i + 1)
+		crew_log.position = SPAWN + (LOG_OFFSETS[i] as Vector2)
+		crew_log.log_title = LOG_TITLES[i]
+		crew_log.log_text = LOG_TEXTS[i]
+		crew_log.message = LOG_TITLES[i]
+		add_child(crew_log)
+		crew_log.first_read.connect(_on_log_first_read)
+
+
+func _on_log_first_read(_node: Node2D) -> void:
+	logs_read += 1
+	crew_log_read.emit(logs_read)
 
 
 ## Standalone only: this room's door copies seal its doorway(s).
