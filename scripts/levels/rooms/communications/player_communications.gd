@@ -100,7 +100,12 @@ var battery: float = 100.0
 ## Inventory: {item_id: count}.
 var inventory: Dictionary = {}
 
-const ITEM_DISPLAY := {"energy_cell": "سلول انرژی", "battery": "باتری", "fuse": "فیوز"}
+## True while a full-screen panel (the destiny board) is open: movement,
+## E-interact and radar are ignored. Same member as the laboratory and
+## medical_wing player copies (set by the room mission).
+var input_frozen: bool = false
+
+const ITEM_DISPLAY := {"energy_cell": "سلول انرژی", "battery": "باتری", "fuse": "فیوز", "keycard": "کارت دسترسی"}
 
 ## Nearest interactable in range right now (null when none).
 var _current_interactable: Node = null
@@ -137,7 +142,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var input_dir: Vector2 = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var input_dir: Vector2 = Vector2.ZERO if input_frozen else Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var target: Vector2 = compute_target_velocity(input_dir, speed)
 	if input_dir != Vector2.ZERO:
 		velocity = velocity.move_toward(target, acceleration * delta)
@@ -151,8 +156,9 @@ func _physics_process(delta: float) -> void:
 	_prev_position = global_position
 	is_moving = _real_velocity.length() > 10.0
 	_update_stack_turn(delta)
-	_update_interaction()
-	_update_radar(delta)
+	if not input_frozen:
+		_update_interaction()
+		_update_radar(delta)
 	_update_battery(delta)
 	_update_bob(delta)
 	_update_look_ahead(delta)

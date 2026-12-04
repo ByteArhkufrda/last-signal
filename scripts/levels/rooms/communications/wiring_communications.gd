@@ -44,6 +44,9 @@ func puzzles_solved() -> int:
 ## suite because setup landed on the previous test's HUD). Falls back
 ## to the group lookup for level-only tests, where there is no Main.
 func _get_hud() -> CanvasLayer:
+	var own: Node = _root.get_node_or_null("HUD")
+	if own is CanvasLayer:
+		return own
 	var parent: Node = _root.get_parent()
 	if parent != null:
 		var sibling: Node = parent.get_node_or_null("HUD")
@@ -118,7 +121,9 @@ func _on_puzzle_solved(puzzle: Node) -> void:
 	_puzzles_solved += 1
 	_mission.on_puzzle_solved()
 	var tower_name: String = str(puzzle.get("powers_tower"))
-	var tower: StaticBody2D = _root.get_node_or_null(tower_name)
+	var tower: StaticBody2D = null
+	if tower_name != "":
+		tower = _root.find_child(tower_name, true, false) as StaticBody2D
 	if tower != null:
 		tower.power_restored = true
 	_play_sound("chime")
@@ -126,8 +131,13 @@ func _on_puzzle_solved(puzzle: Node) -> void:
 	if hud != null:
 		hud.set_puzzles_solved(_puzzles_solved, PUZZLE_TOTAL)
 		hud.set_objective(_mission.current_text())
-		var display: String = tower.tower_name if tower != null else tower_name
-		hud.show_message("پازل حل شد! برق %s وصل شد." % display)
+		# A puzzle that powers no tower (the gate panel) brings its own text.
+		var done_text: Variant = puzzle.get("solved_message")
+		if tower == null and done_text != null:
+			hud.show_message(str(done_text))
+		else:
+			var display: String = tower.tower_name if tower != null else tower_name
+			hud.show_message("پازل حل شد! برق %s وصل شد." % display)
 	_update_stage_hint()
 
 

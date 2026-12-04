@@ -1,0 +1,201 @@
+extends Node2D
+## Last Signal — communications gate panel (puzzle 1, port step 1).
+##
+## The panel in the room: E next to it opens the popup with the gate-ring
+## puzzle (rings_communications.gd). It needs the access card: the player's
+## inventory must hold REQUIRED_ITEM ("keycard", for now a card lying in
+## the room, later the laboratory card from a teammate's inventory).
+## Without it the panel only says "کارت دسترسی لازم است".
+##
+## Solving the puzzle emits `solved` (the wiring counts it in the mission
+## through the group "puzzles"); the room then opens the gate.
+##
+## Same interactable interface as the other rooms' consoles: group
+## "interactable", interact_label / interact() / set_highlighted(), and an
+## `interacted` signal with `message` for the wiring's HUD message. The
+## standalone launcher has no HUD, so without one the panel also shows the
+## message in a small bubble above itself.
+##
+## Closing the popup without solving gives a fresh scramble next time
+## (the popup base's progress_reset); solving is final.
+
+signal solved
+signal interacted(node: Node2D)
+signal denied
+
+const POPUP_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/popup_communications.tscn")
+const RINGS_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/rings_communications.gd")
+const REQUIRED_ITEM := "keycard"
+const POPUP_TITLE := "هم‌ترازی حلقه‌های دروازه"
+const DENIED_TEXT := "کارت دسترسی لازم است"
+const DONE_TEXT := "دروازه باز است"
+const SOLVED_LABEL := "پنل فعال است"
+const BUBBLE_TIME := 2.5
+const BUBBLE_SIZE := Vector2(150, 20)
+const BUBBLE_OFFSET := Vector2(-75, -36)
+const BUBBLE_FONT_SIZE := 11
+const BUBBLE_BG := Color(0.05, 0.07, 0.1, 0.9)
+const BUBBLE_COLOR := Color(1.0, 0.85, 0.5)
+const LIGHT_OFF_COLOR := Color(0.9, 0.2, 0.2)
+const LIGHT_ON_COLOR := Color(0.2, 0.9, 0.3)
+## The world is 3x the old room scale: the 16x16 panel sprite and its
+## status light are drawn this much bigger.
+const SPRITE_SCALE := 2.0
+const LIGHT_RECT := Rect2(3, -6, 4, 4)
+
+@export var interact_label: String = "استفاده از پنل دروازه"
+## Text the wiring shows in the HUD after `interacted`.
+@export var message: String = DENIED_TEXT
+## The wiring reads these two when the puzzle is solved (group "puzzles").
+@export var powers_tower: String = ""
+@export var solved_message: String = "پازل حل شد! دروازه‌ی هسته باز شد."
+
+var is_solved: bool = false
+var popup: CanvasLayer = null
+var rings: Control = null
+var bubble_left: float = 0.0
+
+var _fresh_needed: bool = true
+var _light: Polygon2D = null
+var _bubble: Label = null
+
+
+func _ready() -> void:
+	var sprite := get_node_or_null("Sprite2D") as Sprite2D
+	if sprite != null:
+		sprite.scale = Vector2.ONE * SPRITE_SCALE
+	var light_rect := Rect2(LIGHT_RECT.position * SPRITE_SCALE, LIGHT_RECT.size * SPRITE_SCALE)
+	_light = Polygon2D.new()
+	_light.name = "Light"
+	_light.polygon = PackedVector2Array([light_rect.position, Vector2(light_rect.end.x, light_rect.position.y), light_rect.end, Vector2(light_rect.position.x, light_rect.end.y)])
+	_light.color = LIGHT_OFF_COLOR
+	add_child(_light)
+	_bubble = Label.new()
+	_bubble.name = "Bubble"
+	_bubble.text_direction = Control.TEXT_DIRECTION_RTL
+	_bubble.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bubble.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bubble.add_theme_font_size_override("font_size", BUBBLE_FONT_SIZE)
+	_bubble.add_theme_color_override("font_color", BUBBLE_COLOR)
+	var style := StyleBoxFlat.new()
+	style.bg_color = BUBBLE_BG
+	style.set_corner_radius_all(3)
+	_bubble.add_theme_stylebox_override("normal", style)
+	_bubble.position = BUBBLE_OFFSET
+	_bubble.size = BUBBLE_SIZE
+	_bubble.z_index = 10
+	_bubble.visible = false
+	add_child(_bubble)
+
+
+## The player of this panel's own scene: the nearest ancestor that holds a
+## player decides, so a stray player elsewhere in the tree (another level
+## that is still loaded) is never mistaken for it. With one player in the
+## game this is simply that player.
+func find_player() -> Node:
+	var players: Array[Node] = get_tree().get_nodes_in_group("player")
+	var scope: Node = get_parent()
+	while scope != null:
+		for candidate in players:
+			if scope.is_ancestor_of(candidate):
+				return candidate
+		scope = scope.get_parent()
+	return null if players.is_empty() else players[0]
+
+
+## True when the player carries the access card.
+func has_card() -> bool:
+	var player: Node = find_player()
+	if player == null:
+		return false
+	var inventory: Variant = player.get("inventory")
+	if not (inventory is Dictionary):
+		return false
+	return int((inventory as Dictionary).get(REQUIRED_ITEM, 0)) > 0
+
+
+func interact() -> void:
+	if is_solved:
+		_say(DONE_TEXT)
+		return
+	if not has_card():
+		_say(DENIED_TEXT)
+		_play_sound("error")
+		denied.emit()
+		return
+	open_puzzle()
+
+
+## Opens the popup with the rings (built on first use). False when it is
+## already open.
+func open_puzzle() -> bool:
+	_ensure_popup()
+	if not popup.open(POPUP_TITLE):
+		return false
+	if _fresh_needed:
+		_fresh_needed = false
+		rings.reset()
+	else:
+		rings.begin_session()
+	return true
+
+
+func set_highlighted(highlighted: bool) -> void:
+	modulate = Color(1.5, 1.4, 0.7) if highlighted else Color.WHITE
+
+
+func _process(delta: float) -> void:
+	if bubble_left > 0.0:
+		bubble_left = maxf(0.0, bubble_left - delta)
+		if bubble_left == 0.0 and _bubble != null:
+			_bubble.visible = false
+
+
+func _ensure_popup() -> void:
+	if popup != null:
+		return
+	popup = POPUP_SCENE.instantiate()
+	add_child(popup)
+	rings = RINGS_SCRIPT.new()
+	rings.name = "Rings"
+	popup.content.add_child(rings)
+	rings.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	popup.direction_pressed.connect(func(direction: Vector2i) -> void: rings.handle_direction(direction))
+	rings.aligned.connect(func() -> void: popup.solve())
+	popup.progress_reset.connect(_on_progress_reset)
+	popup.closed.connect(_on_popup_closed)
+	popup.solved.connect(_on_popup_solved)
+
+
+func _on_progress_reset() -> void:
+	_fresh_needed = true
+
+
+func _on_popup_closed() -> void:
+	if rings != null:
+		rings.active = false
+
+
+func _on_popup_solved() -> void:
+	is_solved = true
+	interact_label = SOLVED_LABEL
+	_light.color = LIGHT_ON_COLOR
+	solved.emit()
+
+
+## Shows `text`: through the wiring's HUD message (interacted) and, when
+## there is no HUD (standalone launcher), in the bubble above the panel.
+func _say(text: String) -> void:
+	message = text
+	if _bubble != null:
+		_bubble.text = text
+		_bubble.visible = get_tree().get_first_node_in_group("hud") == null
+		bubble_left = BUBBLE_TIME if _bubble.visible else 0.0
+	interacted.emit(self)
+
+
+func _play_sound(sound_name: String) -> void:
+	var audio: Node = get_tree().get_first_node_in_group("audio")
+	if audio != null:
+		audio.play(sound_name)

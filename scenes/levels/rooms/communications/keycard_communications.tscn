@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/levels/rooms/communications/keycard_communications.gd" id="1_card"]
+
+[node name="Keycard" type="Node2D" groups=["interactable"]]
+script = ExtResource("1_card")

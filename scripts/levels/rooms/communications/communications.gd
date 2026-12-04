@@ -22,11 +22,28 @@ const SHIP_TEXTURE: Texture2D = preload("res://assets/sprites/environment/ship_m
 const SHIP_TEXTURE_SCALE := 3.0
 const MAP_SCALE := 3.0
 const WORLD_SIZE := Vector2(1280, 720) * MAP_SCALE
+const KEYCARD_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/keycard_communications.tscn")
+const PANEL_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/panel_communications.tscn")
+const GATE_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/gate_communications.tscn")
 const ROOM_KEY := "communications"
 const AREA_NAME := "محوطه‌ی مخابرات"
 ## Standalone spawn (world px): the room-rect centre (verified walkable);
 ## the corridor's spawn is the canonical SPAWN (520, 350) x 3.
 const SPAWN := Vector2(1110, 352) * MAP_SCALE
+## Gate-ring puzzle (port step 1), standalone only like the other room
+## content. Everything is an offset (world px) from SPAWN, which sits in
+## the middle of the main hall. The checks in test_rooms_communications.gd
+## keep each spot inside the floor polygon, 40+ px from every wall and
+## 100+ px from the others, and reachable before the gate opens.
+## - keycard: south-west of the spawn, near the open west side;
+## - panel: north of the spawn, 65 px west of the gate bar;
+## - gate: a full-height bar that closes the east end of the hall (it
+##   overshoots the walls a little, so nothing slips past its ends). The
+##   west side stays open: the room can always be entered and left.
+const KEYCARD_OFFSET := Vector2(-150, 130)
+const PANEL_OFFSET := Vector2(35, -150)
+const GATE_OFFSET := Vector2(100, 12)
+const GATE_SIZE := Vector2(16, 636)
 
 ## Set by the launcher for standalone play.
 var standalone: bool = false
@@ -39,10 +56,16 @@ func _ready() -> void:
 	_build_walls()
 	if standalone:
 		_build_doors()
+		_build_gate_puzzle()
 
 
 func spawn_world() -> Vector2:
 	return SPAWN
+
+
+## Where the gate bar stands (world px).
+func gate_rect() -> Rect2:
+	return Rect2(SPAWN + GATE_OFFSET - GATE_SIZE * 0.5, GATE_SIZE)
 
 
 ## Bounding box of this room's floor polygon(s), in world px (camera limits).
@@ -98,6 +121,26 @@ func _build_walls() -> void:
 		segment.b = seg[1]
 		shape.shape = segment
 		body.add_child(shape)
+
+
+## Standalone only: the keycard, the gate panel and the gate of the
+## gate-ring puzzle. Solving the panel opens the gate (the wiring counts
+## the puzzle in the mission; the mission ticks its board row).
+func _build_gate_puzzle() -> void:
+	var gate: StaticBody2D = GATE_SCENE.instantiate()
+	gate.name = "Gate"
+	gate.size = GATE_SIZE
+	gate.position = gate_rect().get_center()
+	add_child(gate)
+	var keycard: Node2D = KEYCARD_SCENE.instantiate()
+	keycard.name = "Keycard"
+	keycard.position = SPAWN + KEYCARD_OFFSET
+	add_child(keycard)
+	var panel: Node2D = PANEL_SCENE.instantiate()
+	panel.name = "Panel"
+	panel.position = SPAWN + PANEL_OFFSET
+	add_child(panel)
+	panel.solved.connect(func() -> void: gate.open())
 
 
 ## Standalone only: this room's door copies seal its doorway(s).

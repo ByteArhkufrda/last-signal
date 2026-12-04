@@ -11,6 +11,8 @@ extends Node2D
 const PLAYER_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/player_communications.tscn")
 const MISSION_SCRIPT: Script = preload("res://scripts/levels/rooms/communications/mission_communications.gd")
 const WIRING_SCRIPT: Script = preload("res://scripts/levels/rooms/communications/wiring_communications.gd")
+const AUDIO_SCRIPT: Script = preload("res://scripts/audio/audio_manager.gd")
+const HUD_SCENE: PackedScene = preload("res://scenes/ui/hud.tscn")
 const ROOM_SCENE := "res://scenes/levels/rooms/communications/communications.tscn"
 
 ## Area the player is currently in (test hook + HUD naming).
@@ -32,6 +34,16 @@ func _ready() -> void:
 	player.name = "Player"
 	add_child(player)
 	player.position = room.spawn_world()
+	# The AudioManager and the HUD come BEFORE the mission and the wiring
+	# (same as the laboratory and medical_wing launchers): messages, the
+	# inventory line and the sounds need them. The AudioManager joins
+	# group "audio" itself; the HUD scene root is in group "hud".
+	var audio: Node = AUDIO_SCRIPT.new()
+	audio.name = "AudioManager"
+	add_child(audio)
+	var hud: CanvasLayer = HUD_SCENE.instantiate()
+	hud.name = "HUD"
+	add_child(hud)
 	mission = MISSION_SCRIPT.new()
 	mission.name = "Mission"
 	add_child(mission)

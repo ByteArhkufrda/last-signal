@@ -1,0 +1,370 @@
+extends Control
+## Last Signal — communications puzzle 1: gate ring alignment (port step 1).
+## Ported from the core_chamber branch; the logic is unchanged.
+##
+## Three concentric rings, each with a gap, drawn with _draw (coded
+## shapes, no art). Goal: all three gaps under the marker at the top.
+##
+## Coupling: turning ring i by one key step (KEY_STEP_UNITS) also turns
+## the NEXT ring by half of that step (COUPLING); the innermost ring has
+## no next one and turns alone. Angles are whole units of UNIT_DEG, so
+## every state is exact (no float drift) and the key step of the next
+## ring is a whole number of units.
+##
+## Always solvable: the start state is built by applying random legal
+## moves to the solved state (scramble); the solution is those moves
+## undone in reverse order (solution_moves). The AI's slip is a normal
+## legal move too (rotate_ring on the outer ring), so a slipped puzzle
+## is still solvable. reachable() checks that independently.
+##
+## Controls: left/right (A/D) turn the selected ring, up/down (W/S) pick
+## a ring: the popup reports them through direction_pressed and the
+## panel calls handle_direction(). Mouse: click a ring to select it,
+## drag around the centre to turn it (one click per STEP_DEG of drag),
+## mouse wheel turns the ring under the cursor.
+
+signal aligned
+signal changed
+signal slipped
+
+const RING_COUNT := 3
+const UNITS_PER_TURN := 24
+const UNIT_DEG := 15.0
+const KEY_STEP_UNITS := 2
+const COUPLING := 0.5
+## A ring counts as aligned within this many degrees of the marker.
+const TOLERANCE_DEG := 4.0
+const SCRAMBLE_MOVES := 9
+## The AI slides the outer ring one step this often (seconds, while open).
+const SLIP_INTERVAL := 8.0
+const SLIP_RING := 0
+const SHAKE_TIME := 0.35
+const SHAKE_AMPLITUDE := 4.0
+const SLIP_MESSAGE := "هوش مصنوعی حلقه‌ی بیرونی را لغزاند!"
+const SLIP_MESSAGE_TIME := 2.0
+const HINT_TEXT := "چرخاندن: A / D یا فلش‌ها\nانتخاب حلقه: W / S\nموس: کلیک و کشیدن\nهدف: شکاف‌ها زیر نشانه"
+
+# Drawing (pixels inside the popup's content area).
+const RING_RADII := [74.0, 52.0, 30.0]
+const RING_WIDTH := 10.0
+const GAP_DEG := 36.0
+const ARC_POINTS := 48
+const CENTER_X_FRACTION := 0.36
+const CENTER_Y_OFFSET := 8.0
+const HIT_PAD := 8.0
+const HINT_FONT_SIZE := 12
+const SLIP_FONT_SIZE := 14
+const RING_COLOR := Color(0.38, 0.5, 0.62)
+const RING_SELECTED_COLOR := Color(0.55, 0.9, 1.0)
+const RING_ALIGNED_COLOR := Color(0.4, 0.95, 0.55)
+const GUIDE_COLOR := Color(0.55, 0.9, 1.0, 0.25)
+const MARKER_COLOR := Color(1.0, 0.85, 0.3)
+const HINT_COLOR := Color(0.65, 0.72, 0.8)
+const SLIP_COLOR := Color(1.0, 0.6, 0.3)
+
+## Gap position of each ring, in units of UNIT_DEG clockwise from the
+## marker (0 = on the marker). Index 0 is the outer ring.
+var angles: Array[int] = [0, 0, 0]
+var selected: int = 0
+## True while the popup is open: only then the AI slides the outer ring.
+var active: bool = false
+## Set when the puzzle is aligned: input is ignored until reset().
+var locked: bool = false
+var shake_left: float = 0.0
+## The scramble that built the current start state: Vector2i(ring, dir).
+var scramble_log: Array[Vector2i] = []
+
+var _slip_left: float = SLIP_INTERVAL
+var _slip_message_left: float = 0.0
+var _slip_rng := RandomNumberGenerator.new()
+var _drag_ring: int = -1
+var _drag_last_deg: float = 0.0
+var _drag_accum_deg: float = 0.0
+var _hint_label: Label = null
+var _slip_label: Label = null
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_slip_rng.randomize()
+	_hint_label = _make_label("HintLabel", HINT_FONT_SIZE, HINT_COLOR, HORIZONTAL_ALIGNMENT_RIGHT)
+	_hint_label.text = HINT_TEXT
+	add_child(_hint_label)
+	_hint_label.anchor_left = 0.6
+	_hint_label.anchor_right = 1.0
+	_hint_label.anchor_bottom = 1.0
+	_hint_label.offset_left = 0.0
+	_hint_label.offset_top = 0.0
+	_hint_label.offset_right = 0.0
+	_hint_label.offset_bottom = 0.0
+	_slip_label = _make_label("SlipLabel", SLIP_FONT_SIZE, SLIP_COLOR, HORIZONTAL_ALIGNMENT_CENTER)
+	_slip_label.text = SLIP_MESSAGE
+	_slip_label.visible = false
+	add_child(_slip_label)
+	_slip_label.anchor_top = 1.0
+	_slip_label.anchor_right = 1.0
+	_slip_label.anchor_bottom = 1.0
+	_slip_label.offset_left = 0.0
+	_slip_label.offset_top = -22.0
+	_slip_label.offset_right = 0.0
+	_slip_label.offset_bottom = 0.0
+
+
+# --- logic (no drawing, no tree needed) -------------------------------
+
+## Angle of ring i in degrees, wrapped to (-180, 180].
+func angle_deg(i: int) -> float:
+	var d: float = float(angles[i]) * UNIT_DEG
+	d = fposmod(d, 360.0)
+	return d - 360.0 if d > 180.0 else d
+
+
+func is_ring_aligned(i: int) -> bool:
+	return absf(angle_deg(i)) <= TOLERANCE_DEG
+
+
+func is_solved() -> bool:
+	for i in RING_COUNT:
+		if not is_ring_aligned(i):
+			return false
+	return true
+
+
+## One legal move: ring i by `dir` key steps (+1 clockwise, -1 counter-
+## clockwise); the next ring (if any) turns by COUPLING of that.
+## Returns false when ignored (locked or bad ring).
+func rotate_ring(i: int, dir: int) -> bool:
+	if locked or i < 0 or i >= RING_COUNT or dir == 0:
+		return false
+	_apply_move(i, dir)
+	changed.emit()
+	_check_aligned()
+	queue_redraw()
+	return true
+
+
+func select_ring(i: int) -> void:
+	selected = clampi(i, 0, RING_COUNT - 1)
+	queue_redraw()
+
+
+## Keyboard: left/right turn the selected ring, up/down pick a ring.
+func handle_direction(direction: Vector2i) -> void:
+	if locked:
+		return
+	if direction == Vector2i.LEFT:
+		rotate_ring(selected, -1)
+	elif direction == Vector2i.RIGHT:
+		rotate_ring(selected, 1)
+	elif direction == Vector2i.UP:
+		select_ring(selected - 1)
+	elif direction == Vector2i.DOWN:
+		select_ring(selected + 1)
+
+
+## Build a new start state: random legal moves from the solved state,
+## never already solved. seed_value 0 = random.
+func scramble(seed_value: int = 0) -> void:
+	var rng := RandomNumberGenerator.new()
+	if seed_value == 0:
+		rng.randomize()
+	else:
+		rng.seed = seed_value
+	angles = [0, 0, 0]
+	scramble_log.clear()
+	locked = false
+	for n in SCRAMBLE_MOVES:
+		var ring: int = rng.randi_range(0, RING_COUNT - 1)
+		var dir: int = 1 if rng.randi_range(0, 1) == 1 else -1
+		_apply_move(ring, dir)
+		scramble_log.append(Vector2i(ring, dir))
+	if is_solved():
+		_apply_move(0, 1)
+		scramble_log.append(Vector2i(0, 1))
+	queue_redraw()
+
+
+## The moves that undo scramble_log (valid for the untouched start state).
+func solution_moves() -> Array[Vector2i]:
+	var moves: Array[Vector2i] = []
+	for n in range(scramble_log.size() - 1, -1, -1):
+		moves.append(Vector2i(scramble_log[n].x, -scramble_log[n].y))
+	return moves
+
+
+## Whether `units` (one int per ring) can be turned into the solved state
+## with legal moves: exhaustive over the move counts, tiny search.
+static func reachable(units: Array) -> bool:
+	var half: int = int(KEY_STEP_UNITS * COUPLING)
+	for a in UNITS_PER_TURN:
+		if posmod(KEY_STEP_UNITS * a - int(units[0]), UNITS_PER_TURN) != 0:
+			continue
+		for b in UNITS_PER_TURN:
+			if posmod(half * a + KEY_STEP_UNITS * b - int(units[1]), UNITS_PER_TURN) != 0:
+				continue
+			for c in UNITS_PER_TURN:
+				if posmod(half * b + KEY_STEP_UNITS * c - int(units[2]), UNITS_PER_TURN) == 0:
+					return true
+	return false
+
+
+## Fresh start: new scramble, first ring selected, timers rewound.
+func reset(seed_value: int = 0) -> void:
+	locked = false
+	selected = 0
+	scramble(seed_value)
+	begin_session()
+
+
+## Called each time the popup opens: rewinds the AI timer.
+func begin_session() -> void:
+	active = true
+	_slip_left = SLIP_INTERVAL
+
+
+## The AI slides the outer ring one step (a normal legal move).
+func slip_outer() -> void:
+	if locked:
+		return
+	var dir: int = 1 if _slip_rng.randi_range(0, 1) == 1 else -1
+	rotate_ring(SLIP_RING, dir)
+	shake_left = SHAKE_TIME
+	_slip_message_left = SLIP_MESSAGE_TIME
+	if _slip_label != null:
+		_slip_label.visible = true
+	slipped.emit()
+
+
+## Advances the timers (called from _process; tests call it directly).
+func step(delta: float) -> void:
+	if shake_left > 0.0:
+		shake_left = maxf(0.0, shake_left - delta)
+		queue_redraw()
+	if _slip_message_left > 0.0:
+		_slip_message_left = maxf(0.0, _slip_message_left - delta)
+		if _slip_message_left == 0.0 and _slip_label != null:
+			_slip_label.visible = false
+	if not active or locked:
+		return
+	_slip_left -= delta
+	if _slip_left <= 0.0:
+		_slip_left = SLIP_INTERVAL
+		slip_outer()
+
+
+func _process(delta: float) -> void:
+	step(delta)
+
+
+func _apply_move(i: int, dir: int) -> void:
+	angles[i] = posmod(angles[i] + dir * KEY_STEP_UNITS, UNITS_PER_TURN)
+	if i + 1 < RING_COUNT:
+		var half: int = int(KEY_STEP_UNITS * COUPLING)
+		angles[i + 1] = posmod(angles[i + 1] + dir * half, UNITS_PER_TURN)
+
+
+func _check_aligned() -> void:
+	if not locked and is_solved():
+		locked = true
+		aligned.emit()
+
+
+# --- mouse ------------------------------------------------------------
+
+func ring_center() -> Vector2:
+	return Vector2(size.x * CENTER_X_FRACTION, size.y * 0.5 + CENTER_Y_OFFSET)
+
+
+## Ring under `pos` (the nearest ring band), or -1.
+func ring_at(pos: Vector2) -> int:
+	var d: float = pos.distance_to(ring_center())
+	var best: int = -1
+	var best_gap: float = RING_WIDTH * 0.5 + HIT_PAD
+	for i in RING_COUNT:
+		var gap: float = absf(d - float(RING_RADII[i]))
+		if gap <= best_gap:
+			best_gap = gap
+			best = i
+	return best
+
+
+func _gui_input(event: InputEvent) -> void:
+	var button := event as InputEventMouseButton
+	if button != null:
+		_on_mouse_button(button)
+		return
+	var motion := event as InputEventMouseMotion
+	if motion != null and _drag_ring >= 0 and not locked:
+		var now_deg: float = _pointer_deg(motion.position)
+		_drag_accum_deg += wrapf(now_deg - _drag_last_deg, -180.0, 180.0)
+		_drag_last_deg = now_deg
+		var step_deg: float = KEY_STEP_UNITS * UNIT_DEG
+		while _drag_accum_deg >= step_deg:
+			rotate_ring(_drag_ring, 1)
+			_drag_accum_deg -= step_deg
+		while _drag_accum_deg <= -step_deg:
+			rotate_ring(_drag_ring, -1)
+			_drag_accum_deg += step_deg
+
+
+func _on_mouse_button(button: InputEventMouseButton) -> void:
+	if button.button_index == MOUSE_BUTTON_LEFT:
+		if not button.pressed:
+			_drag_ring = -1
+			return
+		var hit: int = ring_at(button.position)
+		if hit >= 0 and not locked:
+			select_ring(hit)
+			_drag_ring = hit
+			_drag_last_deg = _pointer_deg(button.position)
+			_drag_accum_deg = 0.0
+			accept_event()
+	elif button.pressed and (button.button_index == MOUSE_BUTTON_WHEEL_DOWN or button.button_index == MOUSE_BUTTON_WHEEL_UP):
+		var target: int = ring_at(button.position)
+		if target < 0:
+			target = selected
+		select_ring(target)
+		rotate_ring(target, 1 if button.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
+		accept_event()
+
+
+## Clockwise angle (degrees) of a local point around the ring centre.
+func _pointer_deg(pos: Vector2) -> float:
+	var v: Vector2 = pos - ring_center()
+	return rad_to_deg(atan2(v.y, v.x))
+
+
+# --- drawing ----------------------------------------------------------
+
+func _draw() -> void:
+	var marker_pos: Vector2 = ring_center()
+	var c: Vector2 = marker_pos
+	if shake_left > 0.0:
+		c += Vector2(sin(shake_left * 90.0), cos(shake_left * 70.0)) * SHAKE_AMPLITUDE * (shake_left / SHAKE_TIME)
+	var outer: float = RING_RADII[0]
+	draw_line(c + Vector2(0, -(outer + RING_WIDTH)), c, GUIDE_COLOR, 1.0)
+	var half_gap: float = deg_to_rad(GAP_DEG * 0.5)
+	for i in RING_COUNT:
+		var center_angle: float = -PI * 0.5 + deg_to_rad(float(angles[i]) * UNIT_DEG)
+		var color: Color = RING_COLOR
+		var width: float = RING_WIDTH
+		if is_ring_aligned(i):
+			color = RING_ALIGNED_COLOR
+		if i == selected:
+			color = color.lerp(RING_SELECTED_COLOR, 0.6) if not is_ring_aligned(i) else RING_ALIGNED_COLOR
+			width += 3.0
+		draw_arc(c, RING_RADII[i], center_angle + half_gap, center_angle - half_gap + TAU, ARC_POINTS, color, width)
+	var apex: Vector2 = marker_pos + Vector2(0, -(outer + RING_WIDTH * 0.5 + 4.0))
+	draw_colored_polygon(PackedVector2Array([apex, apex + Vector2(-7, -11), apex + Vector2(7, -11)]), MARKER_COLOR)
+
+
+func _make_label(label_name: String, font_size: int, color: Color, align: HorizontalAlignment) -> Label:
+	var label := Label.new()
+	label.name = label_name
+	label.text_direction = Control.TEXT_DIRECTION_RTL
+	label.horizontal_alignment = align
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	return label
