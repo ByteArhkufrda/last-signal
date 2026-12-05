@@ -38,6 +38,9 @@ extends Control
 ## puzzle is DONE and emits `completed` once. Closing the popup resets
 ## everything (the console calls reset() on a fresh start).
 
+## Sound (AudioManager name) for each accepted tap.
+const TAP_SOUND := "blip"
+
 signal completed
 signal round_cleared(round_index: int)
 signal mistake
@@ -292,6 +295,7 @@ func press() -> bool:
 		return false
 	presses.append(_clock)
 	glow = 1.0
+	_play_sound(TAP_SOUND)
 	if presses.size() >= offsets_of(round_index).size():
 		_evaluate()
 	queue_redraw()
@@ -450,3 +454,13 @@ func _make_label(label_name: String, font_size: int, color: Color, align: Horizo
 	label.size = rect.size
 	add_child(label)
 	return label
+
+
+## Plays `sound_name` through the AudioManager (group "audio"). Null-safe:
+## without an AudioManager, or outside the tree, nothing happens.
+func _play_sound(sound_name: String) -> void:
+	if not is_inside_tree():
+		return
+	var audio: Node = get_tree().get_first_node_in_group("audio")
+	if audio != null:
+		audio.play(sound_name)

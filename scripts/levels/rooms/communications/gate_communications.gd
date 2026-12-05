@@ -9,6 +9,9 @@ extends StaticBody2D
 ## The gate is NOT in wall_rects() and not in the nav grid: no robot path
 ## has to cross it, and the walls / doorway computation stay as they were.
 
+## Sound (AudioManager name) when a gate opens.
+const OPEN_SOUND := "hydraulic"
+
 signal opened
 
 const BAR_COLOR := Color(0.62, 0.2, 0.22)
@@ -62,6 +65,17 @@ func open() -> void:
 		return
 	is_open = true
 	collision_layer = 0
+	_play_sound(OPEN_SOUND)
 	if _visual != null:
 		create_tween().tween_property(_visual, "modulate:a", OPEN_ALPHA, FADE_TIME)
 	opened.emit()
+
+
+## Plays `sound_name` through the AudioManager (group "audio"). Null-safe:
+## without an AudioManager, or outside the tree, nothing happens.
+func _play_sound(sound_name: String) -> void:
+	if not is_inside_tree():
+		return
+	var audio: Node = get_tree().get_first_node_in_group("audio")
+	if audio != null:
+		audio.play(sound_name)

@@ -40,6 +40,9 @@ func _ready() -> void:
 	# group "audio" itself; the HUD scene root is in group "hud".
 	var audio: Node = AUDIO_SCRIPT.new()
 	audio.name = "AudioManager"
+	# The puzzle popups pause the tree: the sounds of the rings and the beat
+	# must still play then.
+	audio.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(audio)
 	var hud: CanvasLayer = HUD_SCENE.instantiate()
 	hud.name = "HUD"

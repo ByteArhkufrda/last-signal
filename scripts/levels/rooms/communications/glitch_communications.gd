@@ -12,6 +12,9 @@ extends CanvasLayer
 ## tests call it directly), and the flicker is a fixed pattern.
 
 const LAYER_NUMBER := 11
+## Sound (AudioManager name) when the AI's broken-off message appears (it
+## plays on the AI bus).
+const GLITCH_SOUND := "glitch"
 const SHOW_TIME := 3.2
 const FLICKER_RATE := 6.0
 const FLICKER_LOW_ALPHA := 0.35
@@ -61,6 +64,7 @@ func show_text(message: String) -> void:
 	_time = 0.0
 	running = true
 	show_count += 1
+	_play_sound(GLITCH_SOUND)
 	_label.text = message
 	_label.modulate.a = 1.0
 	visible = true
@@ -81,3 +85,13 @@ func step(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	step(delta)
+
+
+## Plays `sound_name` through the AudioManager (group "audio"). Null-safe:
+## without an AudioManager, or outside the tree, nothing happens.
+func _play_sound(sound_name: String) -> void:
+	if not is_inside_tree():
+		return
+	var audio: Node = get_tree().get_first_node_in_group("audio")
+	if audio != null:
+		audio.play(sound_name)

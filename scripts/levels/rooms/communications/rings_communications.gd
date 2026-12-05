@@ -23,6 +23,9 @@ extends Control
 ## drag around the centre to turn it (one click per STEP_DEG of drag),
 ## mouse wheel turns the ring under the cursor.
 
+## Sound (AudioManager name) for each turn of a ring, the player's or the AI's.
+const TURN_SOUND := "click"
+
 signal aligned
 signal changed
 signal slipped
@@ -137,6 +140,7 @@ func rotate_ring(i: int, dir: int) -> bool:
 	if locked or i < 0 or i >= RING_COUNT or dir == 0:
 		return false
 	_apply_move(i, dir)
+	_play_sound(TURN_SOUND)
 	changed.emit()
 	_check_aligned()
 	queue_redraw()
@@ -368,3 +372,13 @@ func _make_label(label_name: String, font_size: int, color: Color, align: Horizo
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	return label
+
+
+## Plays `sound_name` through the AudioManager (group "audio"). Null-safe:
+## without an AudioManager, or outside the tree, nothing happens.
+func _play_sound(sound_name: String) -> void:
+	if not is_inside_tree():
+		return
+	var audio: Node = get_tree().get_first_node_in_group("audio")
+	if audio != null:
+		audio.play(sound_name)
