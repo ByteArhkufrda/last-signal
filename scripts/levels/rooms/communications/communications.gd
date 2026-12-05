@@ -29,41 +29,48 @@ const CHIP_SCENE: PackedScene = preload("res://scenes/levels/rooms/communication
 const COOLANT_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/coolant_communications.tscn")
 const CORE_CONSOLE_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/core_console_communications.tscn")
 const LOG_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/log_communications.tscn")
+const CORE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/core_communications.gd")
 const ROOM_KEY := "communications"
 const AREA_NAME := "محوطه‌ی مخابرات"
-## Standalone spawn (world px): the room-rect centre (verified walkable);
-## the corridor's spawn is the canonical SPAWN (520, 350) x 3.
-const SPAWN := Vector2(1110, 352) * MAP_SCALE
-## The room's puzzles (port steps 1 and 2), standalone only like the other
-## room content. Everything is an offset (world px) from SPAWN, which sits
-## in the middle of the main hall. The checks in
+## Standalone spawn (world px): the west end of the hall, inside the first
+## security zone, 60 px from the open west edge (verified walkable); the
+## corridor's spawn is the canonical SPAWN (520, 350) x 3.
+const SPAWN := Vector2(3150, 1056)
+## The room's puzzles, standalone only like the other room content. The
+## three gates are three security layers around the core, one behind the
+## other from west to east; the core itself stands behind the third one.
+## Everything is an offset (world px) from SPAWN. The checks in
 ## test_rooms_communications.gd keep each spot inside the floor polygon,
 ## 40+ px from every wall and from the gate bars, 100+ px from the other
-## spots, and reachable from the west entrance while the gates are closed.
-## - keycard (puzzle 1): south-west of the spawn, near the open west side;
-## - panel (puzzle 1): north of the spawn;
-## - chip (puzzle 2, hidden, a radar pulse reveals it): far south;
-## - coolant panel (puzzle 2): north-west;
-## - core console (puzzle 3 and the finale): west of the spawn, the middle
-##   of the hall.
-## The three gates are full-height bars one behind the other at the east
-## end of the hall (they overshoot the walls a little, so nothing slips
-## past their ends); every spot above stands west of the first one. The
-## west side stays open: the room can always be entered and left.
-const KEYCARD_OFFSET := Vector2(-150, 130)
-const PANEL_OFFSET := Vector2(35, -150)
-const CHIP_OFFSET := Vector2(10, 234)
-const COOLANT_OFFSET := Vector2(-130, -156)
-const CORE_CONSOLE_OFFSET := Vector2(-80, 0)
-const GATE_OFFSET := Vector2(100, 12)
-const GATE2_OFFSET := Vector2(135, 12)
-const GATE3_OFFSET := Vector2(170, 12)
-const GATE_SIZE := Vector2(16, 636)
-## Crew logs (port step 3): three readable logs west of the gates, each
-## 100+ px from every other spot (nothing is within each other's reach).
-## Story only: no clue, nothing to solve. Each counts the first time it is
-## read (logs_read, signal crew_log_read).
-const LOG_OFFSETS := [Vector2(-180, -16), Vector2(-40, 124), Vector2(-40, -226)]
+## spots, and reachable from its own zone while the gates are closed.
+## - zone 1, west of gate 1 (the open west side, where the player starts):
+##   keycard, gate-ring panel (puzzle 1) and the first crew log;
+## - zone 2, between gate 1 and gate 2: the hidden chip (a radar pulse
+##   reveals it), the coolant panel (puzzle 2) and the second log;
+## - zone 3, between gate 2 and gate 3: the core console (puzzle 3 and the
+##   finale) and the third log;
+## - the core, east of gate 3: touching it ends the mission.
+## The gate bars are as tall as the hall is at their place (they overshoot
+## the walls a little, so nothing slips past their ends). The west side
+## stays open: the room can always be entered and left.
+const KEYCARD_OFFSET := Vector2(15, 114)
+const PANEL_OFFSET := Vector2(10, -196)
+const CHIP_OFFSET := Vector2(127, -176)
+const COOLANT_OFFSET := Vector2(127, -6)
+const CORE_CONSOLE_OFFSET := Vector2(231, -56)
+const GATE_OFFSET := Vector2(75, 15)
+const GATE2_OFFSET := Vector2(179, 11)
+const GATE3_OFFSET := Vector2(283, 12)
+const GATE_SIZE := Vector2(16, 606)
+const GATE2_SIZE := Vector2(16, 740)
+const GATE3_SIZE := Vector2(16, 660)
+## The core: a pulsing circle east of gate 3 (core_communications.gd).
+const CORE_OFFSET := Vector2(350, 0)
+## Crew logs (port step 3): one in each of the three zones, 100+ px from
+## every other spot (nothing is within each other's reach). Story only: no
+## clue, nothing to solve. Each counts the first time it is read
+## (logs_read, signal crew_log_read).
+const LOG_OFFSETS := [Vector2(10, 234), Vector2(127, 194), Vector2(231, 124)]
 const LOG_TITLES := ["لاگ خدمه — ناهنجاری", "لاگ هوش مرکزی", "پیام آخر خدمه"]
 const LOG_TEXTS := [
 	"ناهنجاری آروم شده. یه ضربان داره: دو تا نزدیک هم، بعد یه مکث. هوش مرکزی می‌گه داره یه چیزی رو ازش جدا می‌کنه. هر دفعه نزدیک‌تر می‌شیم، ضربانش واضح‌تر می‌شه.",
@@ -71,8 +78,8 @@ const LOG_TEXTS := [
 	"یه نور شدید بود. بعدش همه‌جا ساکت شد. بقیه... نیستن. ولی هنوز یه ضربان می‌شنوم. خیلی نزدیکه.",
 ]
 
-## Sent once when the core console's finale is over (the third gate opens
-## with it).
+## Sent once, when the player reaches the core after the console's finale
+## (the third gate opens when the finale ends, the shutdown comes later).
 signal core_shutdown
 ## Sent the first time each crew log is read, with the count so far.
 signal crew_log_read(count: int)
@@ -108,11 +115,16 @@ func gate_rect() -> Rect2:
 
 ## The second and the third gate bar.
 func gate2_rect() -> Rect2:
-	return Rect2(SPAWN + GATE2_OFFSET - GATE_SIZE * 0.5, GATE_SIZE)
+	return Rect2(SPAWN + GATE2_OFFSET - GATE2_SIZE * 0.5, GATE2_SIZE)
 
 
 func gate3_rect() -> Rect2:
-	return Rect2(SPAWN + GATE3_OFFSET - GATE_SIZE * 0.5, GATE_SIZE)
+	return Rect2(SPAWN + GATE3_OFFSET - GATE3_SIZE * 0.5, GATE3_SIZE)
+
+
+## Where the core stands (world px).
+func core_position() -> Vector2:
+	return SPAWN + CORE_OFFSET
 
 
 ## Bounding box of this room's floor polygon(s), in world px (camera limits).
@@ -190,7 +202,7 @@ func _build_gate_puzzle() -> void:
 func _make_gate(gate_name: String, rect: Rect2) -> StaticBody2D:
 	var gate: StaticBody2D = GATE_SCENE.instantiate()
 	gate.name = gate_name
-	gate.size = GATE_SIZE
+	gate.size = rect.size
 	gate.position = rect.get_center()
 	add_child(gate)
 	return gate
@@ -211,9 +223,11 @@ func _build_coolant_puzzle() -> void:
 	panel.solved.connect(func() -> void: gate.open())
 
 
-## Standalone only: the core console and the third gate. The console needs
-## the gate panel and the coolant panel solved; when its finale is over the
-## third gate opens and the room sends core_shutdown.
+## Standalone only: the core console, the third gate and the core. The
+## console needs the gate panel and the coolant panel solved. When its
+## finale is over the third gate opens and the core wakes up to be
+## touched; the room sends core_shutdown (and the console counts as the
+## third solved puzzle) only when the player reaches the core.
 func _build_core_console() -> void:
 	var gate: StaticBody2D = _make_gate("Gate3", gate3_rect())
 	var console: Node2D = CORE_CONSOLE_SCENE.instantiate()
@@ -222,11 +236,21 @@ func _build_core_console() -> void:
 	add_child(console)
 	console.add_requirement(get_node("Panel"))
 	console.add_requirement(get_node("CoolantPanel"))
-	console.solved.connect(_on_core_console_solved.bind(gate))
+	var core: Node2D = CORE_SCRIPT.new()
+	core.name = "Core"
+	core.position = core_position()
+	add_child(core)
+	console.finale_done.connect(_on_core_console_finale_done.bind(gate, core))
+	core.touched.connect(_on_core_touched.bind(console))
 
 
-func _on_core_console_solved(gate: StaticBody2D) -> void:
+func _on_core_console_finale_done(gate: StaticBody2D, core: Node2D) -> void:
 	gate.open()
+	core.arm()
+
+
+func _on_core_touched(console: Node2D) -> void:
+	console.complete()
 	core_shutdown.emit()
 
 

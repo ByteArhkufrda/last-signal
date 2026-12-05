@@ -6,9 +6,11 @@ extends Node2D
 ## solved it only says "هسته قفل است". After both, E opens the popup with
 ## the heartbeat puzzle (beat_communications.gd); solving it starts the
 ## finale (finale_communications.gd: lights dim, shake, the AI's last
-## message is typed out). Only when the finale ends does the console emit
-## `solved`: the wiring counts it in the mission (3/3, group "puzzles") and
-## the room opens the third gate and emits core_shutdown.
+## message is typed out). When the finale ends the console emits
+## `finale_done` (the room opens the third gate with it). It emits
+## `solved` only later, from complete(), when the player reaches the core:
+## the wiring counts that in the mission (3/3, group "puzzles") and the
+## room emits core_shutdown.
 ##
 ## What it needs: add_requirement(node) for each earlier puzzle panel; a
 ## requirement counts as met when its `is_solved` is true. The room adds
@@ -24,6 +26,7 @@ extends Node2D
 ## same lookup as the other panels'.
 
 signal solved
+signal finale_done
 signal interacted(node: Node2D)
 signal denied
 signal finale_started
@@ -34,6 +37,7 @@ const FINALE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communicatio
 const POPUP_TITLE := "ضرب‌آهنگ هسته"
 const LOCKED_TEXT := "هسته قفل است"
 const DONE_TEXT := "هسته خاموش شده است"
+const OPEN_TEXT := "دروازه‌ی سوم باز شد. به هسته نزدیک شو."
 const GLITCH_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/glitch_communications.gd")
 ## The AI's message that breaks off, shown the first time this puzzle opens.
 const GLITCH_TEXT := "نباید… نباید… ضربان… گوش نکن… [قطع شد]"
@@ -56,9 +60,12 @@ const LIGHT_RECT := Rect2(3, -6, 4, 4)
 @export var message: String = LOCKED_TEXT
 ## The wiring reads these two when the puzzle is solved (group "puzzles").
 @export var powers_tower: String = ""
-@export var solved_message: String = "پازل حل شد! دروازه‌ی سوم باز شد."
+@export var solved_message: String = "هسته خاموش شد."
 
+## True from the end of the finale (the beat is solved, the gate is open).
 var is_solved: bool = false
+## True once the player reached the core (the console's `solved` was sent).
+var is_completed: bool = false
 var popup: CanvasLayer = null
 var beat: Control = null
 var finale: CanvasLayer = null
@@ -139,7 +146,7 @@ func finale_running() -> bool:
 
 func interact() -> void:
 	if is_solved:
-		_say(DONE_TEXT)
+		_say(DONE_TEXT if is_completed else OPEN_TEXT)
 		return
 	if finale_running():
 		return
@@ -244,6 +251,16 @@ func _on_finale_finished() -> void:
 	is_solved = true
 	interact_label = SOLVED_LABEL
 	_light.color = LIGHT_ON_COLOR
+	_say(OPEN_TEXT)
+	finale_done.emit()
+
+
+## Called by the room when the player reaches the core: only now the
+## console counts as solved (once).
+func complete() -> void:
+	if is_completed or not is_solved:
+		return
+	is_completed = true
 	solved.emit()
 
 

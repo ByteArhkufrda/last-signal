@@ -19,7 +19,7 @@ const ROOMS := {
 	"medical_wing": {"name": "بخش پزشکی", "doors": 2, "spawn": Vector2(1425, 1509), "centre": Vector2(1422, 1509), "walls": 27},
 	"engine_room": {"name": "نیروگاه", "doors": 1, "spawn": Vector2(2487, 1527), "centre": Vector2(2487, 1527), "walls": 29},
 	"pilot_cabin": {"name": "کابین خلبان", "doors": 1, "spawn": Vector2(528, 1059), "centre": Vector2(528, 1059), "walls": 26},
-	"communications": {"name": "محوطه‌ی مخابرات", "doors": 0, "spawn": Vector2(3330, 1056), "centre": Vector2(3330, 1056), "walls": 40},
+	"communications": {"name": "محوطه‌ی مخابرات", "doors": 0, "spawn": Vector2(3150, 1056), "centre": Vector2(3330, 1056), "walls": 40},
 }
 
 ## Canonical doors (level_01.gd:48-58 + sides): pos/rot (world), the room

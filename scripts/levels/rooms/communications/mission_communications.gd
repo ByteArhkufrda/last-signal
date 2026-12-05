@@ -30,7 +30,7 @@ const BOARD_TITLE := "تابلوی سرنوشت — محوطه‌ی مخابرا
 const OBJECTIVES := [
 	{"id": "gate_rings", "title": "هم‌ترازی حلقه‌های دروازه", "hint": "کارت دسترسی را بردار و پنل دروازه را باز کن", "node": "Panel"},
 	{"id": "coolant_circuit", "title": "مدار خنک‌کننده", "hint": "با رادار تراشه‌ی مخفی را پیدا کن و پنل خنک‌کننده را باز کن", "node": "CoolantPanel"},
-	{"id": "core_beat", "title": "ضرب‌آهنگ هسته", "hint": "دو پازل قبلی را حل کن، بعد کنسول هسته را باز کن", "node": "CoreConsole"},
+	{"id": "core_beat", "title": "ضرب‌آهنگ هسته", "hint": "دو پازل قبلی را حل کن، کنسول هسته را باز کن و به هسته برس", "node": "CoreConsole"},
 ]
 
 var puzzles_solved: int = 0

@@ -5,6 +5,12 @@ extends SceneTree
 ## destiny board. Run: godot --headless --path . --script res://scripts/tests/test_rooms_communications.gd
 ## Exit 0 = all checks pass.
 ##
+## Core gates: the three gates are three security zones (keycard, ring
+## panel and log 1 in zone 1; chip, pipe panel and log 2 in zone 2;
+## console and log 3 in zone 3; the core behind gate 3). The finale opens
+## gate 3; core_shutdown and the 3/3 mission come only when the player
+## reaches the core.
+##
 ## Parts: (1) placement: keycard, panel and gate inside the floor polygon,
 ## away from the walls and from each other, and BFS reachability over a
 ## walkability grid (everything is reachable before the gate opens, the
@@ -29,6 +35,7 @@ const NEW_SCRIPTS := [
 	"res://scripts/levels/rooms/communications/chip_communications.gd",
 	"res://scripts/levels/rooms/communications/beat_communications.gd",
 	"res://scripts/levels/rooms/communications/core_console_communications.gd",
+	"res://scripts/levels/rooms/communications/core_communications.gd",
 	"res://scripts/levels/rooms/communications/finale_communications.gd",
 	"res://scripts/levels/rooms/communications/popup_communications.gd",
 	"res://scripts/levels/rooms/communications/rings_communications.gd",
@@ -42,22 +49,29 @@ const SHARED_SCRIPTS := [
 	"res://scripts/ui/pause_menu.gd", "res://scripts/ui/hud.gd",
 	"res://scripts/characters/player.gd", "res://scripts/systems/mission.gd",
 ]
-const NEW_NAMES := ["popup_communications", "rings_communications", "panel_communications", "keycard_communications", "gate_communications", "destiny_board_communications", "pipes_communications", "coolant_communications", "chip_communications", "beat_communications", "core_console_communications", "finale_communications", "log_communications", "glitch_communications"]
+const NEW_NAMES := ["popup_communications", "rings_communications", "panel_communications", "keycard_communications", "gate_communications", "destiny_board_communications", "pipes_communications", "coolant_communications", "chip_communications", "beat_communications", "core_console_communications", "core_communications", "finale_communications", "log_communications", "glitch_communications"]
 
-## Spawn (world px): (1110, 352) image x 3.
-const SPAWN := Vector2(3330, 1056)
+## Spawn (world px): the west end of the hall, in the first zone.
+const SPAWN := Vector2(3150, 1056)
 ## A spot on the open west side (the entrance) and one in the sealed east end.
 const WEST_SPOT := Vector2(3100, 1056)
 const EAST_SPOT := Vector2(3480, 1056)
+## One free spot in each zone (zone 1 is the spawn): between gate 1 and 2,
+## between gate 2 and 3, and the core's zone behind gate 3.
+const ZONE2_SPOT := Vector2(3260, 1130)
+const ZONE3_SPOT := Vector2(3360, 1130)
+const ZONE4_SPOT := Vector2(3470, 1056)
 const SAFE_WALL := 40.0
 const MIN_APART := 100.0
 const GRID_STEP := 6.0
 const WALK_MARGIN := 8.0
 const PLAYER_HALF := 7.0
 const GATE_SEEDS := 40
-## East of every gate bar (the wall is at x 3561 there): reachable only
-## once all three gates are open.
+## East of every gate bar, behind the core (the wall is at x 3561 there):
+## reachable only once all three gates are open.
 const BEYOND_SPOT := Vector2(3535, 1056)
+## Before the core's contact radius (the core stands 350 px east of the spawn).
+const CORE_NEAR_SPOT := Vector2(3400, 1056)
 const PIPES_SCRIPT_PATH := "res://scripts/levels/rooms/communications/pipes_communications.gd"
 const PIPES_SEEDS := 40
 const PIPES_DENIED_TEXT := "تراشه‌ی تنظیم‌کننده لازم است"
@@ -65,7 +79,6 @@ const PIPES_CHIP_NAME := "تراشه‌ی خنک‌کننده"
 const BEAT_SCRIPT_PATH := "res://scripts/levels/rooms/communications/beat_communications.gd"
 const BEAT_LOCKED_TEXT := "هسته قفل است"
 const BEAT_FINAL_MESSAGE := "اگر می‌خواهی انسان‌ها در امان بمانند، پیام را ارسال نکن."
-const SPACE_SPOT := Vector2(3400, 1056)
 const LOG_TITLES := ["لاگ خدمه — ناهنجاری", "لاگ هوش مرکزی", "پیام آخر خدمه"]
 const LOG_TEXTS := [
 	"ناهنجاری آروم شده. یه ضربان داره: دو تا نزدیک هم، بعد یه مکث. هوش مرکزی می‌گه داره یه چیزی رو ازش جدا می‌کنه. هر دفعه نزدیک‌تر می‌شیم، ضربانش واضح‌تر می‌شه.",
@@ -128,6 +141,7 @@ func _run() -> void:
 	await _test_layout3()
 	await _test_logs()
 	await _test_glitch()
+	await _test_core_unit()
 	print("test_rooms_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -278,7 +292,7 @@ func _test_reach() -> void:
 	assert_eq([closed.has(_cell_of(grid, keycard)), closed.has(_cell_of(grid, panel))], [true, true], "the keycard and the panel are reachable from the spawn while the gate is closed")
 	assert_eq(closed.has(_cell_of(grid, WEST_SPOT)), true, "the open west side (the entrance) is reachable, the gate does not close it")
 	assert_eq([closed.has(_cell_of(grid, EAST_SPOT)), opened.has(_cell_of(grid, EAST_SPOT))], [false, true], "the east end is sealed by the closed gate and reachable once it is open")
-	assert_true(closed.size() < opened.size() and closed.size() > opened.size() / 2, "the gate closes only the east end, most of the hall stays open")
+	assert_true(closed.size() < opened.size() and closed.size() > opened.size() / 5, "the first gate closes only the east part: the first zone is a real, sizeable part of the hall")
 	room.queue_free()
 	await process_frame
 
@@ -824,9 +838,9 @@ func _test_reassembled() -> void:
 	root.add_child(room)
 	await process_frame
 	var absent: Array = []
-	for node_name in ["Panel", "Keycard", "Gate", "Gate2", "Gate3", "CoolantChip", "CoolantPanel", "CoreConsole"]:
+	for node_name in ["Panel", "Keycard", "Gate", "Gate2", "Gate3", "CoolantChip", "CoolantPanel", "CoreConsole", "Core"]:
 		absent.append(room.get_node_or_null(node_name) == null)
-	assert_eq([room.standalone, absent], [false, [true, true, true, true, true, true, true, true]], "in the reassembled level the room builds no puzzle objects, chip or gates")
+	assert_eq([room.standalone, absent], [false, [true, true, true, true, true, true, true, true, true]], "in the reassembled level the room builds no puzzle objects, chip, gates or core")
 	assert_eq(get_nodes_in_group("puzzles").size(), 0, "no puzzle node leaks into the group")
 	room.queue_free()
 	await process_frame
@@ -893,11 +907,15 @@ func _test_layout2() -> void:
 			if (rect as Rect2).grow(SAFE_WALL).has_point((spots[spot_name] as Node2D).position):
 				clear_ok = false
 	assert_true(clear_ok, "every spot keeps %d px from every gate bar" % int(SAFE_WALL))
-	var west_ok := true
+	# Zones: the number of gate bars west of a spot is its zone (0 = west of gate 1).
+	var zones: Dictionary = {}
 	for spot_name in spots:
-		if (spots[spot_name] as Node2D).position.x >= (rects[0] as Rect2).position.x:
-			west_ok = false
-	assert_true(west_ok, "every spot stands west of the first gate bar")
+		var zone := 0
+		for rect in rects:
+			if (rect as Rect2).get_center().x < (spots[spot_name] as Node2D).position.x:
+				zone += 1
+		zones[spot_name] = zone
+	assert_eq(zones, {"keycard": 0, "panel": 0, "chip": 1, "coolant": 1, "console": 2}, "the keycard and the ring panel stand in zone 1, the chip and the pipe panel in zone 2, the console in zone 3")
 	assert_eq([(gates[0] as Node2D).position, (gates[1] as Node2D).position, (gates[2] as Node2D).position], [(rects[0] as Rect2).get_center(), (rects[1] as Rect2).get_center(), (rects[2] as Rect2).get_center()], "the gate nodes stand at the rectangles the room reports")
 	assert_true((rects[0] as Rect2).end.x < (rects[1] as Rect2).position.x and (rects[1] as Rect2).end.x < (rects[2] as Rect2).position.x, "the three bars stand one behind the other, west to east, without touching")
 	assert_true((rects[1] as Rect2).position.x - (rects[0] as Rect2).end.x >= 14.0 and (rects[2] as Rect2).position.x - (rects[1] as Rect2).end.x >= 14.0, "the gaps between the bars are wider than the player")
@@ -914,21 +932,60 @@ func _test_layout2() -> void:
 		if gate.is_open or gate.collision_layer != 1 or gate.is_in_group("interactable"):
 			closed_ok = false
 	assert_true(sealed_ok, "each bar stands on the floor and both of its ends reach past it into the walls")
+	# Each bar covers the whole height of the hall where it stands. Rect2.has_point
+	# leaves out the right and bottom edge, so the bar is grown by half a pixel
+	# for this check (the line at x = end.x belongs to the bar).
+	var bbox: Rect2 = room.room_bbox()
+	var cover_ok := true
+	for rect in rects:
+		var bar: Rect2 = (rect as Rect2).grow(0.5)
+		for x in [(rect as Rect2).position.x, (rect as Rect2).get_center().x, (rect as Rect2).end.x]:
+			var y: float = bbox.position.y
+			while y <= bbox.end.y:
+				if _in_floor(Vector2(x, y)) and not bar.has_point(Vector2(x, y)):
+					cover_ok = false
+				y += 3.0
+	assert_true(cover_ok, "no floor point on a bar's line lies outside the bar (nothing slips past its ends)")
+	var widths_ok := true
+	for rect in rects:
+		if (rect as Rect2).size.x != room.GATE_SIZE.x:
+			widths_ok = false
+	assert_true(widths_ok, "the three bars are the same width")
+	var zone_gaps_ok := true
+	for i in 2:
+		if (rects[i + 1] as Rect2).position.x - (rects[i] as Rect2).end.x < 2.0 * SAFE_WALL:
+			zone_gaps_ok = false
+	assert_true(zone_gaps_ok, "each zone between two bars is wide enough for a spot with %d px clear on both sides" % int(SAFE_WALL))
 	assert_true(closed_ok, "all three gates start closed on collision layer 1")
 	assert_eq([chip.is_in_group("hidden"), chip.is_in_group("interactable"), chip.visible, chip.is_revealed], [true, false, false, false], "the chip is a hidden object, out of reach until a radar pulse reveals it")
 	assert_eq([coolant.is_in_group("interactable"), coolant.is_in_group("puzzles"), console.is_in_group("interactable"), console.is_in_group("puzzles")], [true, true, true, true], "the coolant panel and the core console are interactable puzzles")
 	assert_eq(_count_in_subtree("puzzles", room), 3, "the room holds three puzzles")
 	assert_eq(_count_in_subtree("hidden", room), 1, "the room holds one hidden object")
 	assert_eq([console.requirements.size(), console.requirements.has(room.get_node("Panel")), console.requirements.has(coolant)], [2, true, true], "the core console waits for the gate panel and the coolant panel")
+	var core: Node2D = room.get_node_or_null("Core")
+	assert_true(core != null, "the standalone room builds the core")
+	if core != null:
+		var core_pos: Vector2 = core.position
+		assert_eq([core_pos, room.core_position(), core_pos - SPAWN], [SPAWN + room.CORE_OFFSET, SPAWN + room.CORE_OFFSET, room.CORE_OFFSET], "the core stands at its offset from the spawn")
+		assert_eq([_in_floor(core_pos), _in_hole(core_pos), _wall_distance(core_pos) >= SAFE_WALL], [true, false, true], "the core is on the floor and keeps %d px from every wall" % int(SAFE_WALL))
+		assert_true(core_pos.x > (rects[2] as Rect2).end.x + SAFE_WALL, "the core stands east of the third bar, %d px clear of it" % int(SAFE_WALL))
+		var core_apart := true
+		for spot_name in spots:
+			if core_pos.distance_to((spots[spot_name] as Node2D).position) < MIN_APART:
+				core_apart = false
+		assert_true(core_apart, "the core is %d px from every other spot" % int(MIN_APART))
+		assert_eq([core.is_in_group("interactable"), core.is_in_group("puzzles"), core.is_in_group("hidden")], [false, false, false], "the core is no interactable, puzzle or hidden object")
+		assert_true(core.CONTACT_RADIUS > 10.0 and core.CONTACT_RADIUS < 60.0, "the contact area is small")
 	assert_eq(room.get_node("ShipWalls").get_child_count(), MapData.wall_segments().size(), "the walls are still untouched")
 	await _free_play(play)
 
 
-## Cells reachable from the spawn with several blocking rectangles.
-func _reach_many(grid: Dictionary, blockers: Array) -> Dictionary:
+## Cells reachable from `from` (the spawn by default) with several blocking
+## rectangles.
+func _reach_many(grid: Dictionary, blockers: Array, from: Vector2 = SPAWN) -> Dictionary:
 	var cells: Dictionary = grid["cells"]
 	var seen := {}
-	var start: Vector2i = _cell_of(grid, SPAWN)
+	var start: Vector2i = _cell_of(grid, from)
 	var queue: Array = [start]
 	seen[start] = true
 	var head := 0
@@ -962,12 +1019,40 @@ func _test_reach2() -> void:
 	var grid: Dictionary = _walk_grid()
 	var rects: Array = [room.gate_rect(), room.gate2_rect(), room.gate3_rect()]
 	var closed: Dictionary = _reach_many(grid, rects)
-	var targets := {"keycard": room.KEYCARD_OFFSET, "panel": room.PANEL_OFFSET, "chip": room.CHIP_OFFSET, "coolant": room.COOLANT_OFFSET, "console": room.CORE_CONSOLE_OFFSET}
-	var reach_ok := true
-	for target_name in targets:
-		if not closed.has(_cell_of(grid, SPAWN + (targets[target_name] as Vector2))):
-			reach_ok = false
-	assert_true(reach_ok, "the keycard, both panels, the chip and the core console are all reachable from the spawn while the three gates are closed")
+	# Every object is reachable from its own zone with all three gates
+	# closed, and only from there (the bars seal the zones from each other).
+	var zone_starts: Array = [SPAWN, ZONE2_SPOT, ZONE3_SPOT, ZONE4_SPOT]
+	var zone_reach: Array = []
+	for start in zone_starts:
+		zone_reach.append(_reach_many(grid, rects, start))
+	var objects := {
+		"keycard": [room.KEYCARD_OFFSET, 0], "panel": [room.PANEL_OFFSET, 0], "log1": [room.LOG_OFFSETS[0], 0],
+		"chip": [room.CHIP_OFFSET, 1], "coolant": [room.COOLANT_OFFSET, 1], "log2": [room.LOG_OFFSETS[1], 1],
+		"console": [room.CORE_CONSOLE_OFFSET, 2], "log3": [room.LOG_OFFSETS[2], 2],
+		"core": [room.CORE_OFFSET, 3],
+	}
+	var own_ok := true
+	var sealed_ok := true
+	for object_name in objects:
+		var spot: Vector2 = SPAWN + (objects[object_name][0] as Vector2)
+		var own: int = objects[object_name][1]
+		for z in zone_reach.size():
+			var has: bool = (zone_reach[z] as Dictionary).has(_cell_of(grid, spot))
+			if z == own and not has:
+				own_ok = false
+			if z != own and has:
+				sealed_ok = false
+	assert_true(own_ok, "every object is reachable from its own zone while the three gates are closed")
+	assert_true(sealed_ok, "no object is reachable from another zone while the gates are closed")
+	assert_eq(closed.has(_cell_of(grid, SPAWN + room.PANEL_OFFSET)), true, "the ring panel is reachable from the spawn")
+	assert_eq(closed.has(_cell_of(grid, SPAWN + room.CHIP_OFFSET)), false, "the chip is not reachable from the spawn before the first gate opens")
+	# Opening the gates one after the other opens one zone after the other.
+	var after_one: Dictionary = _reach_many(grid, [rects[1], rects[2]])
+	var after_two: Dictionary = _reach_many(grid, [rects[2]])
+	var reached: Array = []
+	for r in [closed, after_one, after_two, _reach_many(grid, [])]:
+		reached.append([(r as Dictionary).has(_cell_of(grid, SPAWN + room.CHIP_OFFSET)), (r as Dictionary).has(_cell_of(grid, SPAWN + room.CORE_CONSOLE_OFFSET)), (r as Dictionary).has(_cell_of(grid, SPAWN + room.CORE_OFFSET))])
+	assert_eq(reached, [[false, false, false], [true, false, false], [true, true, false], [true, true, true]], "each open gate gives the next zone: chip, then console, then the core")
 	assert_eq(closed.has(_cell_of(grid, WEST_SPOT)), true, "the open west side (the entrance) stays reachable with every gate closed")
 	assert_eq(closed.has(_cell_of(grid, BEYOND_SPOT)), false, "the far east end is sealed while the gates are closed")
 	var alone_ok := true
@@ -1210,7 +1295,7 @@ func _test_pipes_room() -> void:
 	# real); its gate opens, so the walk below can reach the second one.
 	room.get_node("Panel").solved.emit()
 	assert_eq([play.mission.puzzles_solved, gate1.is_open], [1, true], "the first puzzle counts and opens the first gate")
-	player.global_position = SPACE_SPOT
+	player.global_position = ZONE2_SPOT
 	player.velocity = Vector2.ZERO
 	await _walk(player, "move_right", 40)
 	assert_true(player.global_position.x < gate2.gate_rect().position.x, "the closed second gate stops the player")
@@ -1285,7 +1370,7 @@ func _test_pipes_room() -> void:
 	assert_eq([popup.is_open, coolant.message], [false, coolant.DONE_TEXT], "a solved panel only says it is active")
 
 	# Open second gate lets the player on (the third one stops them).
-	player.global_position = SPACE_SPOT
+	player.global_position = ZONE2_SPOT
 	player.velocity = Vector2.ZERO
 	await _walk(player, "move_right", 40)
 	assert_true(player.global_position.x > gate2.gate_rect().end.x, "the player walks through the open second gate")
@@ -1524,10 +1609,19 @@ func _test_beat_room() -> void:
 	var gate1: StaticBody2D = room.get_node("Gate")
 	var gate2: StaticBody2D = room.get_node("Gate2")
 	var gate3: StaticBody2D = room.get_node("Gate3")
+	var core: Node2D = room.get_node("Core")
 	var shutdown_count := [0]
 	room.core_shutdown.connect(func(): shutdown_count[0] += 1)
 	assert_true(get_first_node_in_group("player") != player, "another player comes first in the group")
 	assert_eq([gate3.collision_layer, gate3.is_open, gate3.gate_rect()], [1, false, room.gate3_rect()], "the third gate starts closed on collision layer 1")
+	assert_eq([core.position, core.armed, core.shut_down], [room.core_position(), false, false], "the core stands at its place, not armed, not shut down")
+	# An unarmed core ignores the player (nothing is behind the gates yet).
+	var before_core: Vector2 = player.global_position
+	player.global_position = core.global_position
+	await physics_frame
+	await physics_frame
+	assert_eq([core.shut_down, shutdown_count[0], console.is_completed], [false, 0, false], "standing on the core before the finale does nothing")
+	player.global_position = before_core
 
 	# Locked: until both earlier puzzles are solved the core only says so.
 	player.global_position = console.global_position + Vector2(0, 30)
@@ -1549,7 +1643,7 @@ func _test_beat_room() -> void:
 
 	# The third gate is still closed: it stops a walk to the east.
 	var stand: Vector2 = player.global_position
-	player.global_position = SPACE_SPOT
+	player.global_position = ZONE3_SPOT
 	player.velocity = Vector2.ZERO
 	await _walk(player, "move_right", 80)
 	assert_true(player.global_position.x < gate3.gate_rect().position.x and player.global_position.x > gate2.gate_rect().end.x, "the closed third gate stops the player, past the open first two")
@@ -1593,7 +1687,7 @@ func _test_beat_room() -> void:
 	var finale: CanvasLayer = console.finale
 	assert_true(finale != null and finale.running, "when the popup closes the finale starts")
 	assert_eq([popup.is_open, paused, console.finale_running()], [false, true, true], "the game stays frozen while the finale plays")
-	assert_eq([gate3.is_open, play.mission.puzzles_solved, console.is_solved, shutdown_count[0]], [false, 2, false, 0], "the mission, the gate and the shutdown wait for the end of the finale")
+	assert_eq([gate3.is_open, play.mission.puzzles_solved, console.is_solved, shutdown_count[0]], [false, 2, false, 0], "the gate, the mission and the shutdown wait for the end of the finale")
 	assert_eq(finale.start(null), false, "a running finale cannot be started again")
 	assert_eq(finale.FINAL_MESSAGE, BEAT_FINAL_MESSAGE, "the finale's message is exactly the AI's last sentence")
 
@@ -1616,20 +1710,38 @@ func _test_beat_room() -> void:
 	assert_true(is_equal_approx(finale.dim_alpha, finale.DIM_ALPHA * 0.5), "the lights come back gradually")
 	finale.step(finale.LIGHTS_TIME)
 
-	# After the finale: solved, third gate open, mission 3/3, core_shutdown.
+	# After the finale: the third gate opens and the core wakes up, but the
+	# mission is still 2/3 and nothing is shut down until the core is reached.
 	assert_eq([finale.running, finale.visible, paused, player.camera.offset], [false, false, false, cam_base], "the finale ends: the game runs again and the camera is back")
-	assert_eq([console.is_solved, console.finale_running(), shutdown_count[0]], [true, false, 1], "the console is solved and core_shutdown was sent once")
-	assert_eq([gate3.is_open, gate3.collision_layer], [true, 0], "the third gate opens and loses its collision")
-	assert_eq([play.wiring.puzzles_solved(), play.mission.puzzles_solved], [3, 3], "the wiring and the mission count three solved puzzles")
-	assert_eq(play.mission.current_stage(), 1, "three puzzles solved moves the mission on to the towers")
+	assert_eq([console.is_solved, console.is_completed, console.finale_running(), shutdown_count[0]], [true, false, false, 0], "the beat is solved, the core is not reached yet, core_shutdown has not been sent")
+	assert_eq([gate3.is_open, gate3.collision_layer, core.armed, core.shut_down], [true, 0, true, false], "the third gate opens and loses its collision, the core is armed")
+	assert_eq([play.wiring.puzzles_solved(), play.mission.puzzles_solved], [2, 2], "the wiring and the mission still count two puzzles")
+	assert_true(play.mission.current_stage() == 0 and play.mission.current_text().contains("2/3"), "the mission still shows 2/3 and has not moved on")
+	assert_eq(play.mission.get_objectives()[2]["done"], false, "the third objective is not ticked yet")
 	console.interact()
-	assert_eq([popup.is_open, console.message], [false, console.DONE_TEXT], "a solved console only says the core is off")
+	assert_eq([popup.is_open, console.message], [false, console.OPEN_TEXT], "the console tells the player the gate is open and to go to the core")
 
-	# All three gates open: the player walks to the far east end.
-	player.global_position = SPACE_SPOT
+	# The gate is open but the core is off the line of this walk: nothing is touched.
+	player.global_position = ZONE3_SPOT
 	player.velocity = Vector2.ZERO
-	await _walk(player, "move_right", 80)
+	await _walk(player, "move_right", 60)
 	assert_true(player.global_position.x > gate3.gate_rect().end.x + 6.0, "the player walks through all three open gates")
+	assert_eq([core.shut_down, shutdown_count[0], play.mission.puzzles_solved], [false, 0, 2], "walking past the core at a distance does nothing")
+
+	# Reaching the core: only now the mission counts 3/3 and core_shutdown is sent, once.
+	player.global_position = CORE_NEAR_SPOT
+	player.velocity = Vector2.ZERO
+	await _walk(player, "move_right", 60)
+	assert_eq([core.shut_down, shutdown_count[0], console.is_completed], [true, 1, true], "reaching the core shuts it down: core_shutdown is sent once")
+	assert_eq([play.wiring.puzzles_solved(), play.mission.puzzles_solved], [3, 3], "the wiring and the mission count three solved puzzles at the core")
+	assert_eq(play.mission.current_stage(), 1, "three puzzles solved moves the mission on to the towers")
+	assert_true(play.mission.current_text().contains("دکل"), "the mission text moves on to the towers")
+	assert_eq(play.mission.get_objectives()[2]["done"], true, "the third objective is ticked at the core")
+	await _walk(player, "move_left", 20)
+	await _walk(player, "move_right", 20)
+	assert_eq([shutdown_count[0], play.mission.puzzles_solved], [1, 3], "touching the core again counts nothing more")
+	console.interact()
+	assert_eq([popup.is_open, console.message], [false, console.DONE_TEXT], "a finished console only says the core is off")
 	stray.queue_free()
 	await _free_play(play)
 
@@ -1687,7 +1799,7 @@ func _test_layout3() -> void:
 		await _free_play(play)
 		return
 	var others: Array = []
-	for node_name in ["Keycard", "Panel", "CoolantChip", "CoolantPanel", "CoreConsole"]:
+	for node_name in ["Keycard", "Panel", "CoolantChip", "CoolantPanel", "CoreConsole", "Core"]:
 		others.append(room.get_node(node_name))
 	var rects: Array = [room.gate_rect(), room.gate2_rect(), room.gate3_rect()]
 	var floor_ok := true
@@ -1731,12 +1843,22 @@ func _test_layout3() -> void:
 	root.add_child(room2)
 	await process_frame
 	var grid: Dictionary = _walk_grid()
-	var closed: Dictionary = _reach_many(grid, [room2.gate_rect(), room2.gate2_rect(), room2.gate3_rect()])
+	var gate_rects: Array = [room2.gate_rect(), room2.gate2_rect(), room2.gate3_rect()]
 	var reach_ok := true
-	for offset in room2.LOG_OFFSETS:
-		if not closed.has(_cell_of(grid, SPAWN + (offset as Vector2))):
+	var zone_starts: Array = [SPAWN, ZONE2_SPOT, ZONE3_SPOT]
+	for i in 3:
+		var from_own: Dictionary = _reach_many(grid, gate_rects, zone_starts[i])
+		if not from_own.has(_cell_of(grid, SPAWN + (room2.LOG_OFFSETS[i] as Vector2))):
 			reach_ok = false
-	assert_true(reach_ok, "all three logs are reachable from the spawn while the gates are closed")
+	assert_true(reach_ok, "each log is reachable from its own zone while the gates are closed")
+	var zone_of_log: Array = []
+	for i in 3:
+		var zone := 0
+		for rect in gate_rects:
+			if (rect as Rect2).get_center().x < (SPAWN + (room2.LOG_OFFSETS[i] as Vector2)).x:
+				zone += 1
+		zone_of_log.append(zone)
+	assert_eq(zone_of_log, [0, 1, 2], "one log in each zone: log 1 in zone 1, log 2 in zone 2, log 3 in zone 3")
 	room2.queue_free()
 	await process_frame
 
@@ -1890,3 +2012,74 @@ func _test_glitch() -> void:
 		on_top.append(at >= 0 and at < src.find("\nfunc "))
 	assert_eq(on_top, [true, true, true], "the corrupted messages are constants at the top of their files")
 	assert_eq(FileAccess.get_file_as_string("res://scripts/levels/rooms/communications/glitch_communications.gd").contains("GARBLE"), false, "the banner no longer knows censor characters")
+
+
+## ---- The core: pulse and contact (unit) -------------------------------
+func _test_core_unit() -> void:
+	var core_script: GDScript = load("res://scripts/levels/rooms/communications/core_communications.gd")
+	assert_true(core_script != null, "the core script loads")
+	if core_script == null:
+		return
+	# The pulse: two quick beats, then a pause, repeating.
+	var probe: Node2D = core_script.new()
+	var at_first: float = probe.pulse_at(0.0)
+	var at_second: float = probe.pulse_at(probe.SECOND_BEAT_AT)
+	var between: float = probe.pulse_at(probe.SECOND_BEAT_AT * 0.5)
+	var in_pause: float = probe.pulse_at(probe.CYCLE_TIME * 0.8)
+	assert_eq([is_equal_approx(at_first, 1.0), is_equal_approx(at_second, 1.0)], [true, true], "the pulse peaks at both beats")
+	assert_true(between < 0.5 and in_pause < 0.05, "it fades between the beats and is quiet in the pause")
+	assert_true(is_equal_approx(probe.pulse_at(0.13), probe.pulse_at(0.13 + probe.CYCLE_TIME)), "the heartbeat repeats every cycle")
+	var in_range := true
+	for i in 200:
+		var v: float = probe.pulse_at(i * 0.037)
+		if v < 0.0 or v > 1.0:
+			in_range = false
+	assert_true(in_range, "the pulse always stays between 0 and 1")
+	probe.free()
+	# Contact: a core and a player in one scene.
+	var scene := Node2D.new()
+	root.add_child(scene)
+	var core: Node2D = core_script.new()
+	core.position = Vector2(500, 0)
+	scene.add_child(core)
+	var player := CharacterBody2D.new()
+	player.add_to_group("player")
+	scene.add_child(player)
+	var touches := [0]
+	core.touched.connect(func(): touches[0] += 1)
+	player.global_position = core.global_position
+	await physics_frame
+	await physics_frame
+	assert_eq([core.armed, core.shut_down, touches[0]], [false, false, 0], "an unarmed core is not touched, even with the player on it")
+	core.arm()
+	player.global_position = core.global_position + Vector2(core.CONTACT_RADIUS + 6.0, 0)
+	await physics_frame
+	await physics_frame
+	assert_eq([core.shut_down, touches[0]], [false, 0], "just outside the contact area nothing happens")
+	player.global_position = core.global_position + Vector2(core.CONTACT_RADIUS - 4.0, 0)
+	await physics_frame
+	await physics_frame
+	assert_eq([core.shut_down, touches[0]], [true, 1], "inside the contact area the core is touched once")
+	player.global_position = core.global_position
+	await physics_frame
+	await physics_frame
+	assert_eq(touches[0], 1, "it is never touched twice")
+	await process_frame
+	scene.queue_free()
+	await process_frame
+	# Source checks: constants on top, explicit colours from the room's own palette.
+	var src: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/communications/core_communications.gd")
+	var first_func: int = src.find("\nfunc ")
+	var on_top: Array = []
+	for const_name in ["const RADIUS", "const CONTACT_RADIUS", "const CYCLE_TIME", "const CORE_COLOR"]:
+		var at: int = src.find(const_name)
+		on_top.append(at >= 0 and at < first_func)
+	assert_eq(on_top, [true, true, true, true], "the core's size, contact radius, heartbeat and colours are constants at the top of its file")
+	assert_true(src.contains("func _draw") and not src.contains("preload(\"res://assets"), "the core is drawn with _draw, no art")
+	var room_src: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/communications/communications.gd")
+	var room_first_func: int = room_src.find("\nfunc ")
+	var room_top: Array = []
+	for const_name in ["const GATE_OFFSET", "const GATE2_OFFSET", "const GATE3_OFFSET", "const GATE_SIZE", "const GATE2_SIZE", "const GATE3_SIZE", "const CORE_OFFSET", "const SPAWN"]:
+		var at2: int = room_src.find(const_name)
+		room_top.append(at2 >= 0 and at2 < room_first_func)
+	assert_eq(room_top, [true, true, true, true, true, true, true, true], "the gate, core and spawn positions are constants at the top of the room file")
