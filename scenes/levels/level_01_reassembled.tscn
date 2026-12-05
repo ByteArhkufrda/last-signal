@@ -1,6 +1,13 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/levels/level_01_reassembled.gd" id="1_level"]
+[ext_resource type="Texture2D" path="res://assets/sprites/environment/ship_map.png" id="2_0aeo6"]
 
-[node name="Level01Reassembled" type="Node2D"]
+[node name="Level01Reassembled" type="Node2D" unique_id=13167941]
 script = ExtResource("1_level")
+
+[node name="ShipMap" type="Sprite2D" parent="." unique_id=935031446]
+z_index = -10
+texture_filter = 2
+texture = ExtResource("2_0aeo6")
+centered = false

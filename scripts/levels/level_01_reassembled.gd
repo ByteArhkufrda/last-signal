@@ -22,8 +22,6 @@ extends Node2D
 const MapData := preload("res://scripts/levels/ship_map_data.gd")
 const DOOR_SCENE: PackedScene = preload("res://scenes/interaction/door.tscn")
 const FX_RING_SCENE: PackedScene = preload("res://scenes/effects/fx_ring.tscn")
-const SHIP_TEXTURE: Texture2D = preload("res://assets/sprites/environment/ship_map.png")
-const SHIP_TEXTURE_SCALE := 3.0  # texture pixels per image pixel
 ## The map keeps the traced shape but is MAP_SCALE times larger.
 const MAP_SCALE := 3.0
 const WORLD_SIZE := Vector2(1280, 720) * MAP_SCALE
@@ -98,7 +96,6 @@ var _instanced_rooms: Array[Node2D] = []
 func _ready() -> void:
 	_instance_rooms()
 	_flatten_rooms()
-	_build_ship_visual()
 	_build_doors()
 	_add_player_and_mission()
 	_apply_camera_limits()
@@ -130,6 +127,13 @@ func _instance_rooms() -> void:
 ## the level's single ShipWalls body; any other room children are
 ## reparented directly; the empty room nodes are freed. Node paths
 ## (Player, Mission, AutoDoor1…) therefore resolve exactly as before.
+## BAKED FLOORS (2026-12-05): the room scenes now carry their floor
+## visuals baked in (ShipMap in every room; LabBlock in the lab;
+## MedbayFloor in the medbay). Those are the rooms' STANDALONE
+## visuals and are DROPPED here, not reparented: the reassembled
+## level owns its own floor (its ShipMap is baked into
+## level_01_reassembled.tscn) and — by design — has no medbay/lab
+## per-cell blocks; the rooms contribute collision only.
 func _flatten_rooms() -> void:
 	var walls := StaticBody2D.new()
 	walls.name = "ShipWalls"
@@ -142,6 +146,10 @@ func _flatten_rooms() -> void:
 				for shape in child.get_children():
 					child.remove_child(shape)
 					walls.add_child(shape)
+				child.queue_free()
+			elif String(child.name) in ["ShipMap", "LabBlock", "MedbayFloor"]:
+				# Baked standalone floor visual: the level owns its
+				# own floor; do not reparent it here.
 				child.queue_free()
 			else:
 				room.remove_child(child)
@@ -209,18 +217,10 @@ func _on_pulse_for_minimap(origin: Vector2, radius: float) -> void:
 		hud.mark_minimap_enemies(origin, radius)
 
 
-## The flat-colour ship render, drawn behind everything (3x texture
-## scaled down, linear filtering: smooth edges, no pixel pattern).
-## ONE full-texture sprite — zero visual difference by construction.
-func _build_ship_visual() -> void:
-	var sprite := Sprite2D.new()
-	sprite.name = "ShipMap"
-	sprite.texture = SHIP_TEXTURE
-	sprite.centered = false
-	sprite.scale = Vector2.ONE * MAP_SCALE / SHIP_TEXTURE_SCALE
-	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	sprite.z_index = -10
-	add_child(sprite)
+## The flat-colour ship render is baked into
+## level_01_reassembled.tscn (ShipMap, z -10) — see
+## scripts/tests/bake_floor.gd. ONE full-texture sprite — zero
+## visual difference by construction.
 
 
 ## Each door instantiated exactly ONCE, with the same name, global

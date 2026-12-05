@@ -1,6 +1,4747 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/levels/rooms/medical_wing/medical_wing.gd" id="1_room"]
+[ext_resource type="Texture2D" path="res://assets/sprites/environment/ship_map.png" id="2_osjtm"]
+[ext_resource type="Texture2D" path="res://assets/sprites/medbay/floor_medbay.png" id="3_gdckg"]
 
-[node name="MedicalWing" type="Node2D"]
+[sub_resource type="AtlasTexture" id="AtlasTexture_vx4br"]
+atlas = ExtResource("2_osjtm")
+region = Rect2(1026, 1236, 792, 546)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_rjfgl"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 64, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1fu2l"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(864, 64, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_vmsk7"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(896, 64, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_f3hoj"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(928, 64, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qh6xp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 64, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_v8d5a"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_4br3y"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_2o3dj"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(864, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_2ae8h"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(896, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_8big4"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(928, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_tuqc4"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_h4jnt"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(992, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_wdt1t"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_gqg5a"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hvvkk"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(864, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_o87gm"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(896, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hprw8"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(928, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_egnd6"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_3nwms"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(992, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6x6xd"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0sanb"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_8xbua"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(864, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_4s176"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(896, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_8iokh"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(928, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_mtmqp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_pkgpf"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(992, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_gnaq5"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qcoqm"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5wvyp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(864, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_17ek2"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(896, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1nfn2"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(928, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ae7d2"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_7iju7"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_sui3y"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qoyas"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(864, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_llx4b"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(896, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_e0px0"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(928, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_g61kl"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_wnxms"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(992, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_yumc6"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_f4l34"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(992, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ga6r6"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_2bgpq"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(864, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_23d2w"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1056, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1hdy3"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1088, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_3iipt"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1120, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_juupo"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1152, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_a0yvl"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1184, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_uj38x"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_4lju7"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_mnaht"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1280, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_e36nc"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 288, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_57dfs"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 288, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_tmknr"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(864, 288, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_3lnmd"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 288, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qxqta"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1056, 288, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_8swke"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1088, 288, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_twh3m"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1120, 288, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_x6b52"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1152, 288, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_s1nsd"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1184, 288, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ep23e"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 288, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6fbhj"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 288, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_f8um3"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1280, 288, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_w7uwi"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(576, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_oq0qs"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_bvxab"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_koeoo"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5tt8v"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_n5aki"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_u0n8m"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(768, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_q2yt5"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_xaenq"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5vu0c"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(864, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6hmgk"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(896, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_wxnbg"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(928, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_sjj3h"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_it641"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(992, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_su2ij"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1024, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hhxys"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1056, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_om7vp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1088, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_2ailp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1120, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_d4cmu"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1152, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5ju6b"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1184, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_s5jw1"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_d1i1y"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1dyv4"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1280, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_84847"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(576, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5trr4"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_icire"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_lqmxl"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_h3u0w"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ddj0s"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_57f4c"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(768, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qvqvd"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_wikhr"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_unyk0"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(896, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_aiyv5"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(928, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_l8lc0"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_j4hrl"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(992, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_sl4ij"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1024, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_bv0s8"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1056, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_50ugj"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1088, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_rj356"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1120, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_spair"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1152, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_q4k2q"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ka024"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_okjri"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1280, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hhi10"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_i1n7b"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qwgh1"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1280, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_j5l4b"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_jvasv"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_eb6ex"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1280, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_yt2b5"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_rurbo"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_r0k1f"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1280, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_dkie6"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1312, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_pe47c"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_huv0j"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qc6qh"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1408, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_xqaef"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_pxbwd"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_spi5y"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_05ji5"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1536, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_v2frq"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1568, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ttjss"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6dqce"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_7it2m"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1280, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ffiaa"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1312, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_baia1"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_dsudc"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1o7qi"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1408, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_wvixp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_3r4tk"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_w3u37"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_58s8m"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1536, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_kk2cp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_3viyk"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_wnda0"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1280, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_7cquj"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_yhfo0"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_767nb"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1280, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_agbrs"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0anje"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_8sywx"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1280, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_853tr"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_3y1e1"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_cjr8q"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1280, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_oaxa3"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_8oek3"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_l5qp3"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1280, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1uqbo"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_wwpet"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(992, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_e582a"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1024, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_nfqxo"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1056, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5ofne"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1088, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_b3bwa"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(896, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_giiva"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(928, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_85wd6"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_05wew"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(992, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_n47vi"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1024, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_3wxnc"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1056, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_icnqt"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1088, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_lh5r2"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1120, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ssk0s"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1152, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_vboqr"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(896, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_bepql"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(928, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_btubt"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_u774h"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(992, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_wp0vs"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1024, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_yanya"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1056, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_3osgf"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1088, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_k4ha8"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1120, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_rhkn7"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1152, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_k3la8"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1184, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_vcpfg"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(864, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_sei04"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(896, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ed7c4"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(928, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_8q2qc"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ki4rs"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(992, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_sawqt"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1024, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_y04cn"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1056, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_2vxgi"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1088, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_losou"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1120, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5yq2p"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1152, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hso5o"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1184, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_uh28x"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(896, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0p6uc"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(928, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5m6x4"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_t37rr"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(992, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_74fl5"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1024, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_kb55l"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1056, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_flmsl"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1088, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_pv2dx"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1120, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_w61t7"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1152, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_11n3r"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1184, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_geben"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(864, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_dj83v"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(896, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_iva6o"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(928, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6pl45"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_b0ug8"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(992, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_7kxro"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1024, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ogrqj"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1056, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_wfwo2"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1088, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_h5x5h"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1120, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_fmdgj"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1152, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5t5r4"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1184, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_n5bju"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(896, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_mr61j"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(928, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_udint"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_a127j"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1024, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_yusq4"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1056, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_trfw8"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1088, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_nict1"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1120, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_56kdv"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1152, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5jxst"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(896, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_q2y1i"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(928, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_af8l5"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(960, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5560f"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1024, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_rv3s4"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1056, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_grjkv"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1088, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0hide"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_aggxp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ws7wi"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1ghve"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_m4bip"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_30r3q"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6pplx"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_pyafv"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_sbc26"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(768, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_vfk6k"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6nkch"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_8bcui"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(576, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_fso34"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6iuud"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qkpen"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_7kt7w"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_rva32"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qe3oe"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(768, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_s4qgh"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_crts7"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 448, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ytx22"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(576, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5ihyp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ubm4i"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_uf8j0"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_j6hsn"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_dxmvb"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1d0hf"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(768, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_he5rk"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_3lwg6"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 480, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_blgwa"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(576, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ovphs"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_dh3mg"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_bjd2j"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_o1vdv"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ytuqm"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_mvetp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(768, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_sax6n"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1pvto"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_h41cf"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(576, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_s5ljf"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ftofp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5s4e4"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p84hk"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_alpsl"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_s8bra"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(768, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_vh0cd"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_4jqiy"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ddj0q"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hfpfo"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_yr4hx"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_d14sb"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_y1lca"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_no1ye"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(768, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_8cf05"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_x2233"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_k7jb0"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0pqw1"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_xtamw"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_4swjt"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_vmekx"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_rh0rd"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(768, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_mscw1"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_rwmbr"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_31amc"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_btgm6"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_608go"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_al1b8"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_n86ay"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_dwpjq"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(768, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_3tgj7"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_v26fg"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_atpjp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 672, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_q0nl4"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 672, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_c5jum"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 672, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_4egto"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 672, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_70d8g"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 672, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ky4ub"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(768, 672, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_dvulu"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 672, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ufvsw"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 672, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_8ywys"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_vbkcq"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5j2oc"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_acv5p"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_nbh6p"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ub1er"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(768, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_j5tsk"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_sg8nv"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_mk3kg"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_s7ci0"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_sbjar"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0tgnx"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_r4ajm"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_3wcf2"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(768, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_wi01r"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_7wu41"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(832, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_41mpl"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 768, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_kapbe"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 768, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_r4tf0"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(800, 768, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_3pj4a"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(576, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_2e050"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_oikqt"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_4js5h"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(768, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5ub3c"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_aftr8"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_mkoja"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0f8ka"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_tlnks"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_sqeoe"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(768, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_mbd30"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(576, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0ng5h"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p6f5p"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_y4g4v"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_s1s3f"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_iy1j8"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0lr72"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(768, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_pmay6"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ckobs"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_q0t2f"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_31bc2"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_sod6k"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1h7f3"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(768, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6lu50"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_jjnv2"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_t4rbp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_4hryr"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_upf2i"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_xy5n4"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(608, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_urwai"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5o7ko"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_a4q87"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(704, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_8tq4l"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(640, 288, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_otb68"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(672, 288, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_nga8a"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(736, 288, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_3gpbx"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_2nblt"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_nrxav"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_vld5v"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_g1dwc"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0yv2y"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1536, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_dplif"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_u01ku"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_b0sxs"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1408, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_l3cyr"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qxd05"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_rgijd"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_wy1q5"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_r6h7o"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1408, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_w4oym"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_lh5lr"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hnlns"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_kcdnn"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_86y3d"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_31y7d"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1408, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0t28o"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0njbo"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ppilj"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ojcdy"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qev65"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_fbtbm"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1408, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_vmme5"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5a1f7"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_nbknc"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6ucph"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1312, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_nclgj"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qljim"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_gex5f"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1408, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_i1dop"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ptluu"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_foxd8"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_omw7y"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1536, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hjdxu"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hux27"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_m1005"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1408, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_u5o5f"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_uwceg"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_7ndgd"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_yhula"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1536, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0hmfd"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_f6f27"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_pbiys"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1408, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ifyop"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_yjwd8"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_4ckac"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_yl75b"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1536, 352, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_peiq4"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_jg4gs"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_gkylh"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1408, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_voyjn"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_xeg45"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_arbsp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_cwxoh"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1winn"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 416, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0xyeb"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_swrws"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_7747u"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1408, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1bl1d"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_kjv5e"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_dhdb2"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 512, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_pd5gr"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_31rfi"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6wsek"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1408, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ksl20"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_k3fok"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_eshpg"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 544, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_vmf2v"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6pw4a"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_umjr0"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1408, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5fked"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5gmn2"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_j18ot"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_q3lj5"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1536, 576, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_dj0r8"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5xpmt"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_uvb58"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1408, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_g40g1"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_gpb51"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_rmtax"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 608, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1l2jh"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_cv0pa"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_8di18"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5bs0c"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_g064r"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5s3n7"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_rku8m"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1536, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_jvick"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qmxt5"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_oitay"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_edt2d"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1536, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6hrqr"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 768, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_pgbba"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 768, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_bf8aa"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1536, 768, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_xwrp6"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 800, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ocox4"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 800, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_o0vc2"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 800, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_v134v"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1536, 800, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_a5upy"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1568, 800, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6turp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 832, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_nj2yp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 832, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hb73n"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 832, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_iembm"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1536, 832, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_xx011"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 864, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6oukg"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1440, 896, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_e86vd"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1472, 896, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0mlys"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1504, 896, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0xv6n"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1536, 896, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_wx5cv"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 672, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_bapgp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 672, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_xvuu5"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1280, 672, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_nrfne"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_37jb2"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1oovw"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1280, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0860w"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1312, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_7w6f0"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_sqx4p"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_f4e1p"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1408, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_rcl8m"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_upbqx"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_bk67r"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1280, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_3sent"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1312, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0hneh"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hasvg"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5xrnv"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1408, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_o1xki"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 768, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_iqqib"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 768, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0ajv7"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1312, 800, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_gqutj"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1344, 800, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_iidxj"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1376, 800, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_04h16"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1024, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_426io"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1056, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ahkfd"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1088, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_uhlup"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1152, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_cw5hf"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1184, 640, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_8mfg5"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1024, 672, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_bo6cf"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1056, 672, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1ftke"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1088, 672, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5potm"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1120, 672, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_owl0x"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1152, 672, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qih3o"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1024, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_l4b7p"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1056, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_xdt0q"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1088, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_kyuu0"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1120, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6mrjp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1152, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0mh0f"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1184, 704, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_kn13q"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1024, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_uuoeu"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1056, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_o171k"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1088, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_nah0v"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1120, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_88cip"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1152, 736, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_yygyp"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 768, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ca06q"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1120, 800, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_jnhj6"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1152, 800, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_8vgo6"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1184, 800, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_8hiam"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 800, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_w53tv"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 800, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_xdkmk"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1120, 832, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p116w"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1152, 832, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5ya8f"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1184, 832, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_d0tww"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 832, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_bvtea"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 832, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_vmkbt"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1120, 864, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_fgakg"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1152, 864, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_vxem4"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1184, 864, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ohkff"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1216, 864, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1b1hd"]
+atlas = ExtResource("3_gdckg")
+region = Rect2(1248, 864, 32, 32)
+
+[node name="MedicalWing" type="Node2D" unique_id=1252102663]
 script = ExtResource("1_room")
+
+[node name="ShipMap" type="Sprite2D" parent="." unique_id=1640060089]
+z_index = -10
+texture_filter = 2
+position = Vector2(1026, 1236)
+texture = SubResource("AtlasTexture_vx4br")
+centered = false
+
+[node name="MedbayFloor" type="Node2D" parent="." unique_id=498098461]
+z_index = -5
+
+[node name="Cell_L_8_0" type="Sprite2D" parent="MedbayFloor" unique_id=1499017506]
+position = Vector2(1215.6001, 1257.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_rjfgl")
+
+[node name="Cell_L_9_0" type="Sprite2D" parent="MedbayFloor" unique_id=402085789]
+position = Vector2(1234.8, 1257.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_1fu2l")
+
+[node name="Cell_L_10_0" type="Sprite2D" parent="MedbayFloor" unique_id=1973516280]
+position = Vector2(1254, 1257.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_vmsk7")
+
+[node name="Cell_L_11_0" type="Sprite2D" parent="MedbayFloor" unique_id=1009499415]
+position = Vector2(1273.2001, 1257.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_f3hoj")
+
+[node name="Cell_L_12_0" type="Sprite2D" parent="MedbayFloor" unique_id=516892801]
+position = Vector2(1292.4, 1257.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_qh6xp")
+
+[node name="Cell_L_7_1" type="Sprite2D" parent="MedbayFloor" unique_id=2080968156]
+position = Vector2(1196.4, 1276.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_v8d5a")
+
+[node name="Cell_L_8_1" type="Sprite2D" parent="MedbayFloor" unique_id=1376434242]
+position = Vector2(1215.6001, 1276.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_4br3y")
+
+[node name="Cell_L_9_1" type="Sprite2D" parent="MedbayFloor" unique_id=999146404]
+position = Vector2(1234.8, 1276.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_2o3dj")
+
+[node name="Cell_L_10_1" type="Sprite2D" parent="MedbayFloor" unique_id=1913266785]
+position = Vector2(1254, 1276.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_2ae8h")
+
+[node name="Cell_L_11_1" type="Sprite2D" parent="MedbayFloor" unique_id=1731755673]
+position = Vector2(1273.2001, 1276.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_8big4")
+
+[node name="Cell_L_12_1" type="Sprite2D" parent="MedbayFloor" unique_id=1455549609]
+position = Vector2(1292.4, 1276.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_tuqc4")
+
+[node name="Cell_L_13_1" type="Sprite2D" parent="MedbayFloor" unique_id=1016529162]
+position = Vector2(1311.6001, 1276.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_h4jnt")
+
+[node name="Cell_L_7_2" type="Sprite2D" parent="MedbayFloor" unique_id=2035862506]
+position = Vector2(1196.4, 1296)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_wdt1t")
+
+[node name="Cell_L_8_2" type="Sprite2D" parent="MedbayFloor" unique_id=836945704]
+position = Vector2(1215.6001, 1296)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_gqg5a")
+
+[node name="Cell_L_9_2" type="Sprite2D" parent="MedbayFloor" unique_id=1871233131]
+position = Vector2(1234.8, 1296)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_hvvkk")
+
+[node name="Cell_L_10_2" type="Sprite2D" parent="MedbayFloor" unique_id=1544398158]
+position = Vector2(1254, 1296)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_o87gm")
+
+[node name="Cell_L_11_2" type="Sprite2D" parent="MedbayFloor" unique_id=855717450]
+position = Vector2(1273.2001, 1296)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_hprw8")
+
+[node name="Cell_L_12_2" type="Sprite2D" parent="MedbayFloor" unique_id=178532106]
+position = Vector2(1292.4, 1296)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_egnd6")
+
+[node name="Cell_L_13_2" type="Sprite2D" parent="MedbayFloor" unique_id=1602323200]
+position = Vector2(1311.6001, 1296)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_3nwms")
+
+[node name="Cell_L_7_3" type="Sprite2D" parent="MedbayFloor" unique_id=598848648]
+position = Vector2(1196.4, 1315.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_6x6xd")
+
+[node name="Cell_L_8_3" type="Sprite2D" parent="MedbayFloor" unique_id=581309167]
+position = Vector2(1215.6001, 1315.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0sanb")
+
+[node name="Cell_L_9_3" type="Sprite2D" parent="MedbayFloor" unique_id=1534495229]
+position = Vector2(1234.8, 1315.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_8xbua")
+
+[node name="Cell_L_10_3" type="Sprite2D" parent="MedbayFloor" unique_id=1930839434]
+position = Vector2(1254, 1315.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_4s176")
+
+[node name="Cell_L_11_3" type="Sprite2D" parent="MedbayFloor" unique_id=1026784227]
+position = Vector2(1273.2001, 1315.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_8iokh")
+
+[node name="Cell_L_12_3" type="Sprite2D" parent="MedbayFloor" unique_id=2089011482]
+position = Vector2(1292.4, 1315.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_mtmqp")
+
+[node name="Cell_L_13_3" type="Sprite2D" parent="MedbayFloor" unique_id=317514972]
+position = Vector2(1311.6001, 1315.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_pkgpf")
+
+[node name="Cell_L_7_4" type="Sprite2D" parent="MedbayFloor" unique_id=1750917545]
+position = Vector2(1196.4, 1334.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_gnaq5")
+
+[node name="Cell_L_8_4" type="Sprite2D" parent="MedbayFloor" unique_id=1182020908]
+position = Vector2(1215.6001, 1334.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_qcoqm")
+
+[node name="Cell_L_9_4" type="Sprite2D" parent="MedbayFloor" unique_id=135473276]
+position = Vector2(1234.8, 1334.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5wvyp")
+
+[node name="Cell_L_10_4" type="Sprite2D" parent="MedbayFloor" unique_id=550835623]
+position = Vector2(1254, 1334.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_17ek2")
+
+[node name="Cell_L_11_4" type="Sprite2D" parent="MedbayFloor" unique_id=1903191818]
+position = Vector2(1273.2001, 1334.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_1nfn2")
+
+[node name="Cell_L_12_4" type="Sprite2D" parent="MedbayFloor" unique_id=784642948]
+position = Vector2(1292.4, 1334.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ae7d2")
+
+[node name="Cell_L_7_5" type="Sprite2D" parent="MedbayFloor" unique_id=1637871838]
+position = Vector2(1196.4, 1353.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_7iju7")
+
+[node name="Cell_L_8_5" type="Sprite2D" parent="MedbayFloor" unique_id=1592044958]
+position = Vector2(1215.6001, 1353.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_sui3y")
+
+[node name="Cell_L_9_5" type="Sprite2D" parent="MedbayFloor" unique_id=1077823272]
+position = Vector2(1234.8, 1353.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_qoyas")
+
+[node name="Cell_L_10_5" type="Sprite2D" parent="MedbayFloor" unique_id=731063112]
+position = Vector2(1254, 1353.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_llx4b")
+
+[node name="Cell_L_11_5" type="Sprite2D" parent="MedbayFloor" unique_id=525769002]
+position = Vector2(1273.2001, 1353.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_e0px0")
+
+[node name="Cell_L_12_5" type="Sprite2D" parent="MedbayFloor" unique_id=169000548]
+position = Vector2(1292.4, 1353.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_g61kl")
+
+[node name="Cell_L_13_5" type="Sprite2D" parent="MedbayFloor" unique_id=606524571]
+position = Vector2(1311.6001, 1353.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_wnxms")
+
+[node name="Cell_L_12_6" type="Sprite2D" parent="MedbayFloor" unique_id=1777434919]
+position = Vector2(1292.4, 1372.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_yumc6")
+
+[node name="Cell_L_13_6" type="Sprite2D" parent="MedbayFloor" unique_id=1547752571]
+position = Vector2(1311.6001, 1372.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_f4l34")
+
+[node name="Cell_W_23_7" type="Sprite2D" parent="MedbayFloor" unique_id=1092068459]
+position = Vector2(1503.6001, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ga6r6")
+
+[node name="Cell_W_22_7" type="Sprite2D" parent="MedbayFloor" unique_id=452352433]
+position = Vector2(1484.4, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_2bgpq")
+
+[node name="Cell_W_16_7" type="Sprite2D" parent="MedbayFloor" unique_id=693085121]
+position = Vector2(1369.2001, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_23d2w")
+
+[node name="Cell_W_15_7" type="Sprite2D" parent="MedbayFloor" unique_id=1897848854]
+position = Vector2(1350, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_1hdy3")
+
+[node name="Cell_W_14_7" type="Sprite2D" parent="MedbayFloor" unique_id=1779958727]
+position = Vector2(1330.8, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_3iipt")
+
+[node name="Cell_W_13_7" type="Sprite2D" parent="MedbayFloor" unique_id=1930588541]
+position = Vector2(1311.6001, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_juupo")
+
+[node name="Cell_W_12_7" type="Sprite2D" parent="MedbayFloor" unique_id=864330324]
+position = Vector2(1292.4, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_a0yvl")
+
+[node name="Cell_W_11_7" type="Sprite2D" parent="MedbayFloor" unique_id=1173490208]
+position = Vector2(1273.2001, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_uj38x")
+
+[node name="Cell_W_10_7" type="Sprite2D" parent="MedbayFloor" unique_id=1843111057]
+position = Vector2(1254, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_4lju7")
+
+[node name="Cell_W_9_7" type="Sprite2D" parent="MedbayFloor" unique_id=1564853092]
+position = Vector2(1234.8, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_mnaht")
+
+[node name="Cell_W_24_8" type="Sprite2D" parent="MedbayFloor" unique_id=1358501620]
+position = Vector2(1522.8, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_e36nc")
+
+[node name="Cell_W_23_8" type="Sprite2D" parent="MedbayFloor" unique_id=749526028]
+position = Vector2(1503.6001, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_57dfs")
+
+[node name="Cell_W_22_8" type="Sprite2D" parent="MedbayFloor" unique_id=97344312]
+position = Vector2(1484.4, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_tmknr")
+
+[node name="Cell_W_19_8" type="Sprite2D" parent="MedbayFloor" unique_id=386505484]
+position = Vector2(1426.8, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_3lnmd")
+
+[node name="Cell_W_16_8" type="Sprite2D" parent="MedbayFloor" unique_id=1747656096]
+position = Vector2(1369.2001, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_qxqta")
+
+[node name="Cell_W_15_8" type="Sprite2D" parent="MedbayFloor" unique_id=1639897749]
+position = Vector2(1350, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_8swke")
+
+[node name="Cell_W_14_8" type="Sprite2D" parent="MedbayFloor" unique_id=1421485063]
+position = Vector2(1330.8, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_twh3m")
+
+[node name="Cell_W_13_8" type="Sprite2D" parent="MedbayFloor" unique_id=1525369514]
+position = Vector2(1311.6001, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_x6b52")
+
+[node name="Cell_W_12_8" type="Sprite2D" parent="MedbayFloor" unique_id=531700072]
+position = Vector2(1292.4, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_s1nsd")
+
+[node name="Cell_W_11_8" type="Sprite2D" parent="MedbayFloor" unique_id=2108292255]
+position = Vector2(1273.2001, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ep23e")
+
+[node name="Cell_W_10_8" type="Sprite2D" parent="MedbayFloor" unique_id=711033969]
+position = Vector2(1254, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_6fbhj")
+
+[node name="Cell_W_9_8" type="Sprite2D" parent="MedbayFloor" unique_id=420010977]
+position = Vector2(1234.8, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_f8um3")
+
+[node name="Cell_W_31_9" type="Sprite2D" parent="MedbayFloor" unique_id=95240408]
+position = Vector2(1657.2001, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_w7uwi")
+
+[node name="Cell_W_30_9" type="Sprite2D" parent="MedbayFloor" unique_id=1529488614]
+position = Vector2(1638, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_oq0qs")
+
+[node name="Cell_W_29_9" type="Sprite2D" parent="MedbayFloor" unique_id=2142797502]
+position = Vector2(1618.8, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_bvxab")
+
+[node name="Cell_W_28_9" type="Sprite2D" parent="MedbayFloor" unique_id=1094177527]
+position = Vector2(1599.6001, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_koeoo")
+
+[node name="Cell_W_27_9" type="Sprite2D" parent="MedbayFloor" unique_id=1417896077]
+position = Vector2(1580.4, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5tt8v")
+
+[node name="Cell_W_26_9" type="Sprite2D" parent="MedbayFloor" unique_id=1940350087]
+position = Vector2(1561.2001, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_n5aki")
+
+[node name="Cell_W_25_9" type="Sprite2D" parent="MedbayFloor" unique_id=166029322]
+position = Vector2(1542, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_u0n8m")
+
+[node name="Cell_W_24_9" type="Sprite2D" parent="MedbayFloor" unique_id=1132814520]
+position = Vector2(1522.8, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_q2yt5")
+
+[node name="Cell_W_23_9" type="Sprite2D" parent="MedbayFloor" unique_id=800836558]
+position = Vector2(1503.6001, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_xaenq")
+
+[node name="Cell_W_22_9" type="Sprite2D" parent="MedbayFloor" unique_id=1678907218]
+position = Vector2(1484.4, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5vu0c")
+
+[node name="Cell_W_21_9" type="Sprite2D" parent="MedbayFloor" unique_id=1723417897]
+position = Vector2(1465.2001, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_6hmgk")
+
+[node name="Cell_W_20_9" type="Sprite2D" parent="MedbayFloor" unique_id=252705985]
+position = Vector2(1446, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_wxnbg")
+
+[node name="Cell_W_19_9" type="Sprite2D" parent="MedbayFloor" unique_id=1490490672]
+position = Vector2(1426.8, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_sjj3h")
+
+[node name="Cell_W_18_9" type="Sprite2D" parent="MedbayFloor" unique_id=1509052973]
+position = Vector2(1407.6001, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_it641")
+
+[node name="Cell_W_17_9" type="Sprite2D" parent="MedbayFloor" unique_id=1589986374]
+position = Vector2(1388.4, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_su2ij")
+
+[node name="Cell_W_16_9" type="Sprite2D" parent="MedbayFloor" unique_id=684408838]
+position = Vector2(1369.2001, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_hhxys")
+
+[node name="Cell_W_15_9" type="Sprite2D" parent="MedbayFloor" unique_id=1040880823]
+position = Vector2(1350, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_om7vp")
+
+[node name="Cell_W_14_9" type="Sprite2D" parent="MedbayFloor" unique_id=2089767085]
+position = Vector2(1330.8, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_2ailp")
+
+[node name="Cell_W_13_9" type="Sprite2D" parent="MedbayFloor" unique_id=974282363]
+position = Vector2(1311.6001, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_d4cmu")
+
+[node name="Cell_W_12_9" type="Sprite2D" parent="MedbayFloor" unique_id=1325195886]
+position = Vector2(1292.4, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5ju6b")
+
+[node name="Cell_W_11_9" type="Sprite2D" parent="MedbayFloor" unique_id=20639827]
+position = Vector2(1273.2001, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_s5jw1")
+
+[node name="Cell_W_10_9" type="Sprite2D" parent="MedbayFloor" unique_id=265770362]
+position = Vector2(1254, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_d1i1y")
+
+[node name="Cell_W_9_9" type="Sprite2D" parent="MedbayFloor" unique_id=1835926680]
+position = Vector2(1234.8, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_1dyv4")
+
+[node name="Cell_W_31_10" type="Sprite2D" parent="MedbayFloor" unique_id=941030152]
+position = Vector2(1657.2001, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_84847")
+
+[node name="Cell_W_30_10" type="Sprite2D" parent="MedbayFloor" unique_id=1373649203]
+position = Vector2(1638, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5trr4")
+
+[node name="Cell_W_29_10" type="Sprite2D" parent="MedbayFloor" unique_id=1206193647]
+position = Vector2(1618.8, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_icire")
+
+[node name="Cell_W_28_10" type="Sprite2D" parent="MedbayFloor" unique_id=1650304174]
+position = Vector2(1599.6001, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_lqmxl")
+
+[node name="Cell_W_27_10" type="Sprite2D" parent="MedbayFloor" unique_id=2050673159]
+position = Vector2(1580.4, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_h3u0w")
+
+[node name="Cell_W_26_10" type="Sprite2D" parent="MedbayFloor" unique_id=1301322025]
+position = Vector2(1561.2001, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ddj0s")
+
+[node name="Cell_W_25_10" type="Sprite2D" parent="MedbayFloor" unique_id=921576946]
+position = Vector2(1542, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_57f4c")
+
+[node name="Cell_W_24_10" type="Sprite2D" parent="MedbayFloor" unique_id=552287670]
+position = Vector2(1522.8, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_qvqvd")
+
+[node name="Cell_W_23_10" type="Sprite2D" parent="MedbayFloor" unique_id=1377181785]
+position = Vector2(1503.6001, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_wikhr")
+
+[node name="Cell_W_21_10" type="Sprite2D" parent="MedbayFloor" unique_id=1793035822]
+position = Vector2(1465.2001, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_unyk0")
+
+[node name="Cell_W_20_10" type="Sprite2D" parent="MedbayFloor" unique_id=1351444568]
+position = Vector2(1446, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_aiyv5")
+
+[node name="Cell_W_19_10" type="Sprite2D" parent="MedbayFloor" unique_id=638468098]
+position = Vector2(1426.8, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_l8lc0")
+
+[node name="Cell_W_18_10" type="Sprite2D" parent="MedbayFloor" unique_id=2076067267]
+position = Vector2(1407.6001, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_j4hrl")
+
+[node name="Cell_W_17_10" type="Sprite2D" parent="MedbayFloor" unique_id=1588952711]
+position = Vector2(1388.4, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_sl4ij")
+
+[node name="Cell_W_16_10" type="Sprite2D" parent="MedbayFloor" unique_id=386179726]
+position = Vector2(1369.2001, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_bv0s8")
+
+[node name="Cell_W_15_10" type="Sprite2D" parent="MedbayFloor" unique_id=1459765642]
+position = Vector2(1350, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_50ugj")
+
+[node name="Cell_W_14_10" type="Sprite2D" parent="MedbayFloor" unique_id=16388965]
+position = Vector2(1330.8, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_rj356")
+
+[node name="Cell_W_13_10" type="Sprite2D" parent="MedbayFloor" unique_id=1601402111]
+position = Vector2(1311.6001, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_spair")
+
+[node name="Cell_W_11_10" type="Sprite2D" parent="MedbayFloor" unique_id=1179425653]
+position = Vector2(1273.2001, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_q4k2q")
+
+[node name="Cell_W_10_10" type="Sprite2D" parent="MedbayFloor" unique_id=729378707]
+position = Vector2(1254, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ka024")
+
+[node name="Cell_W_9_10" type="Sprite2D" parent="MedbayFloor" unique_id=1632689157]
+position = Vector2(1234.8, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_okjri")
+
+[node name="Cell_W_11_11" type="Sprite2D" parent="MedbayFloor" unique_id=1976245782]
+position = Vector2(1273.2001, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_hhi10")
+
+[node name="Cell_W_10_11" type="Sprite2D" parent="MedbayFloor" unique_id=962999891]
+position = Vector2(1254, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_i1n7b")
+
+[node name="Cell_W_9_11" type="Sprite2D" parent="MedbayFloor" unique_id=2043895657]
+position = Vector2(1234.8, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_qwgh1")
+
+[node name="Cell_W_11_12" type="Sprite2D" parent="MedbayFloor" unique_id=1787334748]
+position = Vector2(1273.2001, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_j5l4b")
+
+[node name="Cell_W_10_12" type="Sprite2D" parent="MedbayFloor" unique_id=67722959]
+position = Vector2(1254, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_jvasv")
+
+[node name="Cell_W_9_12" type="Sprite2D" parent="MedbayFloor" unique_id=1193964281]
+position = Vector2(1234.8, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_eb6ex")
+
+[node name="Cell_W_11_13" type="Sprite2D" parent="MedbayFloor" unique_id=1634429681]
+position = Vector2(1273.2001, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_yt2b5")
+
+[node name="Cell_W_10_13" type="Sprite2D" parent="MedbayFloor" unique_id=1367936633]
+position = Vector2(1254, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_rurbo")
+
+[node name="Cell_W_9_13" type="Sprite2D" parent="MedbayFloor" unique_id=1095171259]
+position = Vector2(1234.8, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_r0k1f")
+
+[node name="Cell_W_8_13" type="Sprite2D" parent="MedbayFloor" unique_id=128722805]
+position = Vector2(1215.6001, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_dkie6")
+
+[node name="Cell_W_7_13" type="Sprite2D" parent="MedbayFloor" unique_id=869564958]
+position = Vector2(1196.4, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_pe47c")
+
+[node name="Cell_W_6_13" type="Sprite2D" parent="MedbayFloor" unique_id=1142805960]
+position = Vector2(1177.2001, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_huv0j")
+
+[node name="Cell_W_5_13" type="Sprite2D" parent="MedbayFloor" unique_id=1002702650]
+position = Vector2(1158, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_qc6qh")
+
+[node name="Cell_W_4_13" type="Sprite2D" parent="MedbayFloor" unique_id=1443166395]
+position = Vector2(1138.8, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_xqaef")
+
+[node name="Cell_W_3_13" type="Sprite2D" parent="MedbayFloor" unique_id=268021475]
+position = Vector2(1119.6, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_pxbwd")
+
+[node name="Cell_W_2_13" type="Sprite2D" parent="MedbayFloor" unique_id=1700571294]
+position = Vector2(1100.4, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_spi5y")
+
+[node name="Cell_W_1_13" type="Sprite2D" parent="MedbayFloor" unique_id=1287046766]
+position = Vector2(1081.2001, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_05ji5")
+
+[node name="Cell_W_0_13" type="Sprite2D" parent="MedbayFloor" unique_id=1616054969]
+position = Vector2(1062, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_v2frq")
+
+[node name="Cell_W_11_14" type="Sprite2D" parent="MedbayFloor" unique_id=86809305]
+position = Vector2(1273.2001, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ttjss")
+
+[node name="Cell_W_10_14" type="Sprite2D" parent="MedbayFloor" unique_id=583036576]
+position = Vector2(1254, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_6dqce")
+
+[node name="Cell_W_9_14" type="Sprite2D" parent="MedbayFloor" unique_id=324778821]
+position = Vector2(1234.8, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_7it2m")
+
+[node name="Cell_W_8_14" type="Sprite2D" parent="MedbayFloor" unique_id=296605791]
+position = Vector2(1215.6001, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ffiaa")
+
+[node name="Cell_W_7_14" type="Sprite2D" parent="MedbayFloor" unique_id=1304993634]
+position = Vector2(1196.4, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_baia1")
+
+[node name="Cell_W_6_14" type="Sprite2D" parent="MedbayFloor" unique_id=1131162246]
+position = Vector2(1177.2001, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_dsudc")
+
+[node name="Cell_W_5_14" type="Sprite2D" parent="MedbayFloor" unique_id=172063091]
+position = Vector2(1158, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_1o7qi")
+
+[node name="Cell_W_4_14" type="Sprite2D" parent="MedbayFloor" unique_id=976848220]
+position = Vector2(1138.8, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_wvixp")
+
+[node name="Cell_W_3_14" type="Sprite2D" parent="MedbayFloor" unique_id=539469337]
+position = Vector2(1119.6, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_3r4tk")
+
+[node name="Cell_W_2_14" type="Sprite2D" parent="MedbayFloor" unique_id=122502497]
+position = Vector2(1100.4, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_w3u37")
+
+[node name="Cell_W_1_14" type="Sprite2D" parent="MedbayFloor" unique_id=2087784273]
+position = Vector2(1081.2001, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_58s8m")
+
+[node name="Cell_W_11_15" type="Sprite2D" parent="MedbayFloor" unique_id=600138735]
+position = Vector2(1273.2001, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_kk2cp")
+
+[node name="Cell_W_10_15" type="Sprite2D" parent="MedbayFloor" unique_id=687899258]
+position = Vector2(1254, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_3viyk")
+
+[node name="Cell_W_9_15" type="Sprite2D" parent="MedbayFloor" unique_id=1402763495]
+position = Vector2(1234.8, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_wnda0")
+
+[node name="Cell_W_11_16" type="Sprite2D" parent="MedbayFloor" unique_id=1611463356]
+position = Vector2(1273.2001, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_7cquj")
+
+[node name="Cell_W_10_16" type="Sprite2D" parent="MedbayFloor" unique_id=1498275970]
+position = Vector2(1254, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_yhfo0")
+
+[node name="Cell_W_9_16" type="Sprite2D" parent="MedbayFloor" unique_id=1178459467]
+position = Vector2(1234.8, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_767nb")
+
+[node name="Cell_W_11_17" type="Sprite2D" parent="MedbayFloor" unique_id=1946588757]
+position = Vector2(1273.2001, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_agbrs")
+
+[node name="Cell_W_10_17" type="Sprite2D" parent="MedbayFloor" unique_id=1492666779]
+position = Vector2(1254, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0anje")
+
+[node name="Cell_W_9_17" type="Sprite2D" parent="MedbayFloor" unique_id=2052243674]
+position = Vector2(1234.8, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_8sywx")
+
+[node name="Cell_W_11_18" type="Sprite2D" parent="MedbayFloor" unique_id=711511534]
+position = Vector2(1273.2001, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_853tr")
+
+[node name="Cell_W_10_18" type="Sprite2D" parent="MedbayFloor" unique_id=673562727]
+position = Vector2(1254, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_3y1e1")
+
+[node name="Cell_W_9_18" type="Sprite2D" parent="MedbayFloor" unique_id=788792859]
+position = Vector2(1234.8, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_cjr8q")
+
+[node name="Cell_W_11_19" type="Sprite2D" parent="MedbayFloor" unique_id=1561318722]
+position = Vector2(1273.2001, 1622.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_oaxa3")
+
+[node name="Cell_W_10_19" type="Sprite2D" parent="MedbayFloor" unique_id=938109073]
+position = Vector2(1254, 1622.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_8oek3")
+
+[node name="Cell_W_9_19" type="Sprite2D" parent="MedbayFloor" unique_id=800683557]
+position = Vector2(1234.8, 1622.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_l5qp3")
+
+[node name="Cell_T_29_26" type="Sprite2D" parent="MedbayFloor" unique_id=28878988]
+position = Vector2(1618.8, 1756.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_1uqbo")
+
+[node name="Cell_T_28_26" type="Sprite2D" parent="MedbayFloor" unique_id=2128198391]
+position = Vector2(1599.6001, 1756.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_wwpet")
+
+[node name="Cell_T_27_26" type="Sprite2D" parent="MedbayFloor" unique_id=917710233]
+position = Vector2(1580.4, 1756.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_e582a")
+
+[node name="Cell_T_26_26" type="Sprite2D" parent="MedbayFloor" unique_id=1141153306]
+position = Vector2(1561.2001, 1756.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_nfqxo")
+
+[node name="Cell_T_25_26" type="Sprite2D" parent="MedbayFloor" unique_id=1435427954]
+position = Vector2(1542, 1756.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5ofne")
+
+[node name="Cell_T_31_25" type="Sprite2D" parent="MedbayFloor" unique_id=171977708]
+position = Vector2(1657.2001, 1737.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_b3bwa")
+
+[node name="Cell_T_30_25" type="Sprite2D" parent="MedbayFloor" unique_id=363307211]
+position = Vector2(1638, 1737.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_giiva")
+
+[node name="Cell_T_29_25" type="Sprite2D" parent="MedbayFloor" unique_id=2035987366]
+position = Vector2(1618.8, 1737.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_85wd6")
+
+[node name="Cell_T_28_25" type="Sprite2D" parent="MedbayFloor" unique_id=805735118]
+position = Vector2(1599.6001, 1737.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_05wew")
+
+[node name="Cell_T_27_25" type="Sprite2D" parent="MedbayFloor" unique_id=514649401]
+position = Vector2(1580.4, 1737.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_n47vi")
+
+[node name="Cell_T_26_25" type="Sprite2D" parent="MedbayFloor" unique_id=676383659]
+position = Vector2(1561.2001, 1737.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_3wxnc")
+
+[node name="Cell_T_25_25" type="Sprite2D" parent="MedbayFloor" unique_id=1604643083]
+position = Vector2(1542, 1737.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_icnqt")
+
+[node name="Cell_T_24_25" type="Sprite2D" parent="MedbayFloor" unique_id=133114360]
+position = Vector2(1522.8, 1737.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_lh5r2")
+
+[node name="Cell_T_23_25" type="Sprite2D" parent="MedbayFloor" unique_id=1497947854]
+position = Vector2(1503.6001, 1737.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ssk0s")
+
+[node name="Cell_T_31_24" type="Sprite2D" parent="MedbayFloor" unique_id=1495468757]
+position = Vector2(1657.2001, 1718.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_vboqr")
+
+[node name="Cell_T_30_24" type="Sprite2D" parent="MedbayFloor" unique_id=2131759341]
+position = Vector2(1638, 1718.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_bepql")
+
+[node name="Cell_T_29_24" type="Sprite2D" parent="MedbayFloor" unique_id=2115745777]
+position = Vector2(1618.8, 1718.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_btubt")
+
+[node name="Cell_T_28_24" type="Sprite2D" parent="MedbayFloor" unique_id=1089753585]
+position = Vector2(1599.6001, 1718.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_u774h")
+
+[node name="Cell_T_27_24" type="Sprite2D" parent="MedbayFloor" unique_id=1773461121]
+position = Vector2(1580.4, 1718.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_wp0vs")
+
+[node name="Cell_T_26_24" type="Sprite2D" parent="MedbayFloor" unique_id=1499870656]
+position = Vector2(1561.2001, 1718.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_yanya")
+
+[node name="Cell_T_25_24" type="Sprite2D" parent="MedbayFloor" unique_id=1387540099]
+position = Vector2(1542, 1718.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_3osgf")
+
+[node name="Cell_T_24_24" type="Sprite2D" parent="MedbayFloor" unique_id=1854508852]
+position = Vector2(1522.8, 1718.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_k4ha8")
+
+[node name="Cell_T_23_24" type="Sprite2D" parent="MedbayFloor" unique_id=1486833297]
+position = Vector2(1503.6001, 1718.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_rhkn7")
+
+[node name="Cell_T_22_24" type="Sprite2D" parent="MedbayFloor" unique_id=745135730]
+position = Vector2(1484.4, 1718.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_k3la8")
+
+[node name="Cell_T_32_23" type="Sprite2D" parent="MedbayFloor" unique_id=1737714722]
+position = Vector2(1676.4, 1699.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_vcpfg")
+
+[node name="Cell_T_31_23" type="Sprite2D" parent="MedbayFloor" unique_id=2002580415]
+position = Vector2(1657.2001, 1699.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_sei04")
+
+[node name="Cell_T_30_23" type="Sprite2D" parent="MedbayFloor" unique_id=217727221]
+position = Vector2(1638, 1699.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ed7c4")
+
+[node name="Cell_T_29_23" type="Sprite2D" parent="MedbayFloor" unique_id=2070898480]
+position = Vector2(1618.8, 1699.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_8q2qc")
+
+[node name="Cell_T_28_23" type="Sprite2D" parent="MedbayFloor" unique_id=1833575161]
+position = Vector2(1599.6001, 1699.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ki4rs")
+
+[node name="Cell_T_27_23" type="Sprite2D" parent="MedbayFloor" unique_id=1523700759]
+position = Vector2(1580.4, 1699.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_sawqt")
+
+[node name="Cell_T_26_23" type="Sprite2D" parent="MedbayFloor" unique_id=2053018312]
+position = Vector2(1561.2001, 1699.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_y04cn")
+
+[node name="Cell_T_25_23" type="Sprite2D" parent="MedbayFloor" unique_id=1146661976]
+position = Vector2(1542, 1699.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_2vxgi")
+
+[node name="Cell_T_24_23" type="Sprite2D" parent="MedbayFloor" unique_id=1600473045]
+position = Vector2(1522.8, 1699.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_losou")
+
+[node name="Cell_T_23_23" type="Sprite2D" parent="MedbayFloor" unique_id=994688152]
+position = Vector2(1503.6001, 1699.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5yq2p")
+
+[node name="Cell_T_22_23" type="Sprite2D" parent="MedbayFloor" unique_id=762375297]
+position = Vector2(1484.4, 1699.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_hso5o")
+
+[node name="Cell_T_31_22" type="Sprite2D" parent="MedbayFloor" unique_id=893835180]
+position = Vector2(1657.2001, 1680)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_uh28x")
+
+[node name="Cell_T_30_22" type="Sprite2D" parent="MedbayFloor" unique_id=1946922658]
+position = Vector2(1638, 1680)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0p6uc")
+
+[node name="Cell_T_29_22" type="Sprite2D" parent="MedbayFloor" unique_id=839938944]
+position = Vector2(1618.8, 1680)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5m6x4")
+
+[node name="Cell_T_28_22" type="Sprite2D" parent="MedbayFloor" unique_id=1919511672]
+position = Vector2(1599.6001, 1680)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_t37rr")
+
+[node name="Cell_T_27_22" type="Sprite2D" parent="MedbayFloor" unique_id=1195177491]
+position = Vector2(1580.4, 1680)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_74fl5")
+
+[node name="Cell_T_26_22" type="Sprite2D" parent="MedbayFloor" unique_id=1413080179]
+position = Vector2(1561.2001, 1680)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_kb55l")
+
+[node name="Cell_T_25_22" type="Sprite2D" parent="MedbayFloor" unique_id=1961360244]
+position = Vector2(1542, 1680)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_flmsl")
+
+[node name="Cell_T_24_22" type="Sprite2D" parent="MedbayFloor" unique_id=63304019]
+position = Vector2(1522.8, 1680)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_pv2dx")
+
+[node name="Cell_T_23_22" type="Sprite2D" parent="MedbayFloor" unique_id=1538017120]
+position = Vector2(1503.6001, 1680)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_w61t7")
+
+[node name="Cell_T_22_22" type="Sprite2D" parent="MedbayFloor" unique_id=1718555002]
+position = Vector2(1484.4, 1680)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_11n3r")
+
+[node name="Cell_T_32_21" type="Sprite2D" parent="MedbayFloor" unique_id=1734499309]
+position = Vector2(1676.4, 1660.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_geben")
+
+[node name="Cell_T_31_21" type="Sprite2D" parent="MedbayFloor" unique_id=41779861]
+position = Vector2(1657.2001, 1660.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_dj83v")
+
+[node name="Cell_T_30_21" type="Sprite2D" parent="MedbayFloor" unique_id=296030504]
+position = Vector2(1638, 1660.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_iva6o")
+
+[node name="Cell_T_29_21" type="Sprite2D" parent="MedbayFloor" unique_id=1607340419]
+position = Vector2(1618.8, 1660.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_6pl45")
+
+[node name="Cell_T_28_21" type="Sprite2D" parent="MedbayFloor" unique_id=1876052801]
+position = Vector2(1599.6001, 1660.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_b0ug8")
+
+[node name="Cell_T_27_21" type="Sprite2D" parent="MedbayFloor" unique_id=1490654858]
+position = Vector2(1580.4, 1660.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_7kxro")
+
+[node name="Cell_T_26_21" type="Sprite2D" parent="MedbayFloor" unique_id=1076986323]
+position = Vector2(1561.2001, 1660.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ogrqj")
+
+[node name="Cell_T_25_21" type="Sprite2D" parent="MedbayFloor" unique_id=1441797593]
+position = Vector2(1542, 1660.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_wfwo2")
+
+[node name="Cell_T_24_21" type="Sprite2D" parent="MedbayFloor" unique_id=1856820681]
+position = Vector2(1522.8, 1660.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_h5x5h")
+
+[node name="Cell_T_23_21" type="Sprite2D" parent="MedbayFloor" unique_id=1146969875]
+position = Vector2(1503.6001, 1660.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_fmdgj")
+
+[node name="Cell_T_22_21" type="Sprite2D" parent="MedbayFloor" unique_id=726573059]
+position = Vector2(1484.4, 1660.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5t5r4")
+
+[node name="Cell_T_31_20" type="Sprite2D" parent="MedbayFloor" unique_id=866231568]
+position = Vector2(1657.2001, 1641.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_n5bju")
+
+[node name="Cell_T_30_20" type="Sprite2D" parent="MedbayFloor" unique_id=403883356]
+position = Vector2(1638, 1641.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_mr61j")
+
+[node name="Cell_T_29_20" type="Sprite2D" parent="MedbayFloor" unique_id=648422773]
+position = Vector2(1618.8, 1641.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_udint")
+
+[node name="Cell_T_27_20" type="Sprite2D" parent="MedbayFloor" unique_id=61968369]
+position = Vector2(1580.4, 1641.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_a127j")
+
+[node name="Cell_T_26_20" type="Sprite2D" parent="MedbayFloor" unique_id=1560661569]
+position = Vector2(1561.2001, 1641.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_yusq4")
+
+[node name="Cell_T_25_20" type="Sprite2D" parent="MedbayFloor" unique_id=1316423332]
+position = Vector2(1542, 1641.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_trfw8")
+
+[node name="Cell_T_24_20" type="Sprite2D" parent="MedbayFloor" unique_id=898710737]
+position = Vector2(1522.8, 1641.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_nict1")
+
+[node name="Cell_T_23_20" type="Sprite2D" parent="MedbayFloor" unique_id=874221956]
+position = Vector2(1503.6001, 1641.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_56kdv")
+
+[node name="Cell_T_31_19" type="Sprite2D" parent="MedbayFloor" unique_id=268179418]
+position = Vector2(1657.2001, 1622.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5jxst")
+
+[node name="Cell_T_30_19" type="Sprite2D" parent="MedbayFloor" unique_id=248120292]
+position = Vector2(1638, 1622.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_q2y1i")
+
+[node name="Cell_T_29_19" type="Sprite2D" parent="MedbayFloor" unique_id=1478257363]
+position = Vector2(1618.8, 1622.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_af8l5")
+
+[node name="Cell_T_27_19" type="Sprite2D" parent="MedbayFloor" unique_id=750150680]
+position = Vector2(1580.4, 1622.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5560f")
+
+[node name="Cell_T_26_19" type="Sprite2D" parent="MedbayFloor" unique_id=1373699224]
+position = Vector2(1561.2001, 1622.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_rv3s4")
+
+[node name="Cell_T_25_19" type="Sprite2D" parent="MedbayFloor" unique_id=58525301]
+position = Vector2(1542, 1622.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_grjkv")
+
+[node name="Cell_C_37_12" type="Sprite2D" parent="MedbayFloor" unique_id=1648490893]
+position = Vector2(1772.4, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0hide")
+
+[node name="Cell_C_37_13" type="Sprite2D" parent="MedbayFloor" unique_id=1226080565]
+position = Vector2(1772.4, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_aggxp")
+
+[node name="Cell_C_37_17" type="Sprite2D" parent="MedbayFloor" unique_id=514935136]
+position = Vector2(1772.4, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ws7wi")
+
+[node name="Cell_C_37_18" type="Sprite2D" parent="MedbayFloor" unique_id=1935243956]
+position = Vector2(1772.4, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_1ghve")
+
+[node name="Cell_C_36_12" type="Sprite2D" parent="MedbayFloor" unique_id=323534436]
+position = Vector2(1753.2001, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_m4bip")
+
+[node name="Cell_C_36_13" type="Sprite2D" parent="MedbayFloor" unique_id=1953658466]
+position = Vector2(1753.2001, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_30r3q")
+
+[node name="Cell_C_36_14" type="Sprite2D" parent="MedbayFloor" unique_id=2127625359]
+position = Vector2(1753.2001, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_6pplx")
+
+[node name="Cell_C_36_15" type="Sprite2D" parent="MedbayFloor" unique_id=75483598]
+position = Vector2(1753.2001, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_pyafv")
+
+[node name="Cell_C_36_16" type="Sprite2D" parent="MedbayFloor" unique_id=1801303796]
+position = Vector2(1753.2001, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_sbc26")
+
+[node name="Cell_C_36_17" type="Sprite2D" parent="MedbayFloor" unique_id=1477494919]
+position = Vector2(1753.2001, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_vfk6k")
+
+[node name="Cell_C_36_18" type="Sprite2D" parent="MedbayFloor" unique_id=52920520]
+position = Vector2(1753.2001, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_6nkch")
+
+[node name="Cell_C_35_10" type="Sprite2D" parent="MedbayFloor" unique_id=314471962]
+position = Vector2(1734, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_8bcui")
+
+[node name="Cell_C_35_11" type="Sprite2D" parent="MedbayFloor" unique_id=1012078238]
+position = Vector2(1734, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_fso34")
+
+[node name="Cell_C_35_12" type="Sprite2D" parent="MedbayFloor" unique_id=468915495]
+position = Vector2(1734, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_6iuud")
+
+[node name="Cell_C_35_13" type="Sprite2D" parent="MedbayFloor" unique_id=1479481599]
+position = Vector2(1734, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_qkpen")
+
+[node name="Cell_C_35_14" type="Sprite2D" parent="MedbayFloor" unique_id=662263767]
+position = Vector2(1734, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_7kt7w")
+
+[node name="Cell_C_35_15" type="Sprite2D" parent="MedbayFloor" unique_id=812304974]
+position = Vector2(1734, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_rva32")
+
+[node name="Cell_C_35_16" type="Sprite2D" parent="MedbayFloor" unique_id=102182457]
+position = Vector2(1734, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_qe3oe")
+
+[node name="Cell_C_35_17" type="Sprite2D" parent="MedbayFloor" unique_id=1641699224]
+position = Vector2(1734, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_s4qgh")
+
+[node name="Cell_C_35_18" type="Sprite2D" parent="MedbayFloor" unique_id=1144408571]
+position = Vector2(1734, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_crts7")
+
+[node name="Cell_C_34_10" type="Sprite2D" parent="MedbayFloor" unique_id=729061645]
+position = Vector2(1714.8, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ytx22")
+
+[node name="Cell_C_34_11" type="Sprite2D" parent="MedbayFloor" unique_id=2079518482]
+position = Vector2(1714.8, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5ihyp")
+
+[node name="Cell_C_34_12" type="Sprite2D" parent="MedbayFloor" unique_id=940340913]
+position = Vector2(1714.8, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ubm4i")
+
+[node name="Cell_C_34_13" type="Sprite2D" parent="MedbayFloor" unique_id=1360287620]
+position = Vector2(1714.8, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_uf8j0")
+
+[node name="Cell_C_34_14" type="Sprite2D" parent="MedbayFloor" unique_id=435200374]
+position = Vector2(1714.8, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_j6hsn")
+
+[node name="Cell_C_34_15" type="Sprite2D" parent="MedbayFloor" unique_id=1195908294]
+position = Vector2(1714.8, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_dxmvb")
+
+[node name="Cell_C_34_16" type="Sprite2D" parent="MedbayFloor" unique_id=1795952397]
+position = Vector2(1714.8, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_1d0hf")
+
+[node name="Cell_C_34_17" type="Sprite2D" parent="MedbayFloor" unique_id=415717011]
+position = Vector2(1714.8, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_he5rk")
+
+[node name="Cell_C_34_18" type="Sprite2D" parent="MedbayFloor" unique_id=169600324]
+position = Vector2(1714.8, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_3lwg6")
+
+[node name="Cell_C_33_10" type="Sprite2D" parent="MedbayFloor" unique_id=2101935508]
+position = Vector2(1695.6001, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_blgwa")
+
+[node name="Cell_C_33_11" type="Sprite2D" parent="MedbayFloor" unique_id=2069960955]
+position = Vector2(1695.6001, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ovphs")
+
+[node name="Cell_C_33_12" type="Sprite2D" parent="MedbayFloor" unique_id=1432416160]
+position = Vector2(1695.6001, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_dh3mg")
+
+[node name="Cell_C_33_13" type="Sprite2D" parent="MedbayFloor" unique_id=1524579656]
+position = Vector2(1695.6001, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_bjd2j")
+
+[node name="Cell_C_33_14" type="Sprite2D" parent="MedbayFloor" unique_id=791330836]
+position = Vector2(1695.6001, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_o1vdv")
+
+[node name="Cell_C_33_15" type="Sprite2D" parent="MedbayFloor" unique_id=1897632723]
+position = Vector2(1695.6001, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ytuqm")
+
+[node name="Cell_C_33_16" type="Sprite2D" parent="MedbayFloor" unique_id=1723054994]
+position = Vector2(1695.6001, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_mvetp")
+
+[node name="Cell_C_33_17" type="Sprite2D" parent="MedbayFloor" unique_id=1979708386]
+position = Vector2(1695.6001, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_sax6n")
+
+[node name="Cell_C_33_18" type="Sprite2D" parent="MedbayFloor" unique_id=408887321]
+position = Vector2(1695.6001, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_1pvto")
+
+[node name="Cell_C_32_10" type="Sprite2D" parent="MedbayFloor" unique_id=1218307450]
+position = Vector2(1676.4, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_h41cf")
+
+[node name="Cell_C_32_11" type="Sprite2D" parent="MedbayFloor" unique_id=1799696181]
+position = Vector2(1676.4, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_s5ljf")
+
+[node name="Cell_C_32_12" type="Sprite2D" parent="MedbayFloor" unique_id=1747497864]
+position = Vector2(1676.4, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ftofp")
+
+[node name="Cell_C_32_13" type="Sprite2D" parent="MedbayFloor" unique_id=1231010960]
+position = Vector2(1676.4, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5s4e4")
+
+[node name="Cell_C_32_14" type="Sprite2D" parent="MedbayFloor" unique_id=1944480063]
+position = Vector2(1676.4, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_p84hk")
+
+[node name="Cell_C_32_15" type="Sprite2D" parent="MedbayFloor" unique_id=1409848803]
+position = Vector2(1676.4, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_alpsl")
+
+[node name="Cell_C_32_16" type="Sprite2D" parent="MedbayFloor" unique_id=1498563714]
+position = Vector2(1676.4, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_s8bra")
+
+[node name="Cell_C_32_17" type="Sprite2D" parent="MedbayFloor" unique_id=1233773605]
+position = Vector2(1676.4, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_vh0cd")
+
+[node name="Cell_C_32_18" type="Sprite2D" parent="MedbayFloor" unique_id=1768782599]
+position = Vector2(1676.4, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_4jqiy")
+
+[node name="Cell_C_31_11" type="Sprite2D" parent="MedbayFloor" unique_id=281440337]
+position = Vector2(1657.2001, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ddj0q")
+
+[node name="Cell_C_31_12" type="Sprite2D" parent="MedbayFloor" unique_id=1407726196]
+position = Vector2(1657.2001, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_hfpfo")
+
+[node name="Cell_C_31_13" type="Sprite2D" parent="MedbayFloor" unique_id=1252688616]
+position = Vector2(1657.2001, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_yr4hx")
+
+[node name="Cell_C_31_14" type="Sprite2D" parent="MedbayFloor" unique_id=28120459]
+position = Vector2(1657.2001, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_d14sb")
+
+[node name="Cell_C_31_15" type="Sprite2D" parent="MedbayFloor" unique_id=1008004202]
+position = Vector2(1657.2001, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_y1lca")
+
+[node name="Cell_C_31_16" type="Sprite2D" parent="MedbayFloor" unique_id=419699584]
+position = Vector2(1657.2001, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_no1ye")
+
+[node name="Cell_C_31_17" type="Sprite2D" parent="MedbayFloor" unique_id=1440198497]
+position = Vector2(1657.2001, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_8cf05")
+
+[node name="Cell_C_31_18" type="Sprite2D" parent="MedbayFloor" unique_id=1910739015]
+position = Vector2(1657.2001, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_x2233")
+
+[node name="Cell_C_30_11" type="Sprite2D" parent="MedbayFloor" unique_id=1570888775]
+position = Vector2(1638, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_k7jb0")
+
+[node name="Cell_C_30_12" type="Sprite2D" parent="MedbayFloor" unique_id=670292410]
+position = Vector2(1638, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0pqw1")
+
+[node name="Cell_C_30_13" type="Sprite2D" parent="MedbayFloor" unique_id=1154822382]
+position = Vector2(1638, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_xtamw")
+
+[node name="Cell_C_30_14" type="Sprite2D" parent="MedbayFloor" unique_id=1305106756]
+position = Vector2(1638, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_4swjt")
+
+[node name="Cell_C_30_15" type="Sprite2D" parent="MedbayFloor" unique_id=758635990]
+position = Vector2(1638, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_vmekx")
+
+[node name="Cell_C_30_16" type="Sprite2D" parent="MedbayFloor" unique_id=409603568]
+position = Vector2(1638, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_rh0rd")
+
+[node name="Cell_C_30_17" type="Sprite2D" parent="MedbayFloor" unique_id=1487372539]
+position = Vector2(1638, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_mscw1")
+
+[node name="Cell_C_30_18" type="Sprite2D" parent="MedbayFloor" unique_id=1070623784]
+position = Vector2(1638, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_rwmbr")
+
+[node name="Cell_C_29_11" type="Sprite2D" parent="MedbayFloor" unique_id=1550865967]
+position = Vector2(1618.8, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_31amc")
+
+[node name="Cell_C_29_12" type="Sprite2D" parent="MedbayFloor" unique_id=1404981881]
+position = Vector2(1618.8, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_btgm6")
+
+[node name="Cell_C_29_13" type="Sprite2D" parent="MedbayFloor" unique_id=1769084653]
+position = Vector2(1618.8, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_608go")
+
+[node name="Cell_C_29_14" type="Sprite2D" parent="MedbayFloor" unique_id=1787171235]
+position = Vector2(1618.8, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_al1b8")
+
+[node name="Cell_C_29_15" type="Sprite2D" parent="MedbayFloor" unique_id=1491294463]
+position = Vector2(1618.8, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_n86ay")
+
+[node name="Cell_C_29_16" type="Sprite2D" parent="MedbayFloor" unique_id=2098380547]
+position = Vector2(1618.8, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_dwpjq")
+
+[node name="Cell_C_29_17" type="Sprite2D" parent="MedbayFloor" unique_id=1219339829]
+position = Vector2(1618.8, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_3tgj7")
+
+[node name="Cell_C_29_18" type="Sprite2D" parent="MedbayFloor" unique_id=1465284047]
+position = Vector2(1618.8, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_v26fg")
+
+[node name="Cell_C_28_11" type="Sprite2D" parent="MedbayFloor" unique_id=2104915110]
+position = Vector2(1599.6001, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_atpjp")
+
+[node name="Cell_C_28_12" type="Sprite2D" parent="MedbayFloor" unique_id=433332966]
+position = Vector2(1599.6001, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_q0nl4")
+
+[node name="Cell_C_28_13" type="Sprite2D" parent="MedbayFloor" unique_id=964659723]
+position = Vector2(1599.6001, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_c5jum")
+
+[node name="Cell_C_28_14" type="Sprite2D" parent="MedbayFloor" unique_id=1182298166]
+position = Vector2(1599.6001, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_4egto")
+
+[node name="Cell_C_28_15" type="Sprite2D" parent="MedbayFloor" unique_id=1222976064]
+position = Vector2(1599.6001, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_70d8g")
+
+[node name="Cell_C_28_16" type="Sprite2D" parent="MedbayFloor" unique_id=1809924174]
+position = Vector2(1599.6001, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ky4ub")
+
+[node name="Cell_C_28_17" type="Sprite2D" parent="MedbayFloor" unique_id=1644154532]
+position = Vector2(1599.6001, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_dvulu")
+
+[node name="Cell_C_28_18" type="Sprite2D" parent="MedbayFloor" unique_id=770224433]
+position = Vector2(1599.6001, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ufvsw")
+
+[node name="Cell_C_27_11" type="Sprite2D" parent="MedbayFloor" unique_id=1019446557]
+position = Vector2(1580.4, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_8ywys")
+
+[node name="Cell_C_27_12" type="Sprite2D" parent="MedbayFloor" unique_id=1767756976]
+position = Vector2(1580.4, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_vbkcq")
+
+[node name="Cell_C_27_13" type="Sprite2D" parent="MedbayFloor" unique_id=549866549]
+position = Vector2(1580.4, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5j2oc")
+
+[node name="Cell_C_27_14" type="Sprite2D" parent="MedbayFloor" unique_id=937161369]
+position = Vector2(1580.4, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_acv5p")
+
+[node name="Cell_C_27_15" type="Sprite2D" parent="MedbayFloor" unique_id=2070195742]
+position = Vector2(1580.4, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_nbh6p")
+
+[node name="Cell_C_27_16" type="Sprite2D" parent="MedbayFloor" unique_id=594287994]
+position = Vector2(1580.4, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ub1er")
+
+[node name="Cell_C_27_17" type="Sprite2D" parent="MedbayFloor" unique_id=206991195]
+position = Vector2(1580.4, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_j5tsk")
+
+[node name="Cell_C_27_18" type="Sprite2D" parent="MedbayFloor" unique_id=1775726175]
+position = Vector2(1580.4, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_sg8nv")
+
+[node name="Cell_C_26_11" type="Sprite2D" parent="MedbayFloor" unique_id=1593165350]
+position = Vector2(1561.2001, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_mk3kg")
+
+[node name="Cell_C_26_12" type="Sprite2D" parent="MedbayFloor" unique_id=580102732]
+position = Vector2(1561.2001, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_s7ci0")
+
+[node name="Cell_C_26_13" type="Sprite2D" parent="MedbayFloor" unique_id=862116782]
+position = Vector2(1561.2001, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_sbjar")
+
+[node name="Cell_C_26_14" type="Sprite2D" parent="MedbayFloor" unique_id=1146454846]
+position = Vector2(1561.2001, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0tgnx")
+
+[node name="Cell_C_26_15" type="Sprite2D" parent="MedbayFloor" unique_id=1311626670]
+position = Vector2(1561.2001, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_r4ajm")
+
+[node name="Cell_C_26_16" type="Sprite2D" parent="MedbayFloor" unique_id=1084034598]
+position = Vector2(1561.2001, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_3wcf2")
+
+[node name="Cell_C_26_17" type="Sprite2D" parent="MedbayFloor" unique_id=1747714453]
+position = Vector2(1561.2001, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_wi01r")
+
+[node name="Cell_C_26_18" type="Sprite2D" parent="MedbayFloor" unique_id=1333634745]
+position = Vector2(1561.2001, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_7wu41")
+
+[node name="Cell_C_25_11" type="Sprite2D" parent="MedbayFloor" unique_id=302346255]
+position = Vector2(1542, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_41mpl")
+
+[node name="Cell_C_25_14" type="Sprite2D" parent="MedbayFloor" unique_id=939661827]
+position = Vector2(1542, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_kapbe")
+
+[node name="Cell_C_25_17" type="Sprite2D" parent="MedbayFloor" unique_id=1678084963]
+position = Vector2(1542, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_r4tf0")
+
+[node name="Cell_P_12_17" type="Sprite2D" parent="MedbayFloor" unique_id=1440245271]
+position = Vector2(1292.4, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_3pj4a")
+
+[node name="Cell_P_12_14" type="Sprite2D" parent="MedbayFloor" unique_id=121273740]
+position = Vector2(1292.4, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_2e050")
+
+[node name="Cell_P_12_13" type="Sprite2D" parent="MedbayFloor" unique_id=1906861842]
+position = Vector2(1292.4, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_oikqt")
+
+[node name="Cell_P_12_11" type="Sprite2D" parent="MedbayFloor" unique_id=2142983200]
+position = Vector2(1292.4, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_4js5h")
+
+[node name="Cell_P_13_16" type="Sprite2D" parent="MedbayFloor" unique_id=543980846]
+position = Vector2(1311.6001, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5ub3c")
+
+[node name="Cell_P_13_15" type="Sprite2D" parent="MedbayFloor" unique_id=810552105]
+position = Vector2(1311.6001, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_aftr8")
+
+[node name="Cell_P_13_14" type="Sprite2D" parent="MedbayFloor" unique_id=22712994]
+position = Vector2(1311.6001, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_mkoja")
+
+[node name="Cell_P_13_13" type="Sprite2D" parent="MedbayFloor" unique_id=2071629029]
+position = Vector2(1311.6001, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0f8ka")
+
+[node name="Cell_P_13_12" type="Sprite2D" parent="MedbayFloor" unique_id=34353592]
+position = Vector2(1311.6001, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_tlnks")
+
+[node name="Cell_P_13_11" type="Sprite2D" parent="MedbayFloor" unique_id=1937366469]
+position = Vector2(1311.6001, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_sqeoe")
+
+[node name="Cell_P_14_17" type="Sprite2D" parent="MedbayFloor" unique_id=1404496528]
+position = Vector2(1330.8, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_mbd30")
+
+[node name="Cell_P_14_16" type="Sprite2D" parent="MedbayFloor" unique_id=138019602]
+position = Vector2(1330.8, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0ng5h")
+
+[node name="Cell_P_14_15" type="Sprite2D" parent="MedbayFloor" unique_id=363101558]
+position = Vector2(1330.8, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_p6f5p")
+
+[node name="Cell_P_14_14" type="Sprite2D" parent="MedbayFloor" unique_id=1212041692]
+position = Vector2(1330.8, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_y4g4v")
+
+[node name="Cell_P_14_13" type="Sprite2D" parent="MedbayFloor" unique_id=533907110]
+position = Vector2(1330.8, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_s1s3f")
+
+[node name="Cell_P_14_12" type="Sprite2D" parent="MedbayFloor" unique_id=18295905]
+position = Vector2(1330.8, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_iy1j8")
+
+[node name="Cell_P_14_11" type="Sprite2D" parent="MedbayFloor" unique_id=824776122]
+position = Vector2(1330.8, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0lr72")
+
+[node name="Cell_P_15_16" type="Sprite2D" parent="MedbayFloor" unique_id=840261639]
+position = Vector2(1350, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_pmay6")
+
+[node name="Cell_P_15_15" type="Sprite2D" parent="MedbayFloor" unique_id=1040383466]
+position = Vector2(1350, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ckobs")
+
+[node name="Cell_P_15_14" type="Sprite2D" parent="MedbayFloor" unique_id=1795966494]
+position = Vector2(1350, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_q0t2f")
+
+[node name="Cell_P_15_13" type="Sprite2D" parent="MedbayFloor" unique_id=558110414]
+position = Vector2(1350, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_31bc2")
+
+[node name="Cell_P_15_12" type="Sprite2D" parent="MedbayFloor" unique_id=1384225133]
+position = Vector2(1350, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_sod6k")
+
+[node name="Cell_P_15_11" type="Sprite2D" parent="MedbayFloor" unique_id=1450213516]
+position = Vector2(1350, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_1h7f3")
+
+[node name="Cell_P_16_16" type="Sprite2D" parent="MedbayFloor" unique_id=427903432]
+position = Vector2(1369.2001, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_6lu50")
+
+[node name="Cell_P_16_15" type="Sprite2D" parent="MedbayFloor" unique_id=1647707036]
+position = Vector2(1369.2001, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_jjnv2")
+
+[node name="Cell_P_16_14" type="Sprite2D" parent="MedbayFloor" unique_id=59473493]
+position = Vector2(1369.2001, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_t4rbp")
+
+[node name="Cell_P_16_13" type="Sprite2D" parent="MedbayFloor" unique_id=289567214]
+position = Vector2(1369.2001, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_4hryr")
+
+[node name="Cell_P_16_12" type="Sprite2D" parent="MedbayFloor" unique_id=1031414084]
+position = Vector2(1369.2001, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_upf2i")
+
+[node name="Cell_P_17_16" type="Sprite2D" parent="MedbayFloor" unique_id=228322150]
+position = Vector2(1388.4, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_xy5n4")
+
+[node name="Cell_P_17_15" type="Sprite2D" parent="MedbayFloor" unique_id=982795777]
+position = Vector2(1388.4, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_urwai")
+
+[node name="Cell_P_17_14" type="Sprite2D" parent="MedbayFloor" unique_id=808107214]
+position = Vector2(1388.4, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5o7ko")
+
+[node name="Cell_P_17_13" type="Sprite2D" parent="MedbayFloor" unique_id=777999316]
+position = Vector2(1388.4, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_a4q87")
+
+[node name="Cell_P_18_15" type="Sprite2D" parent="MedbayFloor" unique_id=1971075070]
+position = Vector2(1407.6001, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_8tq4l")
+
+[node name="Cell_P_18_14" type="Sprite2D" parent="MedbayFloor" unique_id=1803693788]
+position = Vector2(1407.6001, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_otb68")
+
+[node name="Cell_P_18_12" type="Sprite2D" parent="MedbayFloor" unique_id=330897500]
+position = Vector2(1407.6001, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_nga8a")
+
+[node name="Cell_G_24_11" type="Sprite2D" parent="MedbayFloor" unique_id=499128996]
+position = Vector2(1522.8, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_3gpbx")
+
+[node name="Cell_G_23_11" type="Sprite2D" parent="MedbayFloor" unique_id=1396484283]
+position = Vector2(1503.6001, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_2nblt")
+
+[node name="Cell_G_21_11" type="Sprite2D" parent="MedbayFloor" unique_id=1781774294]
+position = Vector2(1465.2001, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_nrxav")
+
+[node name="Cell_G_20_11" type="Sprite2D" parent="MedbayFloor" unique_id=61688805]
+position = Vector2(1446, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_vld5v")
+
+[node name="Cell_G_19_11" type="Sprite2D" parent="MedbayFloor" unique_id=554129864]
+position = Vector2(1426.8, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_g1dwc")
+
+[node name="Cell_G_18_11" type="Sprite2D" parent="MedbayFloor" unique_id=660235041]
+position = Vector2(1407.6001, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0yv2y")
+
+[node name="Cell_G_24_12" type="Sprite2D" parent="MedbayFloor" unique_id=608086027]
+position = Vector2(1522.8, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_dplif")
+
+[node name="Cell_G_23_12" type="Sprite2D" parent="MedbayFloor" unique_id=292348508]
+position = Vector2(1503.6001, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_u01ku")
+
+[node name="Cell_G_22_12" type="Sprite2D" parent="MedbayFloor" unique_id=154049899]
+position = Vector2(1484.4, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_b0sxs")
+
+[node name="Cell_G_21_12" type="Sprite2D" parent="MedbayFloor" unique_id=1871094860]
+position = Vector2(1465.2001, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_l3cyr")
+
+[node name="Cell_G_20_12" type="Sprite2D" parent="MedbayFloor" unique_id=1699025025]
+position = Vector2(1446, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_qxd05")
+
+[node name="Cell_G_19_12" type="Sprite2D" parent="MedbayFloor" unique_id=2016166400]
+position = Vector2(1426.8, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_rgijd")
+
+[node name="Cell_G_24_13" type="Sprite2D" parent="MedbayFloor" unique_id=1261888655]
+position = Vector2(1522.8, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_wy1q5")
+
+[node name="Cell_G_22_13" type="Sprite2D" parent="MedbayFloor" unique_id=634871190]
+position = Vector2(1484.4, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_r6h7o")
+
+[node name="Cell_G_21_13" type="Sprite2D" parent="MedbayFloor" unique_id=915910721]
+position = Vector2(1465.2001, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_w4oym")
+
+[node name="Cell_G_20_13" type="Sprite2D" parent="MedbayFloor" unique_id=1196794938]
+position = Vector2(1446, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_lh5lr")
+
+[node name="Cell_G_19_13" type="Sprite2D" parent="MedbayFloor" unique_id=230469671]
+position = Vector2(1426.8, 1507.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_hnlns")
+
+[node name="Cell_G_24_14" type="Sprite2D" parent="MedbayFloor" unique_id=458783971]
+position = Vector2(1522.8, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_kcdnn")
+
+[node name="Cell_G_23_14" type="Sprite2D" parent="MedbayFloor" unique_id=2126513752]
+position = Vector2(1503.6001, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_86y3d")
+
+[node name="Cell_G_22_14" type="Sprite2D" parent="MedbayFloor" unique_id=1397865349]
+position = Vector2(1484.4, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_31y7d")
+
+[node name="Cell_G_21_14" type="Sprite2D" parent="MedbayFloor" unique_id=941414608]
+position = Vector2(1465.2001, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0t28o")
+
+[node name="Cell_G_20_14" type="Sprite2D" parent="MedbayFloor" unique_id=193375778]
+position = Vector2(1446, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0njbo")
+
+[node name="Cell_G_19_14" type="Sprite2D" parent="MedbayFloor" unique_id=2074966124]
+position = Vector2(1426.8, 1526.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ppilj")
+
+[node name="Cell_G_24_15" type="Sprite2D" parent="MedbayFloor" unique_id=750921545]
+position = Vector2(1522.8, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ojcdy")
+
+[node name="Cell_G_23_15" type="Sprite2D" parent="MedbayFloor" unique_id=1045766718]
+position = Vector2(1503.6001, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_qev65")
+
+[node name="Cell_G_22_15" type="Sprite2D" parent="MedbayFloor" unique_id=2121323955]
+position = Vector2(1484.4, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_fbtbm")
+
+[node name="Cell_G_21_15" type="Sprite2D" parent="MedbayFloor" unique_id=906410813]
+position = Vector2(1465.2001, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_vmme5")
+
+[node name="Cell_G_20_15" type="Sprite2D" parent="MedbayFloor" unique_id=811745012]
+position = Vector2(1446, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5a1f7")
+
+[node name="Cell_G_19_15" type="Sprite2D" parent="MedbayFloor" unique_id=1355973333]
+position = Vector2(1426.8, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_nbknc")
+
+[node name="Cell_G_25_16" type="Sprite2D" parent="MedbayFloor" unique_id=2001687379]
+position = Vector2(1542, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_6ucph")
+
+[node name="Cell_G_24_16" type="Sprite2D" parent="MedbayFloor" unique_id=315334758]
+position = Vector2(1522.8, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_nclgj")
+
+[node name="Cell_G_23_16" type="Sprite2D" parent="MedbayFloor" unique_id=1399873446]
+position = Vector2(1503.6001, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_qljim")
+
+[node name="Cell_G_22_16" type="Sprite2D" parent="MedbayFloor" unique_id=456679461]
+position = Vector2(1484.4, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_gex5f")
+
+[node name="Cell_G_21_16" type="Sprite2D" parent="MedbayFloor" unique_id=1550326855]
+position = Vector2(1465.2001, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_i1dop")
+
+[node name="Cell_G_20_16" type="Sprite2D" parent="MedbayFloor" unique_id=1803885358]
+position = Vector2(1446, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ptluu")
+
+[node name="Cell_G_19_16" type="Sprite2D" parent="MedbayFloor" unique_id=376630558]
+position = Vector2(1426.8, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_foxd8")
+
+[node name="Cell_G_18_16" type="Sprite2D" parent="MedbayFloor" unique_id=1526080130]
+position = Vector2(1407.6001, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_omw7y")
+
+[node name="Cell_S_8_15" type="Sprite2D" parent="MedbayFloor" unique_id=471246639]
+position = Vector2(1215.6001, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_hjdxu")
+
+[node name="Cell_S_7_15" type="Sprite2D" parent="MedbayFloor" unique_id=208278666]
+position = Vector2(1196.4, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_hux27")
+
+[node name="Cell_S_6_15" type="Sprite2D" parent="MedbayFloor" unique_id=364098530]
+position = Vector2(1177.2001, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_m1005")
+
+[node name="Cell_S_5_15" type="Sprite2D" parent="MedbayFloor" unique_id=1579488891]
+position = Vector2(1158, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_u5o5f")
+
+[node name="Cell_S_4_15" type="Sprite2D" parent="MedbayFloor" unique_id=682217183]
+position = Vector2(1138.8, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_uwceg")
+
+[node name="Cell_S_3_15" type="Sprite2D" parent="MedbayFloor" unique_id=1414485135]
+position = Vector2(1119.6, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_7ndgd")
+
+[node name="Cell_S_2_15" type="Sprite2D" parent="MedbayFloor" unique_id=596713664]
+position = Vector2(1100.4, 1545.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_yhula")
+
+[node name="Cell_S_8_16" type="Sprite2D" parent="MedbayFloor" unique_id=113761237]
+position = Vector2(1215.6001, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0hmfd")
+
+[node name="Cell_S_7_16" type="Sprite2D" parent="MedbayFloor" unique_id=1763484613]
+position = Vector2(1196.4, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_f6f27")
+
+[node name="Cell_S_6_16" type="Sprite2D" parent="MedbayFloor" unique_id=2126545519]
+position = Vector2(1177.2001, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_pbiys")
+
+[node name="Cell_S_5_16" type="Sprite2D" parent="MedbayFloor" unique_id=979131240]
+position = Vector2(1158, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ifyop")
+
+[node name="Cell_S_4_16" type="Sprite2D" parent="MedbayFloor" unique_id=1778656595]
+position = Vector2(1138.8, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_yjwd8")
+
+[node name="Cell_S_3_16" type="Sprite2D" parent="MedbayFloor" unique_id=1825795444]
+position = Vector2(1119.6, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_4ckac")
+
+[node name="Cell_S_2_16" type="Sprite2D" parent="MedbayFloor" unique_id=1088071149]
+position = Vector2(1100.4, 1564.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_yl75b")
+
+[node name="Cell_S_8_17" type="Sprite2D" parent="MedbayFloor" unique_id=1530279014]
+position = Vector2(1215.6001, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_peiq4")
+
+[node name="Cell_S_7_17" type="Sprite2D" parent="MedbayFloor" unique_id=1604522354]
+position = Vector2(1196.4, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_jg4gs")
+
+[node name="Cell_S_6_17" type="Sprite2D" parent="MedbayFloor" unique_id=483267098]
+position = Vector2(1177.2001, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_gkylh")
+
+[node name="Cell_S_5_17" type="Sprite2D" parent="MedbayFloor" unique_id=2047455274]
+position = Vector2(1158, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_voyjn")
+
+[node name="Cell_S_4_17" type="Sprite2D" parent="MedbayFloor" unique_id=1308779786]
+position = Vector2(1138.8, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_xeg45")
+
+[node name="Cell_S_3_17" type="Sprite2D" parent="MedbayFloor" unique_id=1372184098]
+position = Vector2(1119.6, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_arbsp")
+
+[node name="Cell_S_7_18" type="Sprite2D" parent="MedbayFloor" unique_id=790086975]
+position = Vector2(1196.4, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_cwxoh")
+
+[node name="Cell_S_3_18" type="Sprite2D" parent="MedbayFloor" unique_id=1756499389]
+position = Vector2(1119.6, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_1winn")
+
+[node name="Cell_O_8_12" type="Sprite2D" parent="MedbayFloor" unique_id=170418422]
+position = Vector2(1215.6001, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0xyeb")
+
+[node name="Cell_O_7_12" type="Sprite2D" parent="MedbayFloor" unique_id=572687604]
+position = Vector2(1196.4, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_swrws")
+
+[node name="Cell_O_6_12" type="Sprite2D" parent="MedbayFloor" unique_id=566150823]
+position = Vector2(1177.2001, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_7747u")
+
+[node name="Cell_O_5_12" type="Sprite2D" parent="MedbayFloor" unique_id=764105165]
+position = Vector2(1158, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_1bl1d")
+
+[node name="Cell_O_4_12" type="Sprite2D" parent="MedbayFloor" unique_id=1206667464]
+position = Vector2(1138.8, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_kjv5e")
+
+[node name="Cell_O_3_12" type="Sprite2D" parent="MedbayFloor" unique_id=1251077047]
+position = Vector2(1119.6, 1488)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_dhdb2")
+
+[node name="Cell_O_8_11" type="Sprite2D" parent="MedbayFloor" unique_id=933310696]
+position = Vector2(1215.6001, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_pd5gr")
+
+[node name="Cell_O_7_11" type="Sprite2D" parent="MedbayFloor" unique_id=1989257903]
+position = Vector2(1196.4, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_31rfi")
+
+[node name="Cell_O_6_11" type="Sprite2D" parent="MedbayFloor" unique_id=1051911583]
+position = Vector2(1177.2001, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_6wsek")
+
+[node name="Cell_O_5_11" type="Sprite2D" parent="MedbayFloor" unique_id=248794358]
+position = Vector2(1158, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ksl20")
+
+[node name="Cell_O_4_11" type="Sprite2D" parent="MedbayFloor" unique_id=1029795559]
+position = Vector2(1138.8, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_k3fok")
+
+[node name="Cell_O_3_11" type="Sprite2D" parent="MedbayFloor" unique_id=1256553312]
+position = Vector2(1119.6, 1468.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_eshpg")
+
+[node name="Cell_O_8_10" type="Sprite2D" parent="MedbayFloor" unique_id=1401023680]
+position = Vector2(1215.6001, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_vmf2v")
+
+[node name="Cell_O_7_10" type="Sprite2D" parent="MedbayFloor" unique_id=1107436073]
+position = Vector2(1196.4, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_6pw4a")
+
+[node name="Cell_O_6_10" type="Sprite2D" parent="MedbayFloor" unique_id=1578230845]
+position = Vector2(1177.2001, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_umjr0")
+
+[node name="Cell_O_5_10" type="Sprite2D" parent="MedbayFloor" unique_id=790892958]
+position = Vector2(1158, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5fked")
+
+[node name="Cell_O_4_10" type="Sprite2D" parent="MedbayFloor" unique_id=702961744]
+position = Vector2(1138.8, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5gmn2")
+
+[node name="Cell_O_3_10" type="Sprite2D" parent="MedbayFloor" unique_id=1394035279]
+position = Vector2(1119.6, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_j18ot")
+
+[node name="Cell_O_2_10" type="Sprite2D" parent="MedbayFloor" unique_id=926129621]
+position = Vector2(1100.4, 1449.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_q3lj5")
+
+[node name="Cell_O_8_9" type="Sprite2D" parent="MedbayFloor" unique_id=847041524]
+position = Vector2(1215.6001, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_dj0r8")
+
+[node name="Cell_O_7_9" type="Sprite2D" parent="MedbayFloor" unique_id=932379287]
+position = Vector2(1196.4, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5xpmt")
+
+[node name="Cell_O_6_9" type="Sprite2D" parent="MedbayFloor" unique_id=1332526826]
+position = Vector2(1177.2001, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_uvb58")
+
+[node name="Cell_O_5_9" type="Sprite2D" parent="MedbayFloor" unique_id=2122958946]
+position = Vector2(1158, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_g40g1")
+
+[node name="Cell_O_4_9" type="Sprite2D" parent="MedbayFloor" unique_id=1833048828]
+position = Vector2(1138.8, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_gpb51")
+
+[node name="Cell_O_3_9" type="Sprite2D" parent="MedbayFloor" unique_id=951335622]
+position = Vector2(1119.6, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_rmtax")
+
+[node name="Cell_O_8_8" type="Sprite2D" parent="MedbayFloor" unique_id=742411711]
+position = Vector2(1215.6001, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_1l2jh")
+
+[node name="Cell_O_7_8" type="Sprite2D" parent="MedbayFloor" unique_id=2124520384]
+position = Vector2(1196.4, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_cv0pa")
+
+[node name="Cell_O_5_8" type="Sprite2D" parent="MedbayFloor" unique_id=1761787309]
+position = Vector2(1158, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_8di18")
+
+[node name="Cell_O_4_8" type="Sprite2D" parent="MedbayFloor" unique_id=1167911959]
+position = Vector2(1138.8, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5bs0c")
+
+[node name="Cell_O_3_8" type="Sprite2D" parent="MedbayFloor" unique_id=1246010781]
+position = Vector2(1119.6, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_g064r")
+
+[node name="Cell_B_20_23" type="Sprite2D" parent="MedbayFloor" unique_id=1900870234]
+position = Vector2(1446, 1699.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5s3n7")
+
+[node name="Cell_B_21_23" type="Sprite2D" parent="MedbayFloor" unique_id=946806037]
+position = Vector2(1465.2001, 1699.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_rku8m")
+
+[node name="Cell_B_18_22" type="Sprite2D" parent="MedbayFloor" unique_id=920443790]
+position = Vector2(1407.6001, 1680)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_jvick")
+
+[node name="Cell_B_19_22" type="Sprite2D" parent="MedbayFloor" unique_id=1484878218]
+position = Vector2(1426.8, 1680)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_qmxt5")
+
+[node name="Cell_B_20_22" type="Sprite2D" parent="MedbayFloor" unique_id=185244691]
+position = Vector2(1446, 1680)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_oitay")
+
+[node name="Cell_B_21_22" type="Sprite2D" parent="MedbayFloor" unique_id=2077026120]
+position = Vector2(1465.2001, 1680)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_edt2d")
+
+[node name="Cell_B_19_21" type="Sprite2D" parent="MedbayFloor" unique_id=482813716]
+position = Vector2(1426.8, 1660.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_6hrqr")
+
+[node name="Cell_B_20_21" type="Sprite2D" parent="MedbayFloor" unique_id=2126273437]
+position = Vector2(1446, 1660.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_pgbba")
+
+[node name="Cell_B_21_21" type="Sprite2D" parent="MedbayFloor" unique_id=1348191391]
+position = Vector2(1465.2001, 1660.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_bf8aa")
+
+[node name="Cell_B_18_20" type="Sprite2D" parent="MedbayFloor" unique_id=394070522]
+position = Vector2(1407.6001, 1641.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_xwrp6")
+
+[node name="Cell_B_19_20" type="Sprite2D" parent="MedbayFloor" unique_id=854273387]
+position = Vector2(1426.8, 1641.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ocox4")
+
+[node name="Cell_B_20_20" type="Sprite2D" parent="MedbayFloor" unique_id=1346345043]
+position = Vector2(1446, 1641.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_o0vc2")
+
+[node name="Cell_B_21_20" type="Sprite2D" parent="MedbayFloor" unique_id=800156520]
+position = Vector2(1465.2001, 1641.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_v134v")
+
+[node name="Cell_B_22_20" type="Sprite2D" parent="MedbayFloor" unique_id=982743000]
+position = Vector2(1484.4, 1641.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_a5upy")
+
+[node name="Cell_B_18_19" type="Sprite2D" parent="MedbayFloor" unique_id=2121306924]
+position = Vector2(1407.6001, 1622.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_6turp")
+
+[node name="Cell_B_19_19" type="Sprite2D" parent="MedbayFloor" unique_id=24646056]
+position = Vector2(1426.8, 1622.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_nj2yp")
+
+[node name="Cell_B_20_19" type="Sprite2D" parent="MedbayFloor" unique_id=1574184999]
+position = Vector2(1446, 1622.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_hb73n")
+
+[node name="Cell_B_21_19" type="Sprite2D" parent="MedbayFloor" unique_id=1014666380]
+position = Vector2(1465.2001, 1622.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_iembm")
+
+[node name="Cell_B_19_18" type="Sprite2D" parent="MedbayFloor" unique_id=790701400]
+position = Vector2(1426.8, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_xx011")
+
+[node name="Cell_B_18_17" type="Sprite2D" parent="MedbayFloor" unique_id=246410506]
+position = Vector2(1407.6001, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_6oukg")
+
+[node name="Cell_B_19_17" type="Sprite2D" parent="MedbayFloor" unique_id=1804501965]
+position = Vector2(1426.8, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_e86vd")
+
+[node name="Cell_B_20_17" type="Sprite2D" parent="MedbayFloor" unique_id=1951306820]
+position = Vector2(1446, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0mlys")
+
+[node name="Cell_B_21_17" type="Sprite2D" parent="MedbayFloor" unique_id=1702755517]
+position = Vector2(1465.2001, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0xv6n")
+
+[node name="Cell_A_34_9" type="Sprite2D" parent="MedbayFloor" unique_id=1914365592]
+position = Vector2(1714.8, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_wx5cv")
+
+[node name="Cell_A_33_9" type="Sprite2D" parent="MedbayFloor" unique_id=1747853030]
+position = Vector2(1695.6001, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_bapgp")
+
+[node name="Cell_A_32_9" type="Sprite2D" parent="MedbayFloor" unique_id=1130122338]
+position = Vector2(1676.4, 1430.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_xvuu5")
+
+[node name="Cell_A_34_8" type="Sprite2D" parent="MedbayFloor" unique_id=1218743375]
+position = Vector2(1714.8, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_nrfne")
+
+[node name="Cell_A_33_8" type="Sprite2D" parent="MedbayFloor" unique_id=31814485]
+position = Vector2(1695.6001, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_37jb2")
+
+[node name="Cell_A_32_8" type="Sprite2D" parent="MedbayFloor" unique_id=269582459]
+position = Vector2(1676.4, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_1oovw")
+
+[node name="Cell_A_31_8" type="Sprite2D" parent="MedbayFloor" unique_id=347449948]
+position = Vector2(1657.2001, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0860w")
+
+[node name="Cell_A_30_8" type="Sprite2D" parent="MedbayFloor" unique_id=1986956553]
+position = Vector2(1638, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_7w6f0")
+
+[node name="Cell_A_29_8" type="Sprite2D" parent="MedbayFloor" unique_id=621137279]
+position = Vector2(1618.8, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_sqx4p")
+
+[node name="Cell_A_28_8" type="Sprite2D" parent="MedbayFloor" unique_id=1717732866]
+position = Vector2(1599.6001, 1411.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_f4e1p")
+
+[node name="Cell_A_34_7" type="Sprite2D" parent="MedbayFloor" unique_id=1953683641]
+position = Vector2(1714.8, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_rcl8m")
+
+[node name="Cell_A_33_7" type="Sprite2D" parent="MedbayFloor" unique_id=281086823]
+position = Vector2(1695.6001, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_upbqx")
+
+[node name="Cell_A_32_7" type="Sprite2D" parent="MedbayFloor" unique_id=463279299]
+position = Vector2(1676.4, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_bk67r")
+
+[node name="Cell_A_31_7" type="Sprite2D" parent="MedbayFloor" unique_id=1866462751]
+position = Vector2(1657.2001, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_3sent")
+
+[node name="Cell_A_30_7" type="Sprite2D" parent="MedbayFloor" unique_id=654317640]
+position = Vector2(1638, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0hneh")
+
+[node name="Cell_A_29_7" type="Sprite2D" parent="MedbayFloor" unique_id=1583738881]
+position = Vector2(1618.8, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_hasvg")
+
+[node name="Cell_A_28_7" type="Sprite2D" parent="MedbayFloor" unique_id=1821815189]
+position = Vector2(1599.6001, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5xrnv")
+
+[node name="Cell_A_30_6" type="Sprite2D" parent="MedbayFloor" unique_id=1091458111]
+position = Vector2(1638, 1372.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_o1xki")
+
+[node name="Cell_A_29_6" type="Sprite2D" parent="MedbayFloor" unique_id=2035894462]
+position = Vector2(1618.8, 1372.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_iqqib")
+
+[node name="Cell_A_31_5" type="Sprite2D" parent="MedbayFloor" unique_id=930884771]
+position = Vector2(1657.2001, 1353.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0ajv7")
+
+[node name="Cell_A_30_5" type="Sprite2D" parent="MedbayFloor" unique_id=2104976802]
+position = Vector2(1638, 1353.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_gqutj")
+
+[node name="Cell_A_29_5" type="Sprite2D" parent="MedbayFloor" unique_id=320891360]
+position = Vector2(1618.8, 1353.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_iidxj")
+
+[node name="Cell_Y_3_2" type="Sprite2D" parent="MedbayFloor" unique_id=205912056]
+position = Vector2(1119.6, 1296)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_04h16")
+
+[node name="Cell_Y_3_3" type="Sprite2D" parent="MedbayFloor" unique_id=734645460]
+position = Vector2(1119.6, 1315.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_426io")
+
+[node name="Cell_Y_3_4" type="Sprite2D" parent="MedbayFloor" unique_id=1597803732]
+position = Vector2(1119.6, 1334.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ahkfd")
+
+[node name="Cell_Y_3_6" type="Sprite2D" parent="MedbayFloor" unique_id=2108544414]
+position = Vector2(1119.6, 1372.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_uhlup")
+
+[node name="Cell_Y_3_7" type="Sprite2D" parent="MedbayFloor" unique_id=2059347327]
+position = Vector2(1119.6, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_cw5hf")
+
+[node name="Cell_Y_4_2" type="Sprite2D" parent="MedbayFloor" unique_id=1122722522]
+position = Vector2(1138.8, 1296)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_8mfg5")
+
+[node name="Cell_Y_4_3" type="Sprite2D" parent="MedbayFloor" unique_id=1935102610]
+position = Vector2(1138.8, 1315.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_bo6cf")
+
+[node name="Cell_Y_4_4" type="Sprite2D" parent="MedbayFloor" unique_id=740564034]
+position = Vector2(1138.8, 1334.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_1ftke")
+
+[node name="Cell_Y_4_5" type="Sprite2D" parent="MedbayFloor" unique_id=1359973624]
+position = Vector2(1138.8, 1353.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5potm")
+
+[node name="Cell_Y_4_6" type="Sprite2D" parent="MedbayFloor" unique_id=1436391545]
+position = Vector2(1138.8, 1372.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_owl0x")
+
+[node name="Cell_Y_5_2" type="Sprite2D" parent="MedbayFloor" unique_id=941483393]
+position = Vector2(1158, 1296)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_qih3o")
+
+[node name="Cell_Y_5_3" type="Sprite2D" parent="MedbayFloor" unique_id=907676428]
+position = Vector2(1158, 1315.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_l4b7p")
+
+[node name="Cell_Y_5_4" type="Sprite2D" parent="MedbayFloor" unique_id=629593491]
+position = Vector2(1158, 1334.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_xdt0q")
+
+[node name="Cell_Y_5_5" type="Sprite2D" parent="MedbayFloor" unique_id=1605840732]
+position = Vector2(1158, 1353.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_kyuu0")
+
+[node name="Cell_Y_5_6" type="Sprite2D" parent="MedbayFloor" unique_id=1874464268]
+position = Vector2(1158, 1372.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_6mrjp")
+
+[node name="Cell_Y_5_7" type="Sprite2D" parent="MedbayFloor" unique_id=1053635818]
+position = Vector2(1158, 1392)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_0mh0f")
+
+[node name="Cell_Y_6_2" type="Sprite2D" parent="MedbayFloor" unique_id=1020346568]
+position = Vector2(1177.2001, 1296)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_kn13q")
+
+[node name="Cell_Y_6_3" type="Sprite2D" parent="MedbayFloor" unique_id=1078179078]
+position = Vector2(1177.2001, 1315.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_uuoeu")
+
+[node name="Cell_Y_6_4" type="Sprite2D" parent="MedbayFloor" unique_id=12703470]
+position = Vector2(1177.2001, 1334.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_o171k")
+
+[node name="Cell_Y_6_5" type="Sprite2D" parent="MedbayFloor" unique_id=238992936]
+position = Vector2(1177.2001, 1353.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_nah0v")
+
+[node name="Cell_Y_6_6" type="Sprite2D" parent="MedbayFloor" unique_id=1686092307]
+position = Vector2(1177.2001, 1372.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_88cip")
+
+[node name="Cell_Q_18_18" type="Sprite2D" parent="MedbayFloor" unique_id=1466337363]
+position = Vector2(1407.6001, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_yygyp")
+
+[node name="Cell_Q_17_21" type="Sprite2D" parent="MedbayFloor" unique_id=950676541]
+position = Vector2(1388.4, 1660.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ca06q")
+
+[node name="Cell_Q_17_20" type="Sprite2D" parent="MedbayFloor" unique_id=1652774894]
+position = Vector2(1388.4, 1641.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_jnhj6")
+
+[node name="Cell_Q_17_19" type="Sprite2D" parent="MedbayFloor" unique_id=1680436057]
+position = Vector2(1388.4, 1622.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_8vgo6")
+
+[node name="Cell_Q_17_18" type="Sprite2D" parent="MedbayFloor" unique_id=1536438580]
+position = Vector2(1388.4, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_8hiam")
+
+[node name="Cell_Q_17_17" type="Sprite2D" parent="MedbayFloor" unique_id=1575766436]
+position = Vector2(1388.4, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_w53tv")
+
+[node name="Cell_Q_16_21" type="Sprite2D" parent="MedbayFloor" unique_id=1233352995]
+position = Vector2(1369.2001, 1660.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_xdkmk")
+
+[node name="Cell_Q_16_20" type="Sprite2D" parent="MedbayFloor" unique_id=226342296]
+position = Vector2(1369.2001, 1641.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_p116w")
+
+[node name="Cell_Q_16_19" type="Sprite2D" parent="MedbayFloor" unique_id=1215844765]
+position = Vector2(1369.2001, 1622.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_5ya8f")
+
+[node name="Cell_Q_16_18" type="Sprite2D" parent="MedbayFloor" unique_id=799767433]
+position = Vector2(1369.2001, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_d0tww")
+
+[node name="Cell_Q_16_17" type="Sprite2D" parent="MedbayFloor" unique_id=1084519836]
+position = Vector2(1369.2001, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_bvtea")
+
+[node name="Cell_Q_15_21" type="Sprite2D" parent="MedbayFloor" unique_id=1680784323]
+position = Vector2(1350, 1660.8)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_vmkbt")
+
+[node name="Cell_Q_15_20" type="Sprite2D" parent="MedbayFloor" unique_id=419154463]
+position = Vector2(1350, 1641.6)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_fgakg")
+
+[node name="Cell_Q_15_19" type="Sprite2D" parent="MedbayFloor" unique_id=1673604861]
+position = Vector2(1350, 1622.4)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_vxem4")
+
+[node name="Cell_Q_15_18" type="Sprite2D" parent="MedbayFloor" unique_id=1426241013]
+position = Vector2(1350, 1603.2)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_ohkff")
+
+[node name="Cell_Q_15_17" type="Sprite2D" parent="MedbayFloor" unique_id=2075232349]
+position = Vector2(1350, 1584)
+scale = Vector2(0.6, 0.6)
+texture = SubResource("AtlasTexture_1b1hd")

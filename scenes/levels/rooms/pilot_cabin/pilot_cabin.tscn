@@ -1,6 +1,18 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/levels/rooms/pilot_cabin/pilot_cabin.gd" id="1_room"]
+[ext_resource type="Texture2D" path="res://assets/sprites/environment/ship_map.png" id="2_a0cny"]
 
-[node name="PilotCabin" type="Node2D"]
+[sub_resource type="AtlasTexture" id="AtlasTexture_rhabv"]
+atlas = ExtResource("2_a0cny")
+region = Rect2(240, 774, 576, 570)
+
+[node name="PilotCabin" type="Node2D" unique_id=1384640466]
 script = ExtResource("1_room")
+
+[node name="ShipMap" type="Sprite2D" parent="." unique_id=1116317181]
+z_index = -10
+texture_filter = 2
+position = Vector2(240, 774)
+texture = SubResource("AtlasTexture_rhabv")
+centered = false

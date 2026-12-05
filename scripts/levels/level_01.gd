@@ -28,14 +28,14 @@ const MedbayData := preload("res://scripts/levels/medbay_clinic_data.gd")
 const LabData := preload("res://scripts/levels/lab_block_data.gd")
 const MedbayMissionScript := preload("res://scripts/systems/medbay_mission.gd")
 const LabPuzzlesMissionScript := preload("res://scripts/systems/lab_puzzles_mission.gd")
-const FLOOR_MEDBAY_TEXTURE: Texture2D = preload("res://assets/sprites/medbay/floor_medbay.png")
+## Floor textures are NOT preloaded here anymore: the floor sprites
+## (MedbayFloor 525 + LabFloor 948 + ShipMap) are baked into
+## level_01.tscn (see scripts/tests/bake_floor.gd) and load with the
+## scene. Only the wall sheets are still needed at runtime.
 const WALL_SHEET_TEXTURE: Texture2D = preload("res://assets/sprites/medbay/wall_sheet.png")
-const FLOOR_LAB_TEXTURE: Texture2D = preload("res://assets/sprites/lab/floor_lab.png")
 const WALL_LAB_SHEET_TEXTURE: Texture2D = preload("res://assets/sprites/lab/wall_sheet.png")
 const DOOR_SCENE: PackedScene = preload("res://scenes/interaction/door.tscn")
 const FX_RING_SCENE: PackedScene = preload("res://scenes/effects/fx_ring.tscn")
-const SHIP_TEXTURE: Texture2D = preload("res://assets/sprites/environment/ship_map.png")
-const SHIP_TEXTURE_SCALE := 3.0  # texture pixels per image pixel
 ## The map keeps the traced shape but is MAP_SCALE times larger.
 const MAP_SCALE := 3.0
 const WORLD_SIZE := Vector2(1280, 720) * MAP_SCALE
@@ -81,7 +81,6 @@ var current_area: String = HUB_NAME
 
 
 func _ready() -> void:
-	_build_ship_visual()
 	_build_walls()
 	_build_medbay()
 	_build_lab()
@@ -169,19 +168,6 @@ func _on_pulse_for_minimap(origin: Vector2, radius: float) -> void:
 		hud.mark_minimap_enemies(origin, radius)
 
 
-## The flat-colour ship render, drawn behind everything (3x texture
-## scaled down, linear filtering: smooth edges, no pixel pattern).
-func _build_ship_visual() -> void:
-	var sprite := Sprite2D.new()
-	sprite.name = "ShipMap"
-	sprite.texture = SHIP_TEXTURE
-	sprite.centered = false
-	sprite.scale = Vector2.ONE * MAP_SCALE / SHIP_TEXTURE_SCALE
-	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	sprite.z_index = -10
-	add_child(sprite)
-
-
 ## Walls = the traced floor outlines (the walkable outline and the
 ## solid islands inside it) as segment shapes on one static body.
 func _build_walls() -> void:
@@ -210,14 +196,13 @@ func _build_walls() -> void:
 ## the Medbay room's own code (absolute room separation — only
 ## assets/ sprites are shared). The block keeps the source
 ## design: same MAP letters, same relative prop positions, same
-## sprites, same wall-junction art. Built per MAP cell (the floor
-## sprite is one indivisible image, so each placed cell gets its
-## own 32x32 AtlasTexture cut from floor_medbay.png — cut at the
-## cell's ORIGINAL position, so a moved part keeps its own floor
-## art). Only the twelve parts' cells are painted; the other two
-## areas (maintenance, virology) and the corridor are not part of
-## this block (they do not fit — see medbay_clinic_data.gd). Z-order: floor
-## -5 (over the ship map at -10), walls/props -1 (under the player
+## sprites, same wall-junction art.
+## FLOOR (2026-12-05): the 525 per-cell floor sprites are BAKED into
+## level_01.tscn (MedbayClinic/MedbayFloor, z -5) — see
+## scripts/tests/bake_floor.gd. This function only builds the
+## walls + props and attaches them to the baked MedbayClinic node
+## (reusing it, never creating a second one). Z-order: floor -5
+## (over the ship map at -10), walls/props -1 (under the player
 ## at 0).
 ## Verified (see test_medbay_clinic.gd): 525/525 placed cells sit
 ## inside the clinic's real walkable shape (rasterized from the
@@ -225,28 +210,13 @@ func _build_walls() -> void:
 ## cells: 0. Both door gaps stay clear of block walls.
 func _build_medbay() -> void:
 	var s: float = MedbayData.MEDBAY_SCALE
-	var block := Node2D.new()
-	block.name = "MedbayClinic"
-	add_child(block)
-	# Floor: one sprite per placed MAP cell, cut from the floor art.
-	var floor_layer := Node2D.new()
-	floor_layer.name = "MedbayFloor"
-	floor_layer.z_index = -5
-	block.add_child(floor_layer)
-	for letter in MedbayData.CLINIC_PARTS:
-		for cell in MedbayData.part_cells(letter):
-			var cx: int = cell.x
-			var cy: int = cell.y
-			var src: Vector2i = MedbayData.cell_source(cell)
-			var tex := AtlasTexture.new()
-			tex.atlas = FLOOR_MEDBAY_TEXTURE
-			tex.region = Rect2(src.x * MedbayData.CELL, src.y * MedbayData.CELL, MedbayData.CELL, MedbayData.CELL)
-			var spr := Sprite2D.new()
-			spr.name = "Cell_%s_%d_%d" % [letter, cx, cy]
-			spr.texture = tex
-			spr.position = MedbayData.to_world(Vector2(cx * MedbayData.CELL + MedbayData.CELL / 2, cy * MedbayData.CELL + MedbayData.CELL / 2))
-			spr.scale = Vector2.ONE * s
-			floor_layer.add_child(spr)
+	# Reuse the baked block node (it holds MedbayFloor); create it
+	# only if the baked floor was stripped from the scene.
+	var block: Node = get_node_or_null("MedbayClinic")
+	if block == null:
+		block = Node2D.new()
+		block.name = "MedbayClinic"
+		add_child(block)
 	# Walls: the block's own perimeter walls as merged rects
 	# (collision) + one real SS13 wall sprite per wall cell.
 	var walls := StaticBody2D.new()
@@ -334,34 +304,24 @@ func _build_medbay() -> void:
 ## scale. The R corridor (137 cells, 25 items) and the 31 no-area
 ## props are not part of this block; the mobs are not placed (the
 ## assembled level has no mobs). Z-order: floor -5 (over the ship map
-## at -10), walls/props -1 (under the player at 0).
+## at -10), walls/props -1 (under the player at 0). FLOOR
+## (2026-12-05): the 948 per-cell floor sprites are BAKED into
+## level_01.tscn (LabBlock/LabFloor, z -5) — see
+## scripts/tests/bake_floor.gd. This function only builds the walls
+## + props and attaches them to the baked LabBlock node (reusing it,
+## never creating a second one).
 ## Verified (see test_lab_block.gd): 948/948 placed cells sit inside
 ## the laboratory's real walkable shape (rasterized from the ship
 ## polygons). Both door gaps stay clear of block walls.
 func _build_lab() -> void:
 	var s: float = LabData.LAB_SCALE
-	var block := Node2D.new()
-	block.name = "LabBlock"
-	add_child(block)
-	# Floor: one sprite per placed MAP cell, cut from the floor art.
-	var floor_layer := Node2D.new()
-	floor_layer.name = "LabFloor"
-	floor_layer.z_index = -5
-	block.add_child(floor_layer)
-	for letter in LabData.LAB_PARTS:
-		for cell in LabData.part_cells(letter):
-			var cx: int = cell.x
-			var cy: int = cell.y
-			var src: Vector2i = LabData.cell_source(cell)
-			var tex := AtlasTexture.new()
-			tex.atlas = FLOOR_LAB_TEXTURE
-			tex.region = Rect2(src.x * LabData.CELL, src.y * LabData.CELL, LabData.CELL, LabData.CELL)
-			var spr := Sprite2D.new()
-			spr.name = "Cell_%s_%d_%d" % [letter, cx, cy]
-			spr.texture = tex
-			spr.position = LabData.to_world(Vector2(cx * LabData.CELL + LabData.CELL / 2, cy * LabData.CELL + LabData.CELL / 2))
-			spr.scale = Vector2.ONE * s
-			floor_layer.add_child(spr)
+	# Reuse the baked block node (it holds LabFloor); create it only
+	# if the baked floor was stripped from the scene.
+	var block: Node = get_node_or_null("LabBlock")
+	if block == null:
+		block = Node2D.new()
+		block.name = "LabBlock"
+		add_child(block)
 	# Walls: the block's own perimeter walls as merged rects
 	# (collision) + one real SS13 wall sprite per wall cell.
 	var walls := StaticBody2D.new()

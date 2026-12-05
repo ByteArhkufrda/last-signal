@@ -175,7 +175,14 @@ func _union_one(acc: Array, p: PackedVector2Array) -> Array:
 
 
 ## (b) Each room scene loads, builds its walls, and (not standalone)
-## draws no visual and no doors.
+## builds no runtime visuals and no doors. FLOOR BAKE (2026-12-05):
+## the room scene now CARRIES its floor baked in (ShipMap in every
+## room; LabBlock/LabFloor in the lab; MedbayFloor in the medbay) —
+## that is the point of the bake (visible in the editor). What must
+## still hold in reassembly mode is that the room builds NOTHING at
+## runtime: no doors, no block walls, no props. The baked floor
+## itself is dropped again by _flatten_rooms in reassembly, so the
+## level keeps its single canonical floor (see test_reassembly_loads).
 func test_room_scenes_load() -> bool:
 	for key in ROOMS.keys():
 		var scene: PackedScene = load("res://scenes/levels/rooms/%s/%s.tscn" % [key, key])
@@ -190,7 +197,17 @@ func test_room_scenes_load() -> bool:
 			if child is CollisionShape2D:
 				shapes += 1
 		assert_eq(shapes, ROOMS[key]["walls"], "room wall segments: " + key)
-		assert_true(room.get_node_or_null("ShipMap") == null, "room draws no visual in reassembly mode: " + key)
+		assert_true(room.get_node_or_null("ShipMap") != null, "room has baked ShipMap: " + key)
+		if key == "laboratory":
+			var floor: Node = room.get_node_or_null("LabBlock/LabFloor")
+			assert_true(floor != null and floor.get_child_count() == 948, "room has baked LabFloor (948): " + key)
+		elif key == "medical_wing":
+			var floor2: Node = room.get_node_or_null("MedbayFloor")
+			assert_true(floor2 != null and floor2.get_child_count() == 525, "room has baked MedbayFloor (525): " + key)
+		else:
+			assert_true(room.get_node_or_null("LabBlock") == null and room.get_node_or_null("MedbayFloor") == null, "room has no block floor: " + key)
+		assert_true(room.find_child("LabWalls", true, false) == null and room.find_child("MedbayClinicWalls", true, false) == null, "room builds no block walls in reassembly mode: " + key)
+		assert_true(room.find_child("LabProps", true, false) == null and room.find_child("MedbayProps", true, false) == null, "room builds no props in reassembly mode: " + key)
 		assert_true(room.find_child("AutoDoor*", true, false) == null, "room builds no doors in reassembly mode: " + key)
 		room.queue_free()
 		await process_frame
@@ -279,6 +296,17 @@ func test_reassembly_loads() -> bool:
 	assert_true(sprite != null, "reassembly has ShipMap sprite")
 	assert_true(sprite.texture != null and sprite.texture is Texture2D, "ShipMap has texture")
 	assert_eq(sprite.scale, Vector2.ONE, "ShipMap scale 1.0 (full texture)")
+	# FLOOR BAKE (2026-12-05): the rooms' baked floor visuals are
+	# dropped by _flatten_rooms — the level keeps exactly one ShipMap
+	# (its own, baked into level_01_reassembled.tscn) and no per-cell
+	# block floors.
+	var shipmaps := 0
+	for child in level.get_children():
+		if child.name == "ShipMap":
+			shipmaps += 1
+	assert_eq(shipmaps, 1, "reassembly has exactly one ShipMap")
+	assert_true(level.get_node_or_null("LabBlock") == null, "reassembly drops baked LabBlock")
+	assert_true(level.get_node_or_null("MedbayFloor") == null, "reassembly drops baked MedbayFloor")
 	for d in DOORS:
 		var door: Node = level.get_node_or_null("AutoDoor%d" % d["index"])
 		assert_true(door != null, "door present: AutoDoor%d" % d["index"])

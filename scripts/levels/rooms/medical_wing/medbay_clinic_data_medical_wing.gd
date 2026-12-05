@@ -31,7 +31,7 @@ extends RefCounted
 ## room builder (medical_wing.gd _build_clinic_props). The floor
 ## and wall helpers — part_cells() / cell_source() /
 ## perimeter_wall_cells() / perimeter_wall_rects() /
-## wall_sheet_row() — are used by _build_clinic_floor_walls()
+## wall_sheet_row() — are used by _build_clinic_walls()
 ## (2026-12-01), which ports level_01's floor + wall sprites
 ## (525 floor cells, 97 wall cells, 58 merged rects) into the
 ## room. The room's own OUTER walls still come from

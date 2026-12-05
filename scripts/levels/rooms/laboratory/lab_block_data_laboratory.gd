@@ -29,7 +29,7 @@ extends RefCounted
 ## room builder (laboratory.gd _build_lab_props). The floor and
 ## wall helpers — part_cells() / cell_source() /
 ## perimeter_wall_cells() / perimeter_wall_rects() /
-## wall_sheet_row() — are used by _build_lab_floor_walls().
+## wall_sheet_row() — are used by _build_lab_walls().
 ##
 const CELL := 32
 ## The seventeen placed parts.
