@@ -30,6 +30,7 @@ const COOLANT_SCENE: PackedScene = preload("res://scenes/levels/rooms/communicat
 const CORE_CONSOLE_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/core_console_communications.tscn")
 const LOG_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/log_communications.tscn")
 const CORE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/core_communications.gd")
+const FLOOR_DECOR_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/floor_decor_communications.gd")
 const ROOM_KEY := "communications"
 const AREA_NAME := "محوطه‌ی مخابرات"
 ## Standalone spawn (world px): the west end of the hall, inside the first
@@ -97,6 +98,7 @@ func _ready() -> void:
 	_build_ship_visual()
 	_build_walls()
 	if standalone:
+		_build_floor_decor()
 		_build_doors()
 		_build_gate_puzzle()
 		_build_coolant_puzzle()
@@ -162,6 +164,16 @@ func _build_ship_visual() -> void:
 		sprite.texture = atlas
 		sprite.position = r.position * MAP_SCALE
 	add_child(sprite)
+
+
+## Standalone only: the tiled floor and the wall bands (D1), built from this
+## module's own data (decor_data_communications.gd). Pure visuals: no
+## collision; the flat map crop above stays underneath.
+func _build_floor_decor() -> void:
+	var decor: Node2D = FLOOR_DECOR_SCRIPT.new()
+	decor.name = "Decor"
+	decor.spawn_x = SPAWN.x
+	add_child(decor)
 
 
 ## Walls = this room's wall segments as SegmentShape2D shapes on one

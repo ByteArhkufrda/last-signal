@@ -11,6 +11,11 @@ extends SceneTree
 ## gate 3; core_shutdown and the 3/3 mission come only when the player
 ## reaches the core.
 ##
+## Floor and walls (D1): the standalone room tiles its floor polygon (one
+## polygon per 48 px slab, tinted from the west to the core), draws seams,
+## a few cracked tiles and a wall band with cables along every wall
+## segment; all pure visuals, no collision, nothing from another module.
+##
 ## Parts: (1) placement: keycard, panel and gate inside the floor polygon,
 ## away from the walls and from each other, and BFS reachability over a
 ## walkability grid (everything is reachable before the gate opens, the
@@ -21,6 +26,7 @@ extends SceneTree
 ## reassembled mode builds none of it.
 
 const MapData := preload("res://scripts/levels/rooms/communications/ship_map_data_communications.gd")
+const DecorData := preload("res://scripts/levels/rooms/communications/decor_data_communications.gd")
 const PLAY_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/play_communications.tscn")
 const ROOM_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/communications.tscn")
 const RINGS_SCRIPT_PATH := "res://scripts/levels/rooms/communications/rings_communications.gd"
@@ -72,6 +78,20 @@ const GATE_SEEDS := 40
 const BEYOND_SPOT := Vector2(3535, 1056)
 ## Before the core's contact radius (the core stands 350 px east of the spawn).
 const CORE_NEAR_SPOT := Vector2(3400, 1056)
+## The D1 floor and wall decor scripts (every res:// path in them stays in
+## this module; the only assets are the three environment textures).
+const DECOR_SCRIPTS := [
+	"res://scripts/levels/rooms/communications/decor_data_communications.gd",
+	"res://scripts/levels/rooms/communications/decor_lines_communications.gd",
+	"res://scripts/levels/rooms/communications/floor_decor_communications.gd",
+]
+const DECOR_ASSETS := [
+	"res://assets/sprites/environment/floor_tile.png",
+	"res://assets/sprites/environment/floor_atlas.png",
+	"res://assets/sprites/environment/wall_metal.png",
+]
+## Words that would mean a reference to another room's data.
+const OTHER_ROOM_WORDS := ["medical_wing", "laboratory", "level_01", "core_chamber", "central_corridor", "medbay"]
 const PIPES_SCRIPT_PATH := "res://scripts/levels/rooms/communications/pipes_communications.gd"
 const PIPES_SEEDS := 40
 const PIPES_DENIED_TEXT := "تراشه‌ی تنظیم‌کننده لازم است"
@@ -142,6 +162,7 @@ func _run() -> void:
 	await _test_logs()
 	await _test_glitch()
 	await _test_core_unit()
+	await _test_decor_floor_walls()
 	print("test_rooms_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -173,6 +194,14 @@ func _wall_distance(p: Vector2) -> float:
 func _in_floor(p: Vector2) -> bool:
 	for poly in MapData.floor_polygons():
 		if Geometry2D.is_point_in_polygon(p, poly):
+			return true
+	return false
+
+
+## On the floor, or on its edge (within a pixel).
+func _near_floor(p: Vector2) -> bool:
+	for step in [Vector2.ZERO, Vector2(0.6, 0), Vector2(-0.6, 0), Vector2(0, 0.6), Vector2(0, -0.6)]:
+		if _in_floor(p + step):
 			return true
 	return false
 
@@ -2083,3 +2112,185 @@ func _test_core_unit() -> void:
 		var at2: int = room_src.find(const_name)
 		room_top.append(at2 >= 0 and at2 < room_first_func)
 	assert_eq(room_top, [true, true, true, true, true, true, true, true], "the gate, core and spawn positions are constants at the top of the room file")
+
+
+## ---- D1: the tiled floor and the wall bands (standalone only) -----------
+func _test_decor_floor_walls() -> void:
+	var plain: Node2D = ROOM_SCENE.instantiate()
+	root.add_child(plain)
+	await process_frame
+	assert_true(plain.get_node_or_null("Decor") == null, "the reassembled room draws no decor of its own")
+	plain.queue_free()
+	await process_frame
+
+	var room: Node2D = ROOM_SCENE.instantiate()
+	room.standalone = true
+	root.add_child(room)
+	await process_frame
+	var decor: Node2D = room.get_node_or_null("Decor")
+	assert_true(decor != null, "the standalone room builds its Decor node")
+	if decor == null:
+		room.queue_free()
+		return
+	assert_eq([decor.spawn_x, room.get_node_or_null("ShipMap") != null, room.get_node("ShipWalls").get_child_count()], [room.SPAWN.x, true, MapData.wall_segments().size()], "the mood starts at the spawn, the map crop and the collision walls are untouched")
+	assert_eq([decor.find_children("*", "CollisionObject2D", true, false).size(), decor.find_children("*", "CollisionShape2D", true, false).size()], [0, 0], "the decor has no collision of any kind")
+	var floor_poly: PackedVector2Array = MapData.floor_polygons()[0]
+
+	# Floor tiles.
+	var pieces: Array = []
+	var cracks: Array = []
+	var corners: Array = []
+	var bands: Array = []
+	var bases: Array = []
+	for child in decor.get_children():
+		var child_name := str(child.name)
+		if child_name.begins_with("Floor_"):
+			pieces.append(child)
+		elif child_name.begins_with("Crack_"):
+			cracks.append(child)
+		elif child_name.begins_with("Corner_"):
+			corners.append(child)
+		elif child_name.begins_with("Wall_"):
+			bands.append(child)
+		elif child_name.begins_with("FloorBase"):
+			bases.append(child)
+	var piece_area := 0.0
+	var inside_ok := true
+	var style_ok := true
+	for piece in pieces:
+		var poly: PackedVector2Array = (piece as Polygon2D).polygon
+		piece_area += DecorData.polygon_area(poly)
+		var cut: Array = Geometry2D.intersect_polygons(poly, floor_poly)
+		var cut_area := 0.0
+		for c in cut:
+			cut_area += DecorData.polygon_area(c)
+		if absf(cut_area - DecorData.polygon_area(poly)) > 1.0:
+			inside_ok = false
+		var tiles: Polygon2D = piece
+		if tiles.texture == null or tiles.texture_repeat != CanvasItem.TEXTURE_REPEAT_ENABLED or tiles.texture_filter != CanvasItem.TEXTURE_FILTER_NEAREST or tiles.uv.size() != poly.size() or tiles.z_index != DecorData.Z_FLOOR:
+			style_ok = false
+	assert_true(pieces.size() >= 8, "the floor is cut into slabs of tiles")
+	assert_true(absf(piece_area - DecorData.polygon_area(floor_poly)) < 2.0, "the tiled slabs add up to exactly the floor polygon")
+	assert_true(inside_ok, "every tiled piece lies on the floor")
+	assert_true(style_ok, "every piece repeats the floor tile with crisp pixels, UVs and the floor layer")
+	assert_eq([bases.size(), (bases[0] as Polygon2D).polygon == floor_poly], [1, true], "one dark base polygon with the shape of the floor lies under the tiles")
+	var west_tint: Color = (pieces[0] as Polygon2D).color
+	var east_tint: Color = (pieces[pieces.size() - 1] as Polygon2D).color
+	assert_true(west_tint.b > west_tint.r and east_tint.r > east_tint.b, "the floor is blue in the west and red near the core")
+
+	# Cracked tiles on whole cells only.
+	var whole := 0
+	var expected_cracks := 0
+	var box: Rect2 = decor.floor_bbox()
+	for ix in range(int(floorf(box.position.x / 48.0)), int(ceilf(box.end.x / 48.0))):
+		for iy in range(int(floorf(box.position.y / 48.0)), int(ceilf(box.end.y / 48.0))):
+			var square := PackedVector2Array([Vector2(ix, iy) * 48.0, Vector2(ix + 1, iy) * 48.0, Vector2(ix + 1, iy + 1) * 48.0, Vector2(ix, iy + 1) * 48.0])
+			var cut2: Array = Geometry2D.intersect_polygons(square, floor_poly)
+			if cut2.size() == 1 and absf(DecorData.polygon_area(cut2[0]) - 2304.0) < 1.0:
+				whole += 1
+				if DecorData.is_cracked(ix, iy):
+					expected_cracks += 1
+	assert_eq(cracks.size(), expected_cracks, "a cracked tile sits on exactly the whole cells the fixed hash picks")
+	assert_true(whole > 50 and cracks.size() * 100 >= whole * 5 and cracks.size() * 100 <= whole * 20, "a few of the whole cells (5 to 20 percent) are cracked")
+	var crack_ok := true
+	for crack in cracks:
+		var spr: Sprite2D = crack
+		var centre: Vector2 = spr.position + Vector2(24, 24)
+		if not _in_floor(spr.position + Vector2(1, 1)) or not _in_floor(spr.position + Vector2(47, 47)) or not _in_floor(centre) or spr.scale != Vector2(3, 3):
+			crack_ok = false
+	assert_true(crack_ok, "every cracked tile is a whole 48 px cell on the floor")
+
+	# Seams.
+	var seam_layer: Node2D = decor.get_node_or_null("Seams")
+	assert_true(seam_layer != null and seam_layer.lines.size() > 100, "the tile seams are drawn")
+	var seam_ok := true
+	var seam_west := Color.BLACK
+	var seam_east := Color.BLACK
+	var west_x := INF
+	var east_x := -INF
+	for row in seam_layer.lines:
+		var pts: PackedVector2Array = row[0]
+		for sp in pts:
+			if not _near_floor(sp):
+				seam_ok = false
+		var mid_x: float = (pts[0].x + pts[1].x) * 0.5
+		if mid_x < west_x:
+			west_x = mid_x
+			seam_west = row[1]
+		if mid_x > east_x:
+			east_x = mid_x
+			seam_east = row[1]
+	assert_true(seam_ok, "every seam piece stays on the floor")
+	assert_true(seam_west.b > seam_west.r and seam_east.r > seam_east.b and seam_east.a <= 1.0, "the seams go from blue to red toward the core")
+
+	# Walls.
+	var segments: Array[PackedVector2Array] = MapData.wall_segments()
+	var long_segments := 0
+	for seg in segments:
+		if seg[0].distance_to(seg[1]) >= 1.0:
+			long_segments += 1
+	assert_eq(bands.size(), long_segments, "one wall band per wall segment")
+	var along_ok := true
+	var outside_ok := true
+	var thick_ok := true
+	for band in bands:
+		var index: int = int(str(band.name).substr(5))
+		var quad: PackedVector2Array = (band as Polygon2D).polygon
+		if quad.size() != 4 or quad[0] != segments[index][0] or quad[1] != segments[index][1]:
+			along_ok = false
+			continue
+		var centre2: Vector2 = (quad[0] + quad[1] + quad[2] + quad[3]) * 0.25
+		if Geometry2D.is_point_in_polygon(centre2, floor_poly):
+			outside_ok = false
+		if absf(quad[1].distance_to(quad[2]) - DecorData.WALL_THICKNESS) > 0.01 or (band as Polygon2D).z_index != DecorData.Z_WALL or (band as Polygon2D).texture_repeat != CanvasItem.TEXTURE_REPEAT_ENABLED:
+			thick_ok = false
+	assert_true(along_ok, "every band starts on its wall segment")
+	assert_true(outside_ok, "every band lies outside the floor")
+	assert_true(thick_ok, "every band is %d px deep, on the wall layer, with a repeating texture" % int(DecorData.WALL_THICKNESS))
+	assert_true(corners.size() > 10 and corners.size() <= segments.size(), "corner pieces close the wedges between bands")
+	var cable_layer: Node2D = decor.get_node_or_null("WallCables")
+	assert_eq(cable_layer.lines.size() if cable_layer != null else -1, bands.size() * 2, "each band has a dark cable bundle and a thin coloured cable")
+	# The open west side stays open to the eye too: no band covers it.
+	var covered := 0
+	for probe in [Vector2(3085, 900), Vector2(3085, 1056), Vector2(3085, 1300), Vector2(3095, 900), Vector2(3095, 1300)]:
+		for band in bands + corners:
+			if Geometry2D.is_point_in_polygon(probe, (band as Polygon2D).polygon):
+				covered += 1
+	assert_eq(covered, 0, "no wall band covers the open west side")
+
+	# Layers and numbers.
+	var shipmap_z: int = (room.get_node("ShipMap") as Sprite2D).z_index
+	assert_true(shipmap_z < DecorData.Z_WALL and DecorData.Z_WALL < DecorData.Z_CABLE and DecorData.Z_CABLE < DecorData.Z_FLOOR and DecorData.Z_FLOOR < DecorData.Z_DETAIL and DecorData.Z_DETAIL < 0, "the layers go map, wall, cables, floor, seams, then the room's objects")
+	assert_eq(DecorData.PROGRESS_SPAN, room.CORE_OFFSET.x, "the mood reaches full red exactly at the core")
+	assert_eq([DecorData.progress(room.SPAWN.x - 80.0, room.SPAWN.x), DecorData.progress(room.SPAWN.x, room.SPAWN.x), DecorData.progress(room.core_position().x, room.SPAWN.x), DecorData.progress(room.SPAWN.x + 900.0, room.SPAWN.x)], [0.0, 0.0, 1.0, 1.0], "the progress is 0 up to the spawn, 1 at the core and beyond")
+	var first_stop: Color = DecorData.FLOOR_STOPS[0][1]
+	var last_stop: Color = DecorData.FLOOR_STOPS[DecorData.FLOOR_STOPS.size() - 1][1]
+	assert_true(DecorData.gradient(DecorData.FLOOR_STOPS, 0.0).is_equal_approx(first_stop) and DecorData.gradient(DecorData.FLOOR_STOPS, 1.0).is_equal_approx(last_stop), "the gradient starts and ends on its first and last stop")
+	room.queue_free()
+	await process_frame
+
+	# The scripts stay inside this module, with the existing art only.
+	var refs_ok := true
+	var assets_ok := true
+	var words_ok := true
+	var room_src: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/communications/communications.gd")
+	for script_path in DECOR_SCRIPTS:
+		var src: String = FileAccess.get_file_as_string(script_path)
+		for word in OTHER_ROOM_WORDS:
+			if src.contains(word):
+				words_ok = false
+		for line in src.split("\n"):
+			var at: int = line.find("res://")
+			while at >= 0:
+				var stop: int = line.find("\"", at)
+				var ref: String = line.substr(at, stop - at)
+				if ref.begins_with("res://assets/"):
+					if not DECOR_ASSETS.has(ref):
+						assets_ok = false
+				elif not ref.contains("communications"):
+					refs_ok = false
+				at = line.find("res://", stop)
+	assert_true(refs_ok, "the decor scripts load only this module's own scripts")
+	assert_true(assets_ok, "the decor uses only floor_tile, floor_atlas and wall_metal from assets")
+	assert_true(words_ok, "the decor scripts name no other room")
+	assert_true(room_src.contains("floor_decor_communications.gd") and not room_src.contains("res://scripts/levels/rooms/medical_wing"), "the room loads its own decor script")
