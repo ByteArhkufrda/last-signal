@@ -25,7 +25,7 @@ extends RefCounted
 const ROOM_KEY := "laboratory"
 const AREA_NAME := "آزمایشگاه تحقیقاتی"
 const AREA_RECT := Rect2(360, 130, 256, 138)
-const SPAWN_IMAGE := Vector2(488, 199)
+const SPAWN_IMAGE := Vector2(488, 224)  # moved +0/+25 image px 2026-12-05: (488, 199) sits inside the lab-block wall rect, see laboratory.gd SPAWN
 const MAP_SCALE := 3.0
 
 ## Floor polygon(s) of this room, image px (flat x, y pairs).

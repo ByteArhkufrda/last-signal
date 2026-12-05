@@ -18,7 +18,7 @@ extends Node
 ## PLACEMENT (ORION world px = image px x 3.0). Verified with
 ## /tmp/verify_lab_placement.py: inside FLOOR_POLYGONS, outside
 ## HOLE_POLYGONS (hole 4), free stand point 45 px away, BFS-
-## reachable from spawn (1464, 597) — see lab_puzzles_laboratory.gd.
+## reachable from spawn (1464, 672) — see lab_puzzles_laboratory.gd.
 ## - optics table: image (375, 200) -> world (1125, 600), west wall.
 ## - chips: image x=560, y=170/185/200/215 -> world x=1680, vertical column.
 ## - tracker: image (590, 200) -> world (1770, 600), east of the chips.

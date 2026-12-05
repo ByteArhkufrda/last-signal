@@ -14,7 +14,7 @@ var failed := 0
 ## room key -> {name, standalone door count, spawn (world), rect centre (world), wall segments}
 const ROOMS := {
 	"central_corridor": {"name": "راهروی مرکزی", "doors": 8, "spawn": Vector2(1560, 1050), "centre": Vector2(1890, 1020), "walls": 135},
-	"laboratory": {"name": "آزمایشگاه تحقیقاتی", "doors": 2, "spawn": Vector2(1464, 597), "centre": Vector2(1464, 597), "walls": 46},
+	"laboratory": {"name": "آزمایشگاه تحقیقاتی", "doors": 2, "spawn": Vector2(1464, 672), "centre": Vector2(1464, 597), "walls": 46},
 	"command_center": {"name": "کنترل مرکزی", "doors": 2, "spawn": Vector2(2490, 726), "centre": Vector2(2490, 726), "walls": 47},
 	"medical_wing": {"name": "بخش پزشکی", "doors": 2, "spawn": Vector2(1425, 1509), "centre": Vector2(1422, 1509), "walls": 27},
 	"engine_room": {"name": "نیروگاه", "doors": 1, "spawn": Vector2(2487, 1527), "centre": Vector2(2487, 1527), "walls": 29},

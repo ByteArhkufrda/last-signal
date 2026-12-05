@@ -19,10 +19,13 @@ extends SceneTree
 const Puzzles := preload("res://scripts/levels/rooms/laboratory/lab_puzzles_laboratory.gd")
 const LabMission := preload("res://scripts/levels/rooms/laboratory/lab_puzzles_mission_laboratory.gd")
 const MapData := preload("res://scripts/levels/rooms/laboratory/ship_map_data_laboratory.gd")
+const RoomLabData := preload("res://scripts/levels/rooms/laboratory/lab_block_data_laboratory.gd")
+const LevelLabData := preload("res://scripts/levels/lab_block_data.gd")
 const PLAY_SCENE: PackedScene = preload("res://scenes/levels/rooms/laboratory/play_laboratory.tscn")
 
-## Spawn (world px): (488, 199) image x 3.0.
-const SPAWN := Vector2(1464, 597)
+## Spawn (world px): (488, 224) image x 3.0 (moved 2026-12-05: the
+## old (488, 199) spawn overlapped a lab-block wall rect).
+const SPAWN := Vector2(1464, 672)
 ## Stand points (world px): 45 px from the station, inside S_RANGE 48.
 const STANDS := {
 	"optics": Vector2(1170, 600),
@@ -60,6 +63,7 @@ func _initialize() -> void:
 	_test_chips()
 	_test_rhythm()
 	_test_chain_and_state()
+	_test_lab_block_data()
 	await _test_scene()
 	_finish()
 
@@ -71,6 +75,56 @@ func _on_puzzle_solved(id: int) -> void:
 func _finish() -> void:
 	print("test_rooms_lab: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
+
+
+## --- Lab block port (2026-12-05): the room-local lab data copy
+## must still match level_01's original, and the live standalone
+## room must build the same LabBlock level_01 builds (948 floor
+## cells, 245 wall sprites, 249 solid + 452 decor props). ---
+func _test_lab_block_data() -> void:
+	_check(RoomLabData.MAP == LevelLabData.MAP, "lab block: room MAP matches level_01 original")
+	_check(RoomLabData.PROPS == LevelLabData.PROPS, "lab block: room PROPS matches level_01 original")
+	_check(RoomLabData.PART_TRANSFORMS == LevelLabData.PART_TRANSFORMS, "lab block: room PART_TRANSFORMS matches level_01 original")
+	_check(RoomLabData.lab_props().size() == 701, "lab block: room data yields 701 props", str(RoomLabData.lab_props().size()))
+	var room_walls: Array = RoomLabData.perimeter_wall_cells()
+	var level_walls: Array = LevelLabData.perimeter_wall_cells()
+	_check(room_walls.size() == 245 and room_walls == level_walls, "lab block: perimeter wall cells = 245, matching level_01", str(room_walls.size()))
+	var rows_ok := true
+	for c in room_walls:
+		if RoomLabData.wall_sheet_row(c.x, c.y) != LevelLabData.wall_sheet_row(c.x, c.y):
+			rows_ok = false
+	_check(rows_ok, "lab block: wall sheet rows match level_01")
+	_check(RoomLabData.perimeter_wall_rects().size() == LevelLabData.perimeter_wall_rects().size(), "lab block: merged wall rects match level_01", str(RoomLabData.perimeter_wall_rects().size()))
+
+
+func _test_lab_block_live() -> void:
+	var room: Node2D = _play.get("room")
+	var block: Node = room.get_node_or_null("LabBlock")
+	_check(block != null, "lab block: room has LabBlock node")
+	if block == null:
+		return
+	var floor_layer: Node = block.get_node_or_null("LabFloor")
+	_check(floor_layer != null and floor_layer.get_child_count() == 948, "lab block: floor layer has 948 cell sprites", str(floor_layer.get_child_count()) if floor_layer != null else "missing")
+	var walls_body: StaticBody2D = block.get_node_or_null("LabWalls")
+	var shape_count := 0
+	var sprite_count := 0
+	if walls_body != null:
+		for ch in walls_body.get_children():
+			if ch is CollisionShape2D:
+				shape_count += 1
+			elif ch is Sprite2D:
+				sprite_count += 1
+	_check(sprite_count == 245, "lab block: wall sprites = 245", str(sprite_count))
+	_check(shape_count == RoomLabData.perimeter_wall_rects().size(), "lab block: wall collision shapes = merged rects", "%d shapes vs %d rects" % [shape_count, RoomLabData.perimeter_wall_rects().size()])
+	var solid := 0
+	for ch in block.get_children():
+		if (ch.name as String).begins_with("Prop_"):
+			solid += 1
+	var props_layer: Node = block.get_node_or_null("LabProps")
+	var decor: int = props_layer.get_child_count() if props_layer != null else -1
+	_check(solid == 249, "lab block: solid props = 249", str(solid))
+	_check(decor == 452, "lab block: decor props = 452", str(decor))
+	_check(solid + decor == 701, "lab block: total placed props = 701", str(solid + decor))
 
 
 ## --- Pure logic: puzzle 1 (beam trace), room-local copy. ---
@@ -199,12 +253,13 @@ func _test_scene() -> void:
 	_check(_audio != null, "scene: AudioManager exists (added by the play scene)")
 	_check(_hud != null, "scene: HUD exists (added by the play scene)")
 	_check(bool(_mission.get("_active")), "scene: room mission is always active (no new-game gate)")
-	_check(_player.global_position.distance_to(SPAWN) < 1.0, "scene: player stays at spawn (1464,597)", str(_player.global_position))
+	_check(_player.global_position.distance_to(SPAWN) < 1.0, "scene: player stays at spawn (1464,672)", str(_player.global_position))
 	var doors := 0
 	for node in _play.get_tree().get_nodes_in_group("doors"):
 		if _play.is_ancestor_of(node):
 			doors += 1
 	_check(doors == 2, "scene: standalone door copies == 2", str(doors))
+	_test_lab_block_live()
 	_check((_mission.get("_room_bbox") as Rect2).has_point(SPAWN), "scene: mission room bbox contains the spawn")
 	_check((_mission.get("_room_bbox") as Rect2) == (_play.get("room") as Node2D).room_bbox(), "scene: mission bbox == room.room_bbox()")
 	await _test_destiny_board()
