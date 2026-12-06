@@ -8,9 +8,10 @@ extends RefCounted
 ## outside number (passed in), and the mood runs along x: pale blue steel in
 ## the west, turquoise at the coolant zone, red at the core.
 
-## One floor tile is 16 art px drawn at MAP_SCALE = 3 -> 48 world px.
-const TEXEL := 3.0
-const TILE_PX := 48.0
+## One floor tile is 16 art px drawn at 2 world px per art px -> 32 world px
+## (D1b: it was 3 px per art px = 48 px, which made the tiles too coarse).
+const TEXEL := 2.0
+const TILE_PX := 32.0
 ## How far (world px) the wall band reaches outside the floor edge.
 const WALL_THICKNESS := 24.0
 ## Layers (z_index): the flat map crop of the room is at -10 and stays.
@@ -39,7 +40,7 @@ const WALL_STOPS := [
 ]
 ## Seam lines between the tiles (turquoise, going to red near the core).
 const SEAM_WIDTH := 2.0
-const SEAM_STEP := 24.0
+const SEAM_STEP := 16.0
 const SEAM_STOPS := [
 	[0.0, Color(0.45, 0.75, 0.9, 0.4)],
 	[0.4, Color(0.1, 0.9, 0.95, 0.75)],

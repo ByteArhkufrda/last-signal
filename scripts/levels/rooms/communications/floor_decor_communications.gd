@@ -5,7 +5,7 @@ extends Node2D
 ## level the level owns the visuals. It
 ## draws (all from this module's own data, with the existing art only):
 ## - a dark base polygon and the room's floor polygon tiled with
-##   floor_tile.png (one polygon per 48 px slab so the tint can follow the
+##   floor_tile.png (one polygon per 32 px slab so the tint can follow the
 ##   mood from the west to the core), a few cracked tiles from
 ##   floor_atlas.png on whole cells, and turquoise seam lines (red near the
 ##   core) between the tiles;
@@ -93,7 +93,7 @@ func _build_floor() -> void:
 				add_child(tiles)
 
 
-## True when the whole 48 px cell lies on the floor.
+## True when the whole tile cell (TILE_PX square) lies on the floor.
 func _cell_inside(rect: Rect2) -> bool:
 	var square := PackedVector2Array([
 		rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)])

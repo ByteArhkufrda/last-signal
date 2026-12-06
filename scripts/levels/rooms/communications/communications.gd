@@ -31,6 +31,8 @@ const CORE_CONSOLE_SCENE: PackedScene = preload("res://scenes/levels/rooms/commu
 const LOG_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/log_communications.tscn")
 const CORE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/core_communications.gd")
 const FLOOR_DECOR_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/floor_decor_communications.gd")
+const PROPS_DECOR_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/props_decor_communications.gd")
+const AMBIENT_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/ambient_communications.gd")
 const ROOM_KEY := "communications"
 const AREA_NAME := "محوطه‌ی مخابرات"
 ## Standalone spawn (world px): the west end of the hall, inside the first
@@ -166,14 +168,24 @@ func _build_ship_visual() -> void:
 	add_child(sprite)
 
 
-## Standalone only: the tiled floor and the wall bands (D1), built from this
-## module's own data (decor_data_communications.gd). Pure visuals: no
+## Standalone only: the tiled floor and the wall bands (D1), then the props,
+## lights and the sealed vault (D2: decor_props_data_communications.gd) and
+## the ambient light with the screen-edge shadow. Pure visuals: no
 ## collision; the flat map crop above stays underneath.
 func _build_floor_decor() -> void:
 	var decor: Node2D = FLOOR_DECOR_SCRIPT.new()
 	decor.name = "Decor"
 	decor.spawn_x = SPAWN.x
 	add_child(decor)
+	var props: Node2D = PROPS_DECOR_SCRIPT.new()
+	props.name = "Props"
+	props.spawn = SPAWN
+	props.gate_rects = [gate_rect(), gate2_rect(), gate3_rect()]
+	add_child(props)
+	var ambient: CanvasLayer = AMBIENT_SCRIPT.new()
+	ambient.name = "Ambient"
+	ambient.spawn_x = SPAWN.x
+	add_child(ambient)
 
 
 ## Walls = this room's wall segments as SegmentShape2D shapes on one

@@ -12,7 +12,7 @@ extends SceneTree
 ## reaches the core.
 ##
 ## Floor and walls (D1): the standalone room tiles its floor polygon (one
-## polygon per 48 px slab, tinted from the west to the core), draws seams,
+## polygon per 32 px slab, tinted from the west to the core), draws seams,
 ## a few cracked tiles and a wall band with cables along every wall
 ## segment; all pure visuals, no collision, nothing from another module.
 ##
@@ -27,6 +27,7 @@ extends SceneTree
 
 const MapData := preload("res://scripts/levels/rooms/communications/ship_map_data_communications.gd")
 const DecorData := preload("res://scripts/levels/rooms/communications/decor_data_communications.gd")
+const PropsData := preload("res://scripts/levels/rooms/communications/decor_props_data_communications.gd")
 const PLAY_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/play_communications.tscn")
 const ROOM_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/communications.tscn")
 const RINGS_SCRIPT_PATH := "res://scripts/levels/rooms/communications/rings_communications.gd"
@@ -92,6 +93,19 @@ const DECOR_ASSETS := [
 ]
 ## Words that would mean a reference to another room's data.
 const OTHER_ROOM_WORDS := ["medical_wing", "laboratory", "level_01", "core_chamber", "central_corridor", "medbay"]
+## The D2 props, lights and ambient scripts, and the one folder of art they
+## may draw from (the existing sprites of the shared lab folder).
+const PROPS_SCRIPTS := [
+	"res://scripts/levels/rooms/communications/decor_props_data_communications.gd",
+	"res://scripts/levels/rooms/communications/props_decor_communications.gd",
+	"res://scripts/levels/rooms/communications/ambient_communications.gd",
+]
+const LAB_SPRITE_DIR := "res://assets/sprites/lab/"
+## Sprites the brief names; each must be used by the decor.
+const PROPS_NAMED_SPRITES := ["ai_module_law_core", "aicard", "circuitboard_aicore", "brain_processor_organic", "camera_directional_north", "button_door_directional_south", "closet_emcloset", "chair_office"]
+## Rows of the data file (a change here is a change of the decor).
+const PROPS_COUNTS := {"floor": 18, "wall": 11, "vault": 7, "glows": 18, "steam": 3, "lines": 15}
+const PROPS_TILE_STEP := 2.0
 const PIPES_SCRIPT_PATH := "res://scripts/levels/rooms/communications/pipes_communications.gd"
 const PIPES_SEEDS := 40
 const PIPES_DENIED_TEXT := "تراشه‌ی تنظیم‌کننده لازم است"
@@ -163,6 +177,8 @@ func _run() -> void:
 	await _test_glitch()
 	await _test_core_unit()
 	await _test_decor_floor_walls()
+	await _test_decor_props()
+	await _test_decor_light()
 	print("test_rooms_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -2169,7 +2185,7 @@ func _test_decor_floor_walls() -> void:
 		var tiles: Polygon2D = piece
 		if tiles.texture == null or tiles.texture_repeat != CanvasItem.TEXTURE_REPEAT_ENABLED or tiles.texture_filter != CanvasItem.TEXTURE_FILTER_NEAREST or tiles.uv.size() != poly.size() or tiles.z_index != DecorData.Z_FLOOR:
 			style_ok = false
-	assert_true(pieces.size() >= 8, "the floor is cut into slabs of tiles")
+	assert_true(pieces.size() >= 12, "the floor is cut into slabs of tiles (one per tile column)")
 	assert_true(absf(piece_area - DecorData.polygon_area(floor_poly)) < 2.0, "the tiled slabs add up to exactly the floor polygon")
 	assert_true(inside_ok, "every tiled piece lies on the floor")
 	assert_true(style_ok, "every piece repeats the floor tile with crisp pixels, UVs and the floor layer")
@@ -2182,11 +2198,12 @@ func _test_decor_floor_walls() -> void:
 	var whole := 0
 	var expected_cracks := 0
 	var box: Rect2 = decor.floor_bbox()
-	for ix in range(int(floorf(box.position.x / 48.0)), int(ceilf(box.end.x / 48.0))):
-		for iy in range(int(floorf(box.position.y / 48.0)), int(ceilf(box.end.y / 48.0))):
-			var square := PackedVector2Array([Vector2(ix, iy) * 48.0, Vector2(ix + 1, iy) * 48.0, Vector2(ix + 1, iy + 1) * 48.0, Vector2(ix, iy + 1) * 48.0])
+	var tile: float = DecorData.TILE_PX
+	for ix in range(int(floorf(box.position.x / tile)), int(ceilf(box.end.x / tile))):
+		for iy in range(int(floorf(box.position.y / tile)), int(ceilf(box.end.y / tile))):
+			var square := PackedVector2Array([Vector2(ix, iy) * tile, Vector2(ix + 1, iy) * tile, Vector2(ix + 1, iy + 1) * tile, Vector2(ix, iy + 1) * tile])
 			var cut2: Array = Geometry2D.intersect_polygons(square, floor_poly)
-			if cut2.size() == 1 and absf(DecorData.polygon_area(cut2[0]) - 2304.0) < 1.0:
+			if cut2.size() == 1 and absf(DecorData.polygon_area(cut2[0]) - tile * tile) < 1.0:
 				whole += 1
 				if DecorData.is_cracked(ix, iy):
 					expected_cracks += 1
@@ -2195,10 +2212,11 @@ func _test_decor_floor_walls() -> void:
 	var crack_ok := true
 	for crack in cracks:
 		var spr: Sprite2D = crack
-		var centre: Vector2 = spr.position + Vector2(24, 24)
-		if not _in_floor(spr.position + Vector2(1, 1)) or not _in_floor(spr.position + Vector2(47, 47)) or not _in_floor(centre) or spr.scale != Vector2(3, 3):
+		var centre: Vector2 = spr.position + Vector2.ONE * tile * 0.5
+		if not _in_floor(spr.position + Vector2(1, 1)) or not _in_floor(spr.position + Vector2.ONE * (tile - 1.0)) or not _in_floor(centre) or spr.scale != Vector2.ONE * DecorData.TEXEL:
 			crack_ok = false
-	assert_true(crack_ok, "every cracked tile is a whole 48 px cell on the floor")
+	assert_true(crack_ok, "every cracked tile is a whole %d px cell on the floor, drawn at the tile's pixel size" % int(tile))
+	assert_eq([DecorData.TILE_PX, DecorData.TEXEL * 16.0, DecorData.SEAM_STEP * 2.0], [32.0, 32.0, 32.0], "the tile is 32 px (16 art px at 2 px each) and a seam piece is half a tile")
 
 	# Seams.
 	var seam_layer: Node2D = decor.get_node_or_null("Seams")
@@ -2294,3 +2312,567 @@ func _test_decor_floor_walls() -> void:
 	assert_true(assets_ok, "the decor uses only floor_tile, floor_atlas and wall_metal from assets")
 	assert_true(words_ok, "the decor scripts name no other room")
 	assert_true(room_src.contains("floor_decor_communications.gd") and not room_src.contains("res://scripts/levels/rooms/medical_wing"), "the room loads its own decor script")
+
+
+## ---- D2: props, lights, the sealed vault --------------------------------
+## Distance from a point to a rectangle (0 inside).
+func _point_rect_distance(p: Vector2, r: Rect2) -> float:
+	var dx: float = maxf(maxf(r.position.x - p.x, p.x - r.end.x), 0.0)
+	var dy: float = maxf(maxf(r.position.y - p.y, p.y - r.end.y), 0.0)
+	return Vector2(dx, dy).length()
+
+
+## Gap between two rectangles (0 when they touch or overlap).
+func _rect_gap(a: Rect2, b: Rect2) -> float:
+	var dx: float = maxf(maxf(b.position.x - a.end.x, a.position.x - b.end.x), 0.0)
+	var dy: float = maxf(maxf(b.position.y - a.end.y, a.position.y - b.end.y), 0.0)
+	return Vector2(dx, dy).length()
+
+
+## The visible part's centre and corners/edge middles of a prop rect, as
+## sample points for "wholly on the floor".
+func _rect_samples(r: Rect2) -> Array:
+	var out: Array = []
+	for fx in [0.0, 0.5, 1.0]:
+		for fy in [0.0, 0.5, 1.0]:
+			var q := Vector2(r.position.x + r.size.x * float(fx), r.position.y + r.size.y * float(fy))
+			out.append(q.move_toward(r.get_center(), 0.5))
+	return out
+
+
+## The nearest wall segment's angle in degrees, folded into (-90, 90].
+func _nearest_wall_angle(p: Vector2) -> float:
+	var best := INF
+	var angle := 0.0
+	for seg in MapData.wall_segments():
+		var d: float = p.distance_to(Geometry2D.get_closest_point_to_segment(p, seg[0], seg[1]))
+		if d < best:
+			best = d
+			angle = rad_to_deg((seg[1] - seg[0]).angle())
+	if angle > 90.0:
+		angle -= 180.0
+	elif angle <= -90.0:
+		angle += 180.0
+	return angle
+
+
+func _game_object_spots(room: Node2D) -> Array:
+	var spots: Array = [SPAWN, SPAWN + room.KEYCARD_OFFSET, SPAWN + room.PANEL_OFFSET, SPAWN + room.CHIP_OFFSET, SPAWN + room.COOLANT_OFFSET, SPAWN + room.CORE_CONSOLE_OFFSET, SPAWN + room.CORE_OFFSET]
+	for offset in room.LOG_OFFSETS:
+		spots.append(SPAWN + (offset as Vector2))
+	return spots
+
+
+func _test_decor_props() -> void:
+	var plain: Node2D = ROOM_SCENE.instantiate()
+	root.add_child(plain)
+	await process_frame
+	assert_eq([plain.get_node_or_null("Props") == null, plain.get_node_or_null("Ambient") == null], [true, true], "the reassembled room draws no props and no ambient light of its own")
+	plain.queue_free()
+	await process_frame
+
+	var room: Node2D = ROOM_SCENE.instantiate()
+	room.standalone = true
+	root.add_child(room)
+	await process_frame
+	var props: Node2D = room.get_node_or_null("Props")
+	var ambient: CanvasLayer = room.get_node_or_null("Ambient")
+	assert_eq([props != null, ambient != null], [true, true], "the standalone room builds its Props node and its Ambient layer")
+	if props == null or ambient == null:
+		room.queue_free()
+		return
+	assert_eq([props.spawn, props.gate_rects], [SPAWN, [room.gate_rect(), room.gate2_rect(), room.gate3_rect()]], "the props know the spawn and the three gate bars")
+	assert_eq([props.find_children("*", "CollisionObject2D", true, false).size(), props.find_children("*", "CollisionShape2D", true, false).size(), ambient.find_children("*", "CollisionObject2D", true, false).size()], [0, 0, 0], "props, lights and ambient layer have no collision of any kind")
+	assert_eq([room.get_node("ShipWalls").get_child_count(), room.gate_rect().size, room.gate2_rect().size, room.gate3_rect().size], [MapData.wall_segments().size(), room.GATE_SIZE, room.GATE2_SIZE, room.GATE3_SIZE], "the walls and the gate bars keep their size")
+
+	# ---- the data tables ----
+	var floor_rows: Array = PropsData.FLOOR_PROPS
+	var wall_rows: Array = PropsData.WALL_PROPS
+	var vault_rows: Array = PropsData.VAULT_PROPS
+	assert_eq([floor_rows.size(), wall_rows.size(), vault_rows.size(), PropsData.GLOWS.size(), PropsData.STEAM.size(), PropsData.FLOOR_LINES.size()], [PROPS_COUNTS["floor"], PROPS_COUNTS["wall"], PROPS_COUNTS["vault"], PROPS_COUNTS["glows"], PROPS_COUNTS["steam"], PROPS_COUNTS["lines"]], "the decor has 18 floor props, 11 wall props, 7 vault props, 18 glows, 3 steam emitters and 15 floor lines")
+	var all_rows: Array = floor_rows + wall_rows + vault_rows
+	var ids := {}
+	var rows_ok := true
+	var used_keys := {}
+	for row in all_rows:
+		ids[str(row[0])] = true
+		used_keys[str(row[1])] = true
+		var key := str(row[1])
+		var scale_value: float = row[3]
+		if (row as Array).size() != 6 or not PropsData.SPRITES.has(key) or not PropsData.TINTS.has(str(row[4])) or not [PropsData.SMALL_SCALE, PropsData.PROP_SCALE, PropsData.BRAIN_SCALE].has(scale_value):
+			rows_ok = false
+	assert_eq([ids.size(), rows_ok], [all_rows.size(), true], "every prop has its own id, a known sprite, a known tint and one of the three sizes")
+	var sprite_nodes: Array = []
+	for child in props.get_children():
+		if child is Sprite2D and not str(child.name).begins_with("Glow_"):
+			sprite_nodes.append(child)
+	assert_eq(sprite_nodes.size(), all_rows.size(), "one sprite is built per prop row")
+	var placed_ok := true
+	for row in all_rows:
+		var node: Sprite2D = props.get_node_or_null(str(row[0]))
+		var rot: float = row[5]
+		var scale_value2: float = row[3]
+		if node == null or node.texture == null or node.scale != Vector2.ONE * scale_value2 or not is_equal_approx(node.rotation_degrees, rot) or node.z_index != PropsData.Z_PROP:
+			placed_ok = false
+			continue
+		if not node.position.is_equal_approx(PropsData.sprite_position(str(row[1]), SPAWN + (row[2] as Vector2), scale_value2, rot)) or node.texture_filter != CanvasItem.TEXTURE_FILTER_NEAREST:
+			placed_ok = false
+	assert_true(placed_ok, "every sprite sits where the data puts it (the centre of its visible part on the anchor), pixel-sharp, on the prop layer")
+	# Sprites: only the existing lab pictures; the table matches the files.
+	var tex_keys: Array = props.TEXTURES.keys()
+	tex_keys.sort()
+	var sprite_keys: Array = PropsData.SPRITES.keys()
+	sprite_keys.sort()
+	var used_list: Array = used_keys.keys()
+	used_list.sort()
+	assert_eq([tex_keys, sprite_keys], [used_list, used_list], "the textures, the sprite table and the used sprites are the same list")
+	var files_ok := true
+	var boxes_ok := true
+	for key in PropsData.SPRITES:
+		var path: String = LAB_SPRITE_DIR + str(key) + ".png"
+		if not ResourceLoader.exists(path):
+			files_ok = false
+			continue
+		var tex: Texture2D = props.TEXTURES[key]
+		var meta: Array = PropsData.SPRITES[key]
+		if tex == null or tex.get_size() != (meta[0] as Vector2):
+			boxes_ok = false
+			continue
+		var img: Image = tex.get_image()
+		if img != null:
+			var used: Rect2i = img.get_used_rect()
+			if Rect2(used) != (meta[1] as Rect2):
+				boxes_ok = false
+	assert_true(files_ok, "every sprite file exists in the shared lab folder")
+	assert_true(boxes_ok, "every sprite's size and visible part in the table match its picture")
+	var named_ok := true
+	for key in PROPS_NAMED_SPRITES:
+		if not used_keys.has(key):
+			named_ok = false
+	assert_true(named_ok, "the AI core parts, the camera, the button, a locker and a chair are all used")
+
+	# ---- placement rules ----
+	var spots: Array = _game_object_spots(room)
+	var rects: Array = [room.gate_rect(), room.gate2_rect(), room.gate3_rect()]
+	var floor_rects: Array = []
+	var f_floor := true
+	var f_foot := true
+	var f_wall := true
+	var f_gate := true
+	var f_obj := true
+	var f_door := true
+	for row in floor_rows:
+		var anchor: Vector2 = SPAWN + (row[2] as Vector2)
+		var rect: Rect2 = PropsData.foot_rect(str(row[1]), anchor, float(row[3]))
+		floor_rects.append(rect)
+		if not _in_floor(anchor) or _in_hole(anchor):
+			f_floor = false
+		for q in _rect_samples(rect):
+			if not _in_floor(q):
+				f_foot = false
+		if _wall_distance(anchor) < PropsData.FLOOR_PROP_WALL_GAP:
+			f_wall = false
+		for g in rects:
+			if _point_rect_distance(anchor, g) < PropsData.FLOOR_PROP_GATE_GAP or _rect_gap(rect, g) < 4.0:
+				f_gate = false
+		for spot in spots:
+			if anchor.distance_to(spot) < PropsData.FLOOR_PROP_OBJECT_GAP:
+				f_obj = false
+		if anchor.x < SPAWN.x - 45.0:
+			f_door = false
+	assert_eq([f_floor, f_foot], [true, true], "every floor prop stands on the floor, its visible part wholly on it")
+	assert_eq([f_wall, f_gate], [true, true], "floor props keep 40 px from every wall and every gate bar, and never touch a bar")
+	assert_eq([f_obj, f_door], [true, true], "floor props keep 60 px from every game object and off the open west edge")
+	var apart_ok := true
+	for i in floor_rects.size():
+		for j in range(i + 1, floor_rects.size()):
+			if (floor_rects[i] as Rect2).grow(PropsData.PROP_SPACING * 0.45).intersects((floor_rects[j] as Rect2).grow(PropsData.PROP_SPACING * 0.45)):
+				apart_ok = false
+	assert_true(apart_ok, "no two floor props overlap")
+	var w_out := true
+	var w_near := true
+	var w_rot := true
+	var w_obj := true
+	var w_gate := true
+	for row in wall_rows:
+		var anchor2: Vector2 = SPAWN + (row[2] as Vector2)
+		if _in_floor(anchor2):
+			w_out = false
+		if _wall_distance(anchor2) > PropsData.WALL_PROP_MAX_WALL_DIST:
+			w_near = false
+		if absf(_nearest_wall_angle(anchor2) - float(row[5])) > 2.0:
+			w_rot = false
+		for spot in spots:
+			if anchor2.distance_to(spot) < PropsData.FLOOR_PROP_OBJECT_GAP:
+				w_obj = false
+		for g in rects:
+			if _point_rect_distance(anchor2, g) < PropsData.WALL_PROP_GATE_GAP:
+				w_gate = false
+	assert_eq([w_out, w_near], [true, true], "wall props sit in the wall band, outside the floor and within 12 px of a wall")
+	assert_eq([w_rot, w_obj, w_gate], [true, true, true], "wall props turn along their wall, keep 60 px from game objects and 20 px from a bar")
+	var v_floor := true
+	var v_wall := true
+	var v_side := true
+	var vault_rects: Array = []
+	for row in vault_rows:
+		var anchor3: Vector2 = SPAWN + (row[2] as Vector2)
+		var rect3: Rect2 = PropsData.foot_rect(str(row[1]), anchor3, float(row[3]))
+		vault_rects.append(rect3)
+		for q in _rect_samples(rect3):
+			if not _in_floor(q):
+				v_floor = false
+		if _wall_distance(anchor3) < PropsData.VAULT_PROP_WALL_GAP:
+			v_wall = false
+		if anchor3.x < SPAWN.x + PropsData.VAULT_MIN_X:
+			v_side = false
+	assert_eq([v_floor, v_wall, v_side], [true, true, true], "vault props lie wholly on the east lobe's floor, 30 px from its walls")
+	var v_apart := true
+	for i in vault_rects.size():
+		for j in range(i + 1, vault_rects.size()):
+			if (vault_rects[i] as Rect2).grow(PropsData.PROP_SPACING * 0.45).intersects((vault_rects[j] as Rect2).grow(PropsData.PROP_SPACING * 0.45)):
+				v_apart = false
+	assert_true(v_apart, "no two vault props overlap")
+	assert_eq(PropsData.CORE_OFFSET, room.CORE_OFFSET, "the data's core offset is the room's")
+
+	# ---- reachability ----
+	var grid: Dictionary = _walk_grid()
+	var open_all: Dictionary = _reach_many(grid, [])
+	var vault_cells := 0
+	var vault_reached := 0
+	for cell in grid["cells"]:
+		var world: Vector2 = (grid["lo"] as Vector2) + Vector2(cell) * GRID_STEP
+		if world.x >= SPAWN.x + PropsData.VAULT_MIN_X:
+			vault_cells += 1
+			if open_all.has(cell):
+				vault_reached += 1
+	assert_eq([vault_cells > 100, vault_reached], [true, 0], "the vault has plenty of floor, yet no cell of it can be reached from the spawn even with every gate open")
+	var vault_props_free := true
+	for row in vault_rows:
+		if open_all.has(_cell_of(grid, SPAWN + (row[2] as Vector2))):
+			vault_props_free = false
+	assert_true(vault_props_free, "no vault prop stands where the player can walk")
+	# Even if every floor prop were solid, each zone stays connected and each
+	# object stays reachable (the props are not solid; this is the strict case).
+	var starts: Array = [SPAWN, SPAWN + room.COOLANT_OFFSET, SPAWN + room.CORE_CONSOLE_OFFSET, SPAWN + room.CORE_OFFSET]
+	var zone_of := {"keycard": 0, "panel": 0, "log1": 0, "chip": 1, "coolant": 1, "log2": 1, "console": 2, "log3": 2, "core": 3}
+	var offsets := {"keycard": room.KEYCARD_OFFSET, "panel": room.PANEL_OFFSET, "log1": room.LOG_OFFSETS[0], "chip": room.CHIP_OFFSET, "coolant": room.COOLANT_OFFSET, "log2": room.LOG_OFFSETS[1], "console": room.CORE_CONSOLE_OFFSET, "log3": room.LOG_OFFSETS[2], "core": room.CORE_OFFSET}
+	var objects_ok := true
+	var pockets := 0
+	for z in starts.size():
+		var bare: Dictionary = _reach_many(grid, rects, starts[z])
+		var dressed: Dictionary = _reach_many(grid, rects + floor_rects, starts[z])
+		for object_name in zone_of:
+			if zone_of[object_name] == z and not dressed.has(_cell_of(grid, SPAWN + (offsets[object_name] as Vector2))):
+				objects_ok = false
+		for cell in bare:
+			if dressed.has(cell):
+				continue
+			var at: Vector2 = (grid["lo"] as Vector2) + Vector2(cell) * GRID_STEP
+			var inside_prop := false
+			for r in floor_rects:
+				if (r as Rect2).grow(PLAYER_HALF).has_point(at):
+					inside_prop = true
+			if not inside_prop:
+				pockets += 1
+	assert_eq([objects_ok, pockets], [true, 0], "even if the props were solid, every object stays reachable from its zone and no prop cuts off a pocket of floor")
+	var open_dressed: Dictionary = _reach_many(grid, floor_rects)
+	assert_eq([open_dressed.has(_cell_of(grid, BEYOND_SPOT)), open_dressed.has(_cell_of(grid, SPAWN + room.CORE_OFFSET))], [true, true], "with the gates open the core and the far east end are reachable around the props")
+	var zone_props := {1: 0, 2: 0, 3: 0, 4: 0}
+	for row in floor_rows:
+		var gx: float = (row[2] as Vector2).x
+		var zone_index := 1
+		if gx > room.GATE3_OFFSET.x:
+			zone_index = 4
+		elif gx > room.GATE2_OFFSET.x:
+			zone_index = 3
+		elif gx > room.GATE_OFFSET.x:
+			zone_index = 2
+		zone_props[zone_index] += 1
+	assert_eq([zone_props[1], zone_props[2], zone_props[3], zone_props[4]], [5, 3, 4, 6], "five props in the entrance, three at the coolant, four at the consoles, six around the core")
+
+	# ---- the zones' mood and contents ----
+	var kinds := {"lockers": 0, "chairs": 0, "tanks": 0, "pump": 0, "consoles": 0, "camera": 0, "button": 0, "ai_parts": 0}
+	for row in all_rows:
+		var key2 := str(row[1])
+		if key2.begins_with("closet_"):
+			kinds["lockers"] += 1
+		elif key2.begins_with("chair_"):
+			kinds["chairs"] += 1
+		elif key2.contains("canister"):
+			kinds["tanks"] += 1
+		elif key2.contains("pump"):
+			kinds["pump"] += 1
+		elif key2.begins_with("computer_") or key2.begins_with("modular_computer"):
+			kinds["consoles"] += 1
+		elif key2.begins_with("camera_"):
+			kinds["camera"] += 1
+		elif key2.begins_with("button_"):
+			kinds["button"] += 1
+		elif ["brain_processor_organic", "circuitboard_aicore", "ai_module_law_core", "aicard"].has(key2):
+			kinds["ai_parts"] += 1
+	assert_eq(kinds, {"lockers": 3, "chairs": 2, "tanks": 2, "pump": 1, "consoles": 4, "camera": 1, "button": 1, "ai_parts": 13}, "lockers and chairs at the entrance, tanks and a pump, consoles, a camera, a button, AI core parts")
+	var ring_parts := 0
+	var core_at: Vector2 = SPAWN + room.CORE_OFFSET
+	for row in floor_rows:
+		var d: float = (SPAWN + (row[2] as Vector2)).distance_to(core_at)
+		if str(row[0]).begins_with("Core") and d >= 60.0 and d <= 200.0:
+			ring_parts += 1
+	assert_eq(ring_parts, 6, "six AI core parts stand around the core, 60 to 200 px from it")
+	var tint_cold: Color = PropsData.TINTS["cold"]
+	var tint_turq: Color = PropsData.TINTS["turq"]
+	var tint_red: Color = PropsData.TINTS["red"]
+	assert_true(tint_cold.b > tint_cold.r and tint_turq.g > tint_turq.r and tint_red.r > tint_red.b and tint_red.r > tint_red.g, "the tints are blue-grey, turquoise and red")
+	var zone_tint_ok := true
+	for row in all_rows:
+		var id := str(row[0])
+		if (id.begins_with("Z1") and row[4] != "cold" and not id.begins_with("Z1Lamp")) or (id.begins_with("Z2") and row[4] != "turq") or (id.begins_with("Core") and row[4] != "red") or (id.begins_with("Vault") and row[4] != "red"):
+			zone_tint_ok = false
+	assert_true(zone_tint_ok, "the entrance props are cold, the coolant ones turquoise, the core and vault ones red")
+	var lamp_row: Array = []
+	for row in wall_rows:
+		if row[0] == "Z1Lamp":
+			lamp_row = row
+	assert_eq([lamp_row.size() > 0, lamp_row[4] if lamp_row.size() > 4 else "", PropsData.GLOWS[0][0], PropsData.GLOWS[0][4]], [true, "red", "Z1Lamp", "flicker"], "the entrance has one red emergency lamp, flickering")
+	_check_props_sources()
+	room.queue_free()
+	await process_frame
+
+
+func _check_props_sources() -> void:
+	var data_src: String = FileAccess.get_file_as_string(PROPS_SCRIPTS[0])
+	var data_first_func: int = data_src.find("\nstatic func ")
+	var on_top: Array = []
+	for const_name in ["const SPRITES", "const TINTS", "const FLOOR_PROPS", "const WALL_PROPS", "const VAULT_PROPS", "const GLOWS", "const STEAM", "const FLOOR_LINES", "const AMBIENT_STOPS", "const VIGNETTE_STRENGTH", "const VAULT_MIN_X"]:
+		var at: int = data_src.find(const_name)
+		on_top.append(at >= 0 and at < data_first_func)
+	assert_eq(on_top, [true, true, true, true, true, true, true, true, true, true, true], "every number and row of the decor is a constant at the top of the data file")
+	var refs_ok := true
+	var assets_ok := true
+	var words_ok := true
+	var class_ok := true
+	for path in PROPS_SCRIPTS:
+		var src: String = FileAccess.get_file_as_string(path)
+		for word in OTHER_ROOM_WORDS:
+			if src.contains(word):
+				words_ok = false
+		for line in src.split("\n"):
+			if line.begins_with("class_name "):
+				class_ok = false
+			var at2: int = line.find("res://")
+			while at2 >= 0:
+				var stop: int = line.find("\"", at2)
+				var ref: String = line.substr(at2, stop - at2) if stop >= 0 else line.substr(at2)
+				if ref.begins_with("res://assets/"):
+					var file_name: String = ref.get_file().get_basename()
+					if not ref.begins_with(LAB_SPRITE_DIR) or not PropsData.SPRITES.has(file_name):
+						assets_ok = false
+				elif not ref.begins_with("res://scripts/levels/rooms/communications/"):
+					refs_ok = false
+				at2 = line.find("res://", at2 + 1) if stop < 0 else line.find("res://", stop)
+	assert_true(refs_ok, "the D2 scripts load only this module's own scripts")
+	assert_true(assets_ok, "the D2 scripts load only sprites of the shared lab folder that the table lists")
+	assert_true(words_ok, "the D2 scripts name no other room")
+	assert_true(class_ok, "the D2 scripts declare no global class")
+	var room_src: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/communications/communications.gd")
+	assert_true(room_src.contains("props_decor_communications.gd") and room_src.contains("ambient_communications.gd"), "the room loads its own props and ambient scripts")
+
+
+func _test_decor_light() -> void:
+	var room: Node2D = ROOM_SCENE.instantiate()
+	room.standalone = true
+	root.add_child(room)
+	await process_frame
+	var props: Node2D = room.get_node_or_null("Props")
+	var ambient: CanvasLayer = room.get_node_or_null("Ambient")
+	if props == null or ambient == null:
+		assert_true(false, "the props and the ambient layer exist")
+		room.queue_free()
+		return
+	var core_at: Vector2 = SPAWN + room.CORE_OFFSET
+	# Layers.
+	assert_true(PropsData.Z_LINE == -4 and PropsData.Z_LINE < PropsData.Z_PROP and PropsData.Z_PROP < PropsData.Z_GLOW and PropsData.Z_GLOW < 0, "lines, props and glows are layered above the floor decor and below the player")
+	# Glows.
+	var glows: Array = []
+	var steam: Array = []
+	var lines: Dictionary = {}
+	for child in props.get_children():
+		var child_name := str(child.name)
+		if child_name.begins_with("Glow_"):
+			glows.append(child)
+		elif child is CPUParticles2D:
+			steam.append(child)
+		elif child_name.begins_with("Line_") or child_name == "Pipes" or child_name == "Pipes_Body" or child_name == "CoreRings" or child_name.begins_with("GateLight"):
+			lines[child_name] = child
+	assert_eq([glows.size(), steam.size()], [PropsData.GLOWS.size(), PropsData.STEAM.size()], "one glow per glow row and one steam emitter per steam row")
+	var glow_ok := true
+	var colour_ok := true
+	for row in PropsData.GLOWS:
+		var node: Sprite2D = props.get_node_or_null("Glow_" + str(row[0]))
+		if node == null:
+			glow_ok = false
+			continue
+		if not _near_floor(node.position) or node.position != SPAWN + (row[1] as Vector2) or node.texture == null or not (node.material is CanvasItemMaterial) or (node.material as CanvasItemMaterial).blend_mode != CanvasItemMaterial.BLEND_MODE_ADD:
+			glow_ok = false
+		var c: Color = PropsData.LIGHT_COLORS[str(row[3])]
+		var id := str(row[0])
+		if (id.begins_with("Z2") and not (c.g > c.r and c.b > c.r)) or ((id.begins_with("Core") or id.begins_with("Vault") or id == "Z3Lamp" or id == "Z1Lamp") and not (c.r > c.g and c.r > c.b)):
+			colour_ok = false
+	assert_true(glow_ok, "every glow is additive, on the floor and where the data puts it")
+	assert_true(colour_ok, "the coolant glows are turquoise and the lamp, core and vault glows are red")
+	# Glow rhythm.
+	var core_script: GDScript = room.CORE_SCRIPT
+	var level_a: float = PropsData.glow_level("beat", 0.0, core_script.pulse_at(0.0))
+	var level_gap: float = PropsData.glow_level("beat", 0.2, core_script.pulse_at(0.2))
+	var level_b: float = PropsData.glow_level("beat", core_script.SECOND_BEAT_AT, core_script.pulse_at(core_script.SECOND_BEAT_AT))
+	var level_rest: float = PropsData.glow_level("beat", 1.2, core_script.pulse_at(1.2))
+	assert_true(level_a > level_gap and level_b > level_gap and level_b > level_rest and level_rest < 0.5, "a beat glow flashes twice close together, then rests")
+	var modes_ok := true
+	for mode in ["static", "slow", "flicker", "beat"]:
+		for k in 40:
+			var v: float = PropsData.glow_level(mode, float(k) * 0.37, core_script.pulse_at(float(k) * 0.37))
+			if v < 0.0 or v > 1.0:
+				modes_ok = false
+	assert_true(modes_ok, "every glow mode stays between 0 and 1")
+	props.step(0.0)
+	var before: float = (props.get_node("Glow_Core") as Sprite2D).modulate.a
+	props.step(0.1)
+	var after: float = (props.get_node("Glow_Core") as Sprite2D).modulate.a
+	assert_true(before > 0.0 and after != before, "the core's glow moves with the beat")
+	# Steam.
+	var steam_ok := true
+	for node in steam:
+		var emitter: CPUParticles2D = node
+		if not emitter.emitting or emitter.amount != PropsData.STEAM_AMOUNT or not _near_floor(emitter.position) or emitter.local_coords:
+			steam_ok = false
+	assert_true(steam_ok, "the steam emitters run, on the floor, in world space")
+	# Lines.
+	var line_nodes_ok := true
+	var line_points_ok := true
+	for row in PropsData.FLOOR_LINES:
+		var core_line: Node2D = lines.get("Line_" + str(row[0]))
+		var body_line: Node2D = lines.get("Line_" + str(row[0]) + "_Body")
+		if core_line == null or body_line == null:
+			line_nodes_ok = false
+			continue
+		for p in (core_line.lines[0][0] as PackedVector2Array):
+			if not _near_floor(p):
+				line_points_ok = false
+	assert_true(line_nodes_ok, "every floor line has its dark body and its lit core")
+	assert_true(line_points_ok, "every floor line runs on the floor")
+	# Pipes along the walls of the coolant zone.
+	var pipes: Node2D = lines.get("Pipes")
+	var pipe_rows: Array = pipes.lines if pipes != null else []
+	var pipes_ok := pipe_rows.size() >= 2
+	for row in pipe_rows:
+		var pts: PackedVector2Array = row[0]
+		var mid_x: float = (pts[0].x + pts[1].x) * 0.5 - SPAWN.x
+		if mid_x < PropsData.PIPE_RANGE.x or mid_x > PropsData.PIPE_RANGE.y:
+			pipes_ok = false
+		for p in pts:
+			if _wall_distance(p) > DecorData.WALL_THICKNESS:
+				pipes_ok = false
+	assert_true(pipes_ok, "pipes run along the walls of the coolant zone, inside the wall band")
+	# Ring floor.
+	var rings: Node2D = lines.get("CoreRings")
+	var ring_rows: Array = rings.lines if rings != null else []
+	assert_eq(ring_rows.size(), PropsData.RING_RADII.size() + PropsData.RING_TICKS, "the ring floor is two circles and its ticks")
+	var ring_ok := true
+	var ring_max := 0.0
+	for i in PropsData.RING_RADII.size():
+		for p in (ring_rows[i][0] as PackedVector2Array):
+			ring_max = maxf(ring_max, p.distance_to(core_at))
+			if absf(p.distance_to(core_at) - float(PropsData.RING_RADII[i])) > 0.01 or not _in_floor(p):
+				ring_ok = false
+	assert_true(ring_ok, "the rings are true circles around the core, on the floor")
+	assert_true(core_at.x - ring_max > room.gate3_rect().end.x, "the rings stay clear of the third bar")
+	# Gate lights.
+	var gate_ok := true
+	var gate_count := true
+	for i in 3:
+		var light: Node2D = lines.get("GateLight%d" % (i + 1))
+		var bar: Rect2 = [room.gate_rect(), room.gate2_rect(), room.gate3_rect()][i]
+		if light == null:
+			gate_ok = false
+			continue
+		var sharp := 0
+		var sides := {}
+		for row in light.lines:
+			var pts: PackedVector2Array = row[0]
+			for p in pts:
+				if not _near_floor(p) or bar.has_point(p) or p.y < bar.position.y or p.y > bar.end.y:
+					gate_ok = false
+			if is_equal_approx(float(row[2]), PropsData.GATE_LIGHT_WIDTH):
+				sharp += 1
+				sides[signf(pts[0].x - bar.get_center().x)] = true
+				if not is_equal_approx(pts[0].x, pts[1].x) or absf(pts[0].x - bar.get_center().x) < bar.size.x * 0.5 + PropsData.GATE_LIGHT_GAP - 0.01:
+					gate_ok = false
+		if sharp < 2 or sides.size() != 2:
+			gate_count = false
+	assert_true(gate_ok, "each bar has a light line beside it, on the floor, never on the bar")
+	assert_true(gate_count, "each bar is lit on both sides")
+	var gate_nodes_ok := true
+	for gate_name in PropsData.GATE_NODE_NAMES:
+		if room.get_node_or_null(str(gate_name)) == null:
+			gate_nodes_ok = false
+	assert_true(gate_nodes_ok, "the gate node names in the data are the room's")
+	var first_light: Node2D = lines.get("GateLight1")
+	var second_light: Node2D = lines.get("GateLight2")
+	props.step(2.0)
+	var lit_before: float = first_light.modulate.a
+	room.get_node("Gate").open()
+	props.step(2.0)
+	assert_true(lit_before > PropsData.GATE_LIGHT_OPEN_LEVEL + 0.1 and first_light.modulate.a <= PropsData.GATE_LIGHT_OPEN_LEVEL + 0.001 and second_light.modulate.a > PropsData.GATE_LIGHT_OPEN_LEVEL + 0.1, "an open gate's light line dims; the others stay lit")
+	assert_eq([room.gate_rect().size, room.get_node("Gate").collision_layer], [room.GATE_SIZE, 0], "the bar's size is unchanged and the open gate has no collision")
+
+	# ---- the ambient layer ----
+	var wash: ColorRect = ambient.wash
+	var vignette: ColorRect = ambient.vignette
+	assert_true(wash != null and vignette != null, "the ambient layer has a wash and a vignette rectangle")
+	if wash == null or vignette == null:
+		room.queue_free()
+		return
+	assert_eq([wash.mouse_filter, vignette.mouse_filter], [Control.MOUSE_FILTER_IGNORE, Control.MOUSE_FILTER_IGNORE], "neither rectangle takes the mouse")
+	var shader_material: ShaderMaterial = vignette.material as ShaderMaterial
+	assert_true(shader_material != null and shader_material.shader != null and shader_material.shader.code.contains("smoothstep") and shader_material.shader.code.contains("shader_type canvas_item"), "the vignette is a small canvas shader made in code")
+	assert_eq([shader_material.get_shader_parameter("strength"), shader_material.get_shader_parameter("inner"), shader_material.get_shader_parameter("outer")], [PropsData.VIGNETTE_STRENGTH, PropsData.VIGNETTE_INNER, PropsData.VIGNETTE_OUTER], "the vignette uses the data's strength and radii")
+	assert_true(PropsData.VIGNETTE_INNER < PropsData.VIGNETTE_OUTER and PropsData.VIGNETTE_STRENGTH > 0.0 and PropsData.VIGNETTE_STRENGTH < 1.0, "the vignette darkens the edge and leaves the middle clear")
+	var wash_material: CanvasItemMaterial = wash.material as CanvasItemMaterial
+	assert_true(wash_material != null and wash_material.blend_mode == CanvasItemMaterial.BLEND_MODE_ADD, "the wash adds light (one additive rectangle)")
+	# Its rhythm is the core's: two close beats, then a pause; and very soft.
+	var a0: float = ambient.alpha_at(0.0)
+	var a_gap: float = ambient.alpha_at(0.2)
+	var a_second: float = ambient.alpha_at(core_script.SECOND_BEAT_AT)
+	var a_rest: float = ambient.alpha_at(1.2)
+	assert_true(a0 > a_gap and a_second > a_gap and a_second > a_rest, "the wash swells twice close together, then rests")
+	assert_true(is_equal_approx(ambient.alpha_at(0.0), ambient.alpha_at(core_script.CYCLE_TIME)) and is_equal_approx(ambient.alpha_at(0.3), ambient.alpha_at(0.3 + core_script.CYCLE_TIME)), "the wash repeats with the core's cycle")
+	var soft := true
+	for k in 100:
+		var a: float = ambient.alpha_at(float(k) * 0.05)
+		if a < PropsData.AMBIENT_BASE_ALPHA - 0.0001 or a > 0.1:
+			soft = false
+	assert_true(soft, "the wash never goes above a tenth of full strength")
+	# Its colour follows the player: blue-grey at the entrance, red at the core.
+	var cold: Color = ambient.colour_at(0.0)
+	var hot: Color = ambient.colour_at(1.0)
+	var mid: Color = ambient.colour_at(0.4)
+	assert_true(cold.b > cold.r and hot.r > hot.b and hot.r > hot.g and mid.g > mid.r, "the wash goes blue-grey, turquoise, red toward the core")
+	var walker := Node2D.new()
+	walker.add_to_group("player")
+	root.add_child(walker)
+	walker.global_position = core_at
+	ambient.step(5.0)
+	var at_core: Array = [ambient.progress_now(), wash.color.r > wash.color.b]
+	walker.global_position = SPAWN
+	ambient.step(5.0)
+	var at_spawn: Array = [ambient.progress_now(), wash.color.b > wash.color.r]
+	walker.queue_free()
+	assert_eq([at_core, at_spawn], [[1.0, true], [0.0, true]], "the wash colour follows the player from the spawn (blue-grey) to the core (red)")
+	room.queue_free()
+	await process_frame
+
+	# Below the HUD, in the real play scene.
+	var play: Node2D = await _new_play()
+	var play_ambient: CanvasLayer = play.room.get_node_or_null("Ambient")
+	var hud: CanvasLayer = play.get_node_or_null("HUD")
+	assert_true(play_ambient != null and hud != null and play_ambient.layer <= hud.layer and play.room.get_index() < hud.get_index(), "in the play scene the ambient layer is not above the HUD")
+	await _free_play(play)
