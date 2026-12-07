@@ -5,12 +5,13 @@ extends Node2D
 ##   godot --path . scenes/levels/rooms/command_center/play_command_center.tscn
 ## (add --headless to load and wire it without a window.)
 ## The room sits at its true global position; the camera is limited to
-## the room's floor bbox. The room's own player + mission + wiring are
+## the room's floor bbox. The room's own player + HUD + mission + wiring are
 ## added here; the room itself never spawns them.
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/player_command_center.tscn")
 const MISSION_SCRIPT: Script = preload("res://scripts/levels/rooms/command_center/mission_command_center.gd")
 const WIRING_SCRIPT: Script = preload("res://scripts/levels/rooms/command_center/wiring_command_center.gd")
+const HUD_SCENE: PackedScene = preload("res://scenes/ui/hud.tscn")
 const ROOM_SCENE := "res://scenes/levels/rooms/command_center/command_center.tscn"
 
 ## Area the player is currently in (test hook + HUD naming).
@@ -32,6 +33,12 @@ func _ready() -> void:
 	player.name = "Player"
 	add_child(player)
 	player.position = room.spawn_world()
+	# The HUD comes BEFORE the mission and the wiring: messages, the
+	# objective line and the interaction prompt need it. Its scene root is
+	# in group "hud".
+	var hud: CanvasLayer = HUD_SCENE.instantiate()
+	hud.name = "HUD"
+	add_child(hud)
 	mission = MISSION_SCRIPT.new()
 	mission.name = "Mission"
 	add_child(mission)

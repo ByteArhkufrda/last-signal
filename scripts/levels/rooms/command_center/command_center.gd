@@ -14,10 +14,14 @@ extends Node2D
 ## cannot express the door-span gaps). Doors are built ONLY when
 ## standalone == true; the reassembly level owns the single canonical
 ## door instances (door contract, inventory §4).
+## The room's puzzles (cc1: the transmitter panel; later patches add the
+## antenna panel and the message console) are built ONLY when standalone
+## == true too, like the doors.
 
 const MapData := preload("res://scripts/levels/rooms/command_center/ship_map_data_command_center.gd")
 const DOOR_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/door_command_center.tscn")
 const FX_RING_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/fx_ring_command_center.tscn")
+const TRANSMITTER_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/transmitter_command_center.tscn")
 const MAP_SCALE := 3.0
 const WORLD_SIZE := Vector2(1280, 720) * MAP_SCALE
 const ROOM_KEY := "command_center"
@@ -25,6 +29,15 @@ const AREA_NAME := "کنترل مرکزی"
 ## Standalone spawn (world px): the room-rect centre (verified walkable);
 ## the corridor's spawn is the canonical SPAWN (520, 350) x 3.
 const SPAWN := Vector2(830, 242) * MAP_SCALE
+## The room's puzzle objects, standalone only. Every position is an offset
+## (world px) from SPAWN, so the layout follows the floor. The checks in
+## test_rooms_command_center.gd keep each spot inside the floor polygon,
+## 40+ px from every wall, 100+ px from the door centres and from the
+## other spots, and reachable from the spawn. The three puzzles are solved
+## in order (transmitter, then antenna, then message).
+## - the transmitter panel (puzzle 1) stands in the west part of the hall,
+##   not far from the west door.
+const TRANSMITTER_OFFSET := Vector2(-250, -110)
 
 ## Set by the launcher for standalone play.
 var standalone: bool = false
@@ -36,6 +49,7 @@ func _ready() -> void:
 	_build_walls()
 	if standalone:
 		_build_doors()
+		_build_transmitter()
 
 
 func spawn_world() -> Vector2:
@@ -80,3 +94,12 @@ func _build_doors() -> void:
 		door.scale = Vector2.ONE * MAP_SCALE
 		door.rotation_degrees = float(door_data["rot"])
 		add_child(door)
+
+
+## Standalone only: the transmitter panel (puzzle 1). Solving it is
+## counted by the wiring (group "puzzles") and ticks the board's first row.
+func _build_transmitter() -> void:
+	var panel: Node2D = TRANSMITTER_SCENE.instantiate()
+	panel.name = "Transmitter"
+	panel.position = SPAWN + TRANSMITTER_OFFSET
+	add_child(panel)

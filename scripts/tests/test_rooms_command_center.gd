@@ -1,0 +1,979 @@
+extends SceneTree
+## Command center room, cc1: the popup base, puzzle 1 (transmitter repair:
+## five cables to five sockets), the transmitter panel, the mission's three
+## objectives and the destiny board. Run:
+##   godot --headless --path . --script res://scripts/tests/test_rooms_command_center.gd
+## Exit 0 = all checks pass.
+##
+## Parts: (1) placement: the transmitter panel inside the floor polygon, away
+## from the walls, the doors and the spawn, and BFS reachability over a
+## walkability grid; (2) the cable puzzle alone (layouts, solvability, wrong
+## plugs, keyboard, mouse); (3) the popup base; (4) the room flow through the
+## real wiring (panel, popup, mission, HUD); (5) the destiny board and
+## get_objectives(); (6) the reassembled mode builds none of it; (7) the
+## module stays on its own (no other room, no global class_name).
+##
+## The assertions are written so that their number is fixed: loops only
+## gather a count, which one assertion then checks.
+
+const MapData := preload("res://scripts/levels/rooms/command_center/ship_map_data_command_center.gd")
+const PLAY_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/play_command_center.tscn")
+const ROOM_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/command_center.tscn")
+const WIRES_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/wires_command_center.gd")
+const WIRES_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/wires_command_center.gd"
+const POPUP_SCENE_PATH := "res://scenes/levels/rooms/command_center/popup_command_center.tscn"
+const POPUP_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/popup_command_center.gd"
+const PAUSE_MENU_SCENE_PATH := "res://scenes/ui/pause_menu.tscn"
+const MODULE_DIRS := ["res://scripts/levels/rooms/command_center/", "res://scenes/levels/rooms/command_center/"]
+const NEW_SCRIPTS := [
+	"res://scripts/levels/rooms/command_center/popup_command_center.gd",
+	"res://scripts/levels/rooms/command_center/wires_command_center.gd",
+	"res://scripts/levels/rooms/command_center/transmitter_command_center.gd",
+	"res://scripts/levels/rooms/command_center/destiny_board_command_center.gd",
+]
+const SHARED_SCRIPTS := [
+	"res://scripts/levels/level_01_reassembled.gd",
+	"res://scripts/ui/pause_menu.gd", "res://scripts/ui/hud.gd",
+	"res://scripts/characters/player.gd", "res://scripts/systems/mission.gd",
+]
+const NEW_NAMES := ["popup_command_center", "wires_command_center", "transmitter_command_center", "destiny_board_command_center"]
+## The other rooms' folder names: a reference to any of them from this
+## module would be a reference to another room.
+const OTHER_ROOMS := ["central_corridor", "communications", "engine_room", "laboratory", "medical_wing", "pilot_cabin"]
+## Words that would mean a reference to another room's data (checked in
+## the new scripts of this module).
+const OTHER_ROOM_WORDS := ["communications", "medical_wing", "laboratory", "level_01", "core_chamber", "central_corridor", "medbay", "engine_room", "pilot_cabin"]
+
+## Spawn (world px): the middle of the hall.
+const SPAWN := Vector2(2490, 726)
+## A spot just inside each door (the same walk targets test_orion_rooms uses).
+const WEST_DOOR_IN := Vector2(2247, 744)
+const SOUTH_DOOR_IN := Vector2(2505, 831)
+const FLOOR_SIZE := Vector2(907.5, 493.5)
+const SAFE_WALL := 40.0
+const MIN_APART := 100.0
+const GRID_STEP := 6.0
+const WALK_MARGIN := 8.0
+const WIRES_SIZE := Vector2(496, 220)
+const WIRES_SEEDS := 40
+const POPUP_CONFIRM_TIME := 0.6
+const POPUP_ESC := ["ui_cancel", "pause"]
+const BOARD_TITLE := "تابلوی سرنوشت — کنترل مرکزی"
+const OBJECTIVE_IDS := ["transmitter", "antenna", "emergency_message"]
+const OBJECTIVE_TITLES := ["ترمیم فرستنده", "تنظیم آنتن", "ارسال پیام اضطراری"]
+
+var _passed := 0
+var _failed := 0
+
+
+func _check(ok: bool, label: String, detail: String = "") -> void:
+	if ok:
+		_passed += 1
+		print("PASS: " + label + (" — " + detail if detail != "" else ""))
+	else:
+		_failed += 1
+		print("FAIL: " + label + (" — " + detail if detail != "" else ""))
+
+
+func assert_true(ok: bool, label: String) -> void:
+	_check(ok, label)
+
+
+func assert_eq(actual: Variant, expected: Variant, label: String) -> void:
+	var ok: bool = actual == expected
+	_check(ok, label, "" if ok else "got %s, expected %s" % [str(actual), str(expected)])
+
+
+func _initialize() -> void:
+	_run()
+
+
+func _run() -> void:
+	await process_frame
+	paused = false
+	await _test_layout()
+	await _test_reach()
+	await _test_wires_layouts()
+	await _test_wires_plugging()
+	await _test_wires_keyboard()
+	await _test_wires_mouse()
+	await _test_wires_source()
+	await _test_popup()
+	await _test_pause_menu()
+	await _test_flow()
+	await _test_board()
+	await _test_reassembled()
+	await _test_module()
+	print("test_rooms_command_center: %d passed, %d failed" % [_passed, _failed])
+	quit(0 if _failed == 0 else 1)
+
+
+## A standalone play scene with the board of the first frames closed.
+func _new_play() -> Node2D:
+	var play: Node2D = PLAY_SCENE.instantiate()
+	root.add_child(play)
+	await process_frame
+	await process_frame
+	play.mission._close_board()
+	await process_frame
+	return play
+
+
+func _free_play(play: Node) -> void:
+	play.queue_free()
+	await process_frame
+	await process_frame
+
+
+func _wall_distance(p: Vector2) -> float:
+	var best := INF
+	for seg in MapData.wall_segments():
+		best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, seg[0], seg[1])))
+	return best
+
+
+func _door_distance(p: Vector2) -> float:
+	var best := INF
+	for door in MapData.DOORS:
+		best = minf(best, p.distance_to((door["pos"] as Vector2) * MapData.MAP_SCALE))
+	return best
+
+
+func _in_floor(p: Vector2) -> bool:
+	for poly in MapData.floor_polygons():
+		if Geometry2D.is_point_in_polygon(p, poly):
+			return true
+	return false
+
+
+func _in_hole(p: Vector2) -> bool:
+	for poly in MapData.hole_polygons():
+		if Geometry2D.is_point_in_polygon(p, poly):
+			return true
+	return false
+
+
+## True when a script declares a global class: a line that starts with
+## class_name (a comment that only mentions the word does not count).
+func _declares_class_name(path: String) -> bool:
+	for line in FileAccess.get_file_as_string(path).split("\n"):
+		if line.strip_edges().begins_with("class_name "):
+			return true
+	return false
+
+
+## True when any entry is null (a missing node). Compared one by one: an
+## array literal with null does not equal an array that holds null objects.
+func _any_null(nodes: Array) -> bool:
+	for n in nodes:
+		if n == null:
+			return true
+	return false
+
+
+func _count_in_subtree(group: String, scope: Node) -> int:
+	var count := 0
+	for node in get_nodes_in_group(group):
+		if scope.is_ancestor_of(node):
+			count += 1
+	return count
+
+
+## ---- Part 1: placement ----------------------------------------------
+func _test_layout() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var panel: Node2D = room.get_node_or_null("Transmitter")
+	assert_true(panel != null, "the standalone room builds the transmitter panel")
+	if panel == null:
+		await _free_play(play)
+		return
+	assert_eq([room.ROOM_KEY, room.AREA_NAME, room.spawn_world()], ["command_center", "کنترل مرکزی", SPAWN], "the room keeps its key, its area name and its spawn")
+	assert_eq(room.SPAWN, Vector2(830, 242) * MapData.MAP_SCALE, "the spawn is still (830, 242) x MAP_SCALE")
+	var bbox: Rect2 = room.room_bbox()
+	assert_true(absf(bbox.size.x - FLOOR_SIZE.x) < 1.0 and absf(bbox.size.y - FLOOR_SIZE.y) < 1.0, "the floor is about 907 x 494 world px")
+	assert_eq(panel.position, SPAWN + room.TRANSMITTER_OFFSET, "the panel stands at its offset from the spawn")
+	assert_true(bbox.has_point(panel.position), "the panel is inside the room's bounding box")
+	assert_eq([_in_floor(panel.position), _in_hole(panel.position)], [true, false], "the panel is inside the floor polygon and not inside a hole")
+	assert_true(_wall_distance(panel.position) >= SAFE_WALL, "the panel keeps %d px from every wall" % int(SAFE_WALL))
+	assert_true(panel.position.distance_to(SPAWN) >= 60.0, "the panel is not on top of the spawn point")
+	assert_true(_door_distance(panel.position) >= MIN_APART, "the panel keeps %d px from both door centres" % int(MIN_APART))
+	assert_eq([panel.is_in_group("interactable"), panel.is_in_group("puzzles")], [true, true], "the panel is an interactable and a puzzle")
+	assert_eq([_count_in_subtree("interactable", room), _count_in_subtree("puzzles", room)], [1, 1], "the room holds exactly one interactable and one puzzle for now")
+	assert_eq(room.get_node("ShipWalls").get_child_count(), MapData.wall_segments().size(), "the walls are untouched (one shape per wall segment)")
+	assert_eq(play.get_node_or_null("HUD") != null, true, "the launcher adds the room's own HUD")
+	await _free_play(play)
+
+
+## Walkability grid over the floor: cells inside the floor, WALK_MARGIN
+## from every wall. Returns {"cells": {Vector2i: true}, "lo": Vector2}.
+func _walk_grid() -> Dictionary:
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for poly in MapData.floor_polygons():
+		for p in poly:
+			lo = lo.min(p)
+			hi = hi.max(p)
+	var cells := {}
+	var nx: int = int((hi.x - lo.x) / GRID_STEP) + 1
+	var ny: int = int((hi.y - lo.y) / GRID_STEP) + 1
+	for iy in ny:
+		for ix in nx:
+			var p: Vector2 = lo + Vector2(ix, iy) * GRID_STEP
+			if _in_floor(p) and not _in_hole(p) and _wall_distance(p) >= WALK_MARGIN:
+				cells[Vector2i(ix, iy)] = true
+	return {"cells": cells, "lo": lo}
+
+
+func _cell_of(grid: Dictionary, p: Vector2) -> Vector2i:
+	var rel: Vector2 = (p - (grid["lo"] as Vector2)) / GRID_STEP
+	return Vector2i(roundi(rel.x), roundi(rel.y))
+
+
+## Cells reachable from the spawn (breadth-first, four neighbours).
+func _reach(grid: Dictionary) -> Dictionary:
+	var cells: Dictionary = grid["cells"]
+	var seen := {}
+	var start: Vector2i = _cell_of(grid, SPAWN)
+	var queue: Array = [start]
+	seen[start] = true
+	var head := 0
+	while head < queue.size():
+		var c: Vector2i = queue[head]
+		head += 1
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if seen.has(n) or not cells.has(n):
+				continue
+			seen[n] = true
+			queue.append(n)
+	return seen
+
+
+func _test_reach() -> void:
+	var room: Node2D = ROOM_SCENE.instantiate()
+	room.standalone = true
+	root.add_child(room)
+	await process_frame
+	var grid: Dictionary = _walk_grid()
+	var cells: Dictionary = grid["cells"]
+	var seen: Dictionary = _reach(grid)
+	var panel_spot: Vector2 = SPAWN + room.TRANSMITTER_OFFSET
+	assert_true(cells.size() > 1000, "the walkability grid covers the floor")
+	assert_true(seen.has(_cell_of(grid, SPAWN)) and cells.has(_cell_of(grid, SPAWN)), "the spawn is a walkable cell")
+	assert_eq(seen.has(_cell_of(grid, panel_spot)), true, "the transmitter panel is reachable from the spawn")
+	assert_eq([seen.has(_cell_of(grid, WEST_DOOR_IN)), seen.has(_cell_of(grid, SOUTH_DOOR_IN))], [true, true], "both doors can be reached from the spawn")
+	assert_true(seen.size() * 100 >= cells.size() * 99, "the walkable floor is one connected area")
+	room.queue_free()
+	await process_frame
+
+
+## ---- Part 2: the cable puzzle alone -----------------------------------
+func _new_wires() -> Control:
+	var wires: Control = WIRES_SCRIPT.new()
+	root.add_child(wires)
+	wires.size = WIRES_SIZE
+	return wires
+
+
+func _layout_text(wires: Control) -> String:
+	return str(wires.plug_colors) + "|" + str(wires.port_colors)
+
+
+func _solve_all(wires: Control) -> void:
+	for plug in wires.WIRE_COUNT:
+		wires.try_connect(plug, wires.matching_port(plug))
+
+
+## A FREE socket row that does not match the cable on `plug`.
+func _wrong_port(wires: Control, plug: int) -> int:
+	for row in wires.free_ports():
+		if wires.port_colors[row] != wires.plug_colors[plug]:
+			return row
+	return -1
+
+
+## An untyped copy of an int array (typed and untyped arrays are compared
+## through this, never directly).
+func _ints(values: Array) -> Array:
+	var out: Array = []
+	for v in values:
+		out.append(v)
+	return out
+
+
+## Moves the socket cursor to `port` with the arrow keys.
+func _cursor_to_port(wires: Control, port: int) -> void:
+	var guard := 0
+	while wires.port_cursor != port and guard < 10:
+		wires.handle_direction(Vector2i.DOWN if wires.port_cursor < port else Vector2i.UP)
+		guard += 1
+
+
+func _mouse_button(wires: Control, pos: Vector2, pressed: bool) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = pressed
+	ev.position = pos
+	wires._gui_input(ev)
+
+
+func _mouse_move(wires: Control, pos: Vector2) -> void:
+	var ev := InputEventMouseMotion.new()
+	ev.position = pos
+	wires._gui_input(ev)
+
+
+func _test_wires_layouts() -> void:
+	var wires: Control = _new_wires()
+	await process_frame
+	var bad := 0
+	var unsolved := 0
+	var wrong_done := 0
+	var seen_layouts := {}
+	for seed_value in range(1, WIRES_SEEDS + 1):
+		wires.reset(seed_value)
+		if not wires.is_valid_layout():
+			bad += 1
+		seen_layouts[_layout_text(wires)] = true
+		var done: Array = []
+		wires.completed.connect(func() -> void: done.append(1), CONNECT_ONE_SHOT)
+		_solve_all(wires)
+		if not wires.is_solved() or not wires.locked or done.size() != 1:
+			unsolved += 1
+		if wires.is_solved() and wires.links.size() != wires.WIRE_COUNT:
+			wrong_done += 1
+	assert_eq(bad, 0, "%d seeds: every layout has each colour once per side and never matches on a row" % WIRES_SEEDS)
+	assert_eq(unsolved, 0, "%d seeds: plugging each cable into its matching socket always solves the puzzle" % WIRES_SEEDS)
+	assert_eq(wrong_done, 0, "a solved puzzle holds exactly five links")
+	assert_true(seen_layouts.size() >= 10, "different seeds give different layouts")
+	var random_bad := 0
+	var random_layouts := {}
+	for i in 20:
+		wires.reset()
+		if not wires.is_valid_layout():
+			random_bad += 1
+		random_layouts[_layout_text(wires)] = true
+	assert_eq(random_bad, 0, "a random layout (seed 0) is valid too")
+	assert_true(random_layouts.size() >= 2, "a random layout changes from reset to reset")
+	wires.reset(5)
+	var first: String = _layout_text(wires)
+	wires.reset(5)
+	assert_eq(_layout_text(wires), first, "the same seed gives the same layout")
+	wires.reset(11)
+	assert_eq([wires.links.size(), wires.holding, wires.locked, _ints(wires.free_plugs()), _ints(wires.free_ports())], [0, -1, false, [0, 1, 2, 3, 4], [0, 1, 2, 3, 4]], "a fresh layout has nothing plugged in and nothing in the hand")
+	assert_eq(wires.status_text, "۰ از ۵ کابل وصل شد", "the status line counts in Persian digits")
+	var distinct_colors := {}
+	var distinct_sides := {}
+	for id in wires.WIRE_COUNT:
+		distinct_colors[wires.WIRE_COLORS[id]] = true
+		distinct_sides[wires.WIRE_SIDES[id]] = true
+	assert_eq([distinct_colors.size(), distinct_sides.size()], [5, 5], "five colours, each with its own marker shape")
+	wires.queue_free()
+	await process_frame
+
+
+func _test_wires_plugging() -> void:
+	var wires: Control = _new_wires()
+	await process_frame
+	wires.reset(7)
+	var rejected: Array = []
+	var connected: Array = []
+	wires.rejected.connect(func(plug: int, port: int) -> void: rejected.append([plug, port]))
+	wires.connected.connect(func(plug: int, port: int) -> void: connected.append([plug, port]))
+	# A wrong socket: the cable springs back, the socket flashes, a message.
+	var wrong: int = _wrong_port(wires, 0)
+	assert_eq([wires.try_connect(0, wrong), wires.links.size(), wires.holding], [false, 0, -1], "a wrong socket is refused and nothing is kept")
+	assert_eq([rejected, wires.reject_port, wires.reject_left], [[[0, wrong]], wrong, wires.REJECT_FLASH_TIME], "a wrong socket sends rejected and flashes red")
+	assert_eq(wires.status_text, wires.WRONG_TEXT, "a wrong socket says the colour does not match")
+	wires.step(0.3)
+	assert_true(absf(wires.reject_left - (wires.REJECT_FLASH_TIME - 0.3)) < 0.001, "the red flash counts down")
+	wires.step(0.4)
+	assert_eq([wires.reject_left, wires.reject_port], [0.0, -1], "the red flash ends by itself")
+	# A matching socket stays.
+	var match0: int = wires.matching_port(0)
+	assert_eq([wires.try_connect(0, match0), wires.links.size(), wires.links.get(0, -1)], [true, 1, match0], "the matching socket keeps the cable")
+	assert_eq([connected, wires.status_text], [[[0, match0]], "۱ از ۵ کابل وصل شد"], "connected is sent and the count goes up")
+	assert_eq([wires.try_connect(0, _wrong_port(wires, 0)), wires.try_connect(1, match0), wires.links.size(), rejected.size()], [false, false, 1, 1], "a plugged cable and a taken socket cannot be used again (no red flash for that)")
+	assert_eq([wires.pick(0), wires.pick(99), wires.pick(-1), wires.pick(1), wires.holding], [false, false, false, true, 1], "only a free cable can be picked up")
+	assert_eq([_ints(wires.free_plugs()), wires.free_ports().has(match0)], [[1, 2, 3, 4], false], "plugged rows leave the free lists")
+	assert_eq([wires.try_connect(9, 0), wires.try_connect(2, -1)], [false, false], "rows outside the columns are refused")
+	# Solved: locked, one completed, and input is ignored until a reset.
+	var done: Array = []
+	wires.completed.connect(func() -> void: done.append(1))
+	_solve_all(wires)
+	assert_eq([wires.is_solved(), wires.locked, done.size(), wires.status_text], [true, true, 1, wires.DONE_TEXT], "five links solve the puzzle once and lock it")
+	wires.handle_direction(Vector2i.DOWN)
+	wires.activate()
+	assert_eq([wires.pick(0), wires.try_connect(0, 0), wires.holding, done.size()], [false, false, -1, 1], "a solved puzzle ignores every further input")
+	wires.reset(3)
+	assert_eq([wires.locked, wires.links.size(), wires.is_valid_layout()], [false, 0, true], "a reset unlocks it with a fresh valid layout")
+	wires.queue_free()
+	await process_frame
+
+
+func _test_wires_keyboard() -> void:
+	var wires: Control = _new_wires()
+	await process_frame
+	wires.reset(7)
+	var rejected: Array = []
+	var done: Array = []
+	wires.rejected.connect(func(plug: int, port: int) -> void: rejected.append([plug, port]))
+	wires.completed.connect(func() -> void: done.append(1))
+	# Cable cursor.
+	wires.handle_direction(Vector2i.DOWN)
+	wires.handle_direction(Vector2i.DOWN)
+	var at_two: int = wires.plug_cursor
+	wires.handle_direction(Vector2i.UP)
+	assert_eq([at_two, wires.plug_cursor], [2, 1], "up and down move the cable cursor")
+	for i in 10:
+		wires.handle_direction(Vector2i.UP)
+	var top: int = wires.plug_cursor
+	for i in 10:
+		wires.handle_direction(Vector2i.DOWN)
+	assert_eq([top, wires.plug_cursor], [0, 4], "the cursor stops at the first and the last row")
+	# Lift, move over the sockets, put back.
+	wires.plug_cursor = 2
+	wires.handle_direction(Vector2i.RIGHT)
+	assert_eq([wires.holding, wires.port_cursor], [2, 0], "right lifts the cable and starts at the first free socket")
+	wires.handle_direction(Vector2i.DOWN)
+	var moved: int = wires.port_cursor
+	wires.handle_direction(Vector2i.LEFT)
+	assert_eq([moved, wires.holding, wires.links.size()], [1, -1, 0], "up and down move the socket cursor, left puts the cable back")
+	# A wrong socket by keyboard.
+	wires.plug_cursor = 0
+	wires.handle_direction(Vector2i.RIGHT)
+	_cursor_to_port(wires, _wrong_port(wires, 0))
+	wires.handle_direction(Vector2i.RIGHT)
+	assert_eq([wires.links.size(), wires.holding, rejected.size()], [0, -1, 1], "a wrong socket by keyboard springs back and flashes")
+	# The cursors skip rows that are taken.
+	wires.plug_cursor = 0
+	wires.handle_direction(Vector2i.RIGHT)
+	_cursor_to_port(wires, wires.matching_port(0))
+	wires.handle_direction(Vector2i.RIGHT)
+	assert_eq([wires.links.has(0), wires.plug_cursor], [true, 1], "a plugged cable moves the cursor to the next free cable")
+	wires.plug_cursor = 1
+	wires.handle_direction(Vector2i.RIGHT)
+	_cursor_to_port(wires, wires.matching_port(1))
+	wires.handle_direction(Vector2i.RIGHT)
+	wires.handle_direction(Vector2i.UP)
+	assert_eq([wires.links.keys(), wires.plug_cursor], [[0, 1], 2], "the cursor never goes back onto a plugged cable")
+	wires.plug_cursor = 2
+	wires.handle_direction(Vector2i.RIGHT)
+	var port_rows: Array = []
+	for i in 10:
+		wires.handle_direction(Vector2i.UP)
+	port_rows.append(wires.port_cursor)
+	assert_eq([port_rows, wires.free_ports().has(wires.port_cursor)], [[wires.free_ports()[0]], true], "the socket cursor stays on free sockets")
+	wires.handle_direction(Vector2i.LEFT)
+	# Enter (ui_accept) works the same as right.
+	wires.reset(7)
+	rejected.clear()
+	var accept := InputEventAction.new()
+	accept.action = "ui_accept"
+	accept.pressed = true
+	wires._gui_input(accept)
+	var lifted: int = wires.holding
+	wires._gui_input(accept)
+	assert_eq([lifted, wires.holding, wires.links.size() + rejected.size()], [0, -1, 1], "Enter lifts the cable and a second Enter plugs it in")
+	# A whole puzzle with the keys only.
+	wires.reset(9)
+	done.clear()
+	for plug in wires.WIRE_COUNT:
+		wires.plug_cursor = plug
+		wires.handle_direction(Vector2i.RIGHT)
+		_cursor_to_port(wires, wires.matching_port(plug))
+		wires.handle_direction(Vector2i.RIGHT)
+	assert_eq([wires.is_solved(), wires.locked, done.size()], [true, true, 1], "the whole puzzle can be solved with the keyboard alone")
+	wires.queue_free()
+	await process_frame
+
+
+func _test_wires_mouse() -> void:
+	var wires: Control = _new_wires()
+	await process_frame
+	wires.reset(7)
+	var rejected: Array = []
+	wires.rejected.connect(func(plug: int, port: int) -> void: rejected.append([plug, port]))
+	# Press a cable, drag, let go on its socket.
+	_mouse_button(wires, wires.plug_pos(2), true)
+	assert_eq([wires.holding, wires.plug_cursor], [2, 2], "pressing a cable takes it in the hand")
+	_mouse_move(wires, wires.port_pos(wires.matching_port(2)) + Vector2(-30, 0))
+	_mouse_button(wires, wires.port_pos(wires.matching_port(2)), false)
+	assert_eq([wires.links.get(2, -1), wires.holding], [wires.matching_port(2), -1], "letting go on the matching socket plugs the cable in")
+	# Drag to a wrong socket.
+	var wrong: int = _wrong_port(wires, 3)
+	_mouse_button(wires, wires.plug_pos(3), true)
+	_mouse_move(wires, wires.port_pos(wrong))
+	_mouse_button(wires, wires.port_pos(wrong), false)
+	assert_eq([wires.links.has(3), wires.holding, rejected.size(), wires.reject_port], [false, -1, 1, wrong], "letting go on a wrong socket springs the cable back and flashes it")
+	# Let go in the middle of nowhere after a real drag: the cable goes back.
+	_mouse_button(wires, wires.plug_pos(3), true)
+	_mouse_move(wires, Vector2(250, 190))
+	_mouse_button(wires, Vector2(250, 190), false)
+	assert_eq([wires.holding, wires.links.size()], [-1, 1], "letting go away from every socket puts the cable back")
+	# Click mode: click the cable, then the socket.
+	_mouse_button(wires, wires.plug_pos(4), true)
+	_mouse_button(wires, wires.plug_pos(4), false)
+	var after_click: int = wires.holding
+	_mouse_button(wires, wires.port_pos(wires.matching_port(4)), true)
+	_mouse_button(wires, wires.port_pos(wires.matching_port(4)), false)
+	assert_eq([after_click, wires.links.get(4, -1), wires.holding], [4, wires.matching_port(4), -1], "a click on the cable keeps it in the hand, a click on its socket plugs it in")
+	# Click mode: a click on empty space puts it back.
+	_mouse_button(wires, wires.plug_pos(3), true)
+	_mouse_button(wires, wires.plug_pos(3), false)
+	_mouse_button(wires, Vector2(250, 190), true)
+	_mouse_button(wires, Vector2(250, 190), false)
+	assert_eq([wires.holding, wires.links.size()], [-1, 2], "clicking empty space with a cable in the hand puts it back")
+	# A plugged cable cannot be picked up again; a press on nothing does nothing.
+	_mouse_button(wires, wires.plug_pos(2), true)
+	_mouse_button(wires, wires.plug_pos(2), false)
+	_mouse_button(wires, Vector2(250, 190), true)
+	_mouse_button(wires, Vector2(250, 190), false)
+	assert_eq([wires.holding, wires.links.size()], [-1, 2], "a plugged cable stays plugged and an empty press does nothing")
+	# Hit tests.
+	assert_eq([wires.plug_at(wires.plug_pos(3)), wires.plug_at(wires.plug_pos(2)), wires.port_at(wires.port_pos(0) + Vector2(40, 0)), wires.plug_at(wires.plug_pos(3) + Vector2(0, 16))], [3, -1, -1, -1], "cable and socket hit tests (plugged rows and far points miss)")
+	# The mouse works after the keyboard and the other way round.
+	wires.reset(7)
+	wires.plug_cursor = 1
+	wires.handle_direction(Vector2i.RIGHT)
+	_mouse_button(wires, wires.port_pos(wires.matching_port(1)), true)
+	assert_eq([wires.links.get(1, -1), wires.holding], [wires.matching_port(1), -1], "a cable lifted with the keys is plugged in with a mouse click")
+	# Locked: the mouse is ignored.
+	_solve_all(wires)
+	_mouse_button(wires, wires.plug_pos(0), true)
+	assert_eq([wires.holding, wires.locked], [-1, true], "a solved puzzle ignores the mouse")
+	wires.queue_free()
+	await process_frame
+
+
+func _test_wires_source() -> void:
+	var wires: Control = _new_wires()
+	await process_frame
+	# Labels are explicit RTL; constants sit above the first function; no
+	# global class_name; nothing shared knows the new scripts.
+	var labels: Array = wires.find_children("*", "Label", true, false)
+	var rtl := 0
+	for l in labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			rtl += 1
+	assert_eq([labels.size(), rtl], [2, 2], "the puzzle's labels are explicit RTL")
+	var src: String = FileAccess.get_file_as_string(WIRES_SCRIPT_PATH)
+	var first_func: int = src.find("\nfunc ")
+	var on_top: Array = []
+	for const_name in ["const WIRE_COUNT", "const REJECT_FLASH_TIME", "const CLICK_SLOP", "const SHUFFLE_TRIES"]:
+		var at: int = src.find(const_name)
+		on_top.append(at >= 0 and at < first_func)
+	assert_eq(on_top, [true, true, true, true], "the counts, times and tolerances are constants at the top of the file")
+	var class_names := 0
+	for script_path in NEW_SCRIPTS:
+		if _declares_class_name(script_path):
+			class_names += 1
+	assert_eq(class_names, 0, "the new scripts declare no global class_name")
+	var leaks := 0
+	for script_path in SHARED_SCRIPTS:
+		var text: String = FileAccess.get_file_as_string(script_path)
+		for new_name in NEW_NAMES:
+			if text.contains(new_name):
+				leaks += 1
+	assert_eq(leaks, 0, "no shared script references the new files")
+	wires.queue_free()
+	await process_frame
+
+
+## ---- Part 3: the popup base -----------------------------------------
+func _hold_actions(actions: Array) -> void:
+	for a in actions:
+		Input.action_press(a)
+	for i in 3:
+		await process_frame
+	for a in actions:
+		Input.action_release(a)
+	await process_frame
+
+
+func _new_popup() -> CanvasLayer:
+	return (load(POPUP_SCENE_PATH) as PackedScene).instantiate()
+
+
+func _walk(player: CharacterBody2D, action: String, frames: int) -> void:
+	player.velocity = Vector2.ZERO
+	Input.action_press(action)
+	for i in frames:
+		await physics_frame
+	Input.action_release(action)
+
+
+func _test_popup() -> void:
+	var play: Node2D = await _new_play()
+	var player: CharacterBody2D = play.player
+	var popup: CanvasLayer = _new_popup()
+	root.add_child(popup)
+	var events: Array = []
+	var dirs: Array = []
+	var resets: Array = []
+	popup.solved.connect(func(): events.append("solved"))
+	popup.closed.connect(func(): events.append("closed"))
+	popup.direction_pressed.connect(func(d: Vector2i): dirs.append(d))
+	popup.progress_reset.connect(func(): resets.append(1))
+
+	# Structure: above the HUD, always processing, explicit RTL labels,
+	# a dim that swallows mouse clicks, hidden until opened, a frame that
+	# fits the 640x360 screen.
+	assert_true(popup.layer > 1, "popup layer is above the HUD")
+	assert_eq(popup.process_mode, Node.PROCESS_MODE_ALWAYS, "popup keeps processing while the tree is paused")
+	var labels: Array = popup.find_children("*", "Label", true, false)
+	var rtl := 0
+	for l in labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			rtl += 1
+	assert_eq([labels.size(), rtl], [3, 3], "popup title, hint and solved labels are explicit RTL")
+	assert_eq((popup.find_child("Dim", true, false) as Control).mouse_filter, Control.MOUSE_FILTER_STOP, "popup dim blocks mouse clicks")
+	assert_eq(popup.visible, false, "popup starts hidden")
+	assert_true(popup.FRAME_SIZE.x <= 640.0 and popup.FRAME_SIZE.y <= 360.0 and popup.FRAME_SIZE.x >= 440.0, "the popup frame fits the 640x360 screen")
+
+	# Open: shown, tree paused, player frozen, movement locked,
+	# a second open() refused while it is open.
+	assert_eq(paused, false, "tree runs before the popup opens")
+	assert_eq(popup.open("عنوان آزمایشی"), true, "open() succeeds")
+	await process_frame
+	assert_eq([popup.is_open, popup.visible, paused], [true, true, true], "open shows the popup and pauses the tree")
+	assert_eq(popup.current_title, "عنوان آزمایشی", "open sets the title")
+	assert_eq([popup.can_process(), player.can_process()], [true, false], "popup runs while the player is frozen")
+	var player_before: Vector2 = player.global_position
+	Input.action_press("move_right")
+	for i in 4:
+		await physics_frame
+	Input.action_release("move_right")
+	assert_eq(player.global_position, player_before, "the player does not move while the popup is open")
+	assert_eq(popup.open("دوباره"), false, "open() while open is refused")
+	assert_eq(popup.current_title, "عنوان آزمایشی", "a refused open keeps the title")
+
+	# Esc: closes without solving, emits closed only, game runs again.
+	await _hold_actions(POPUP_ESC)
+	assert_eq([popup.is_open, popup.visible, paused], [false, false, false], "Esc closes the popup and resumes the tree")
+	assert_eq(events, ["closed"], "Esc emits closed and not solved")
+	assert_eq(player.can_process(), true, "the player runs again after closing")
+
+	# Solved: confirmation first (Esc ignored during it), then solved,
+	# then closed. The first run uses a long confirmation so real frames
+	# cannot finish it; the second checks the 0.6 s timing by hand.
+	events.clear()
+	popup.confirm_time = 50.0
+	popup.open("حل")
+	await process_frame
+	assert_eq(popup.solve(), true, "solve() starts the confirmation")
+	assert_eq([popup.is_confirming(), popup.is_open, events.size()], [true, true, 0], "confirmation shows and nothing is emitted yet")
+	await _hold_actions(POPUP_ESC)
+	assert_eq([popup.is_open, events.size()], [true, 0], "Esc is ignored during the confirmation")
+	popup.step(60.0)
+	assert_eq(events, ["solved", "closed"], "solved is emitted first, then closed")
+	assert_eq([popup.is_open, popup.is_solved, paused], [false, true, false], "a solved popup is closed, solved and the tree runs")
+	popup.confirm_time = POPUP_CONFIRM_TIME
+	events.clear()
+	popup.open("زمان")
+	await process_frame
+	assert_eq(popup.solve(), true, "solve() starts the 0.6 s confirmation")
+	assert_eq(popup.solve(), false, "a second solve() during the confirmation is refused")
+	popup.step(0.3)
+	popup.step(0.2)
+	assert_eq([popup.is_open, events.size()], [true, 0], "still confirming at 0.5 s")
+	popup.step(0.2)
+	assert_eq(events, ["solved", "closed"], "closes by itself after 0.6 s")
+	assert_eq(popup.solve(), false, "solve() on a closed popup is refused")
+
+	# keep_progress: false resets on an unsolved close, true keeps it.
+	events.clear()
+	resets.clear()
+	popup.keep_progress = false
+	popup.open("پیشرفت")
+	await process_frame
+	popup.progress["step"] = 2
+	popup.close()
+	assert_eq([popup.progress.size(), resets.size()], [0, 1], "an unsolved close resets progress when keep_progress is false")
+	popup.keep_progress = true
+	popup.open("پیشرفت")
+	await process_frame
+	popup.progress["step"] = 3
+	popup.close()
+	assert_eq([popup.progress.get("step", 0), resets.size()], [3, 1], "keep_progress keeps the progress on an unsolved close")
+	assert_eq(events, ["closed", "closed"], "close() emits closed each time")
+	popup.keep_progress = false
+
+	# Direction input: arrows and WASD both come in as move_* actions.
+	# The movement-lock check above already pressed move_right while the
+	# popup was open, and that press was (correctly) reported too: start
+	# from an empty list.
+	dirs.clear()
+	popup.open("جهت")
+	await process_frame
+	await _hold_actions(["move_right"])
+	await _hold_actions(["move_up"])
+	assert_eq(dirs, [Vector2i.RIGHT, Vector2i.UP], "move actions are reported as directions")
+	popup.close()
+
+	# A tree that was already paused is restored as it was.
+	paused = true
+	popup.open("از قبل")
+	popup.close()
+	assert_eq(paused, true, "closing restores a tree that was already paused")
+	paused = false
+
+	var leaks := 0
+	for script_path in SHARED_SCRIPTS:
+		if FileAccess.get_file_as_string(script_path).contains("popup_command_center"):
+			leaks += 1
+	assert_eq(leaks, 0, "no shared script references the popup")
+	assert_eq(FileAccess.get_file_as_string(POPUP_SCRIPT_PATH).contains("KEY_QUOTELEFT"), false, "the popup has no trial key")
+	popup.queue_free()
+	await _free_play(play)
+
+
+func _test_pause_menu() -> void:
+	# The real pause menu: Esc closes the popup and must not open the
+	# menu, whichever of the two runs first in a frame.
+	for popup_first in [false, true]:
+		var menu: CanvasLayer = (load(PAUSE_MENU_SCENE_PATH) as PackedScene).instantiate()
+		var p: CanvasLayer = _new_popup()
+		if popup_first:
+			root.add_child(p)
+			root.add_child(menu)
+			p.process_priority = -1000
+		else:
+			root.add_child(menu)
+			root.add_child(p)
+		await process_frame
+		p.open("منو")
+		await process_frame
+		await _hold_actions(POPUP_ESC)
+		assert_eq([p.is_open, menu.visible, paused], [false, false, false], "Esc closes the popup without opening the pause menu (popup runs first: %s)" % popup_first)
+		menu.queue_free()
+		p.queue_free()
+		await process_frame
+		await process_frame
+
+
+## ---- Part 4: the room flow ------------------------------------------
+func _test_flow() -> void:
+	# A stray player that comes first in the "player" group, like the ones
+	# a cached level leaves behind in a full test run: the panel must still
+	# be wired to the player of its own scene.
+	var stray := CharacterBody2D.new()
+	stray.add_to_group("player")
+	root.add_child(stray)
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var player: CharacterBody2D = play.player
+	var panel: Node2D = room.get_node("Transmitter")
+	var hud: CanvasLayer = play.get_node("HUD")
+	assert_true(get_first_node_in_group("player") != player, "another player comes first in the group")
+	assert_eq([panel.is_solved, panel.popup == null, play.mission.puzzles_solved], [false, true, 0], "the panel starts unsolved with no popup built")
+	assert_eq(hud.objective_label.text, play.mission.current_text(), "the HUD shows the mission's objective line")
+	assert_eq(play.mission.current_text(), "هدف: ارسال پیام اضطراری (0/3)", "the objective line speaks about the emergency message")
+
+	# E opens the popup with the cables inside.
+	player.global_position = panel.global_position + Vector2(0, 30)
+	panel.interact()
+	var popup: CanvasLayer = panel.popup
+	assert_true(popup != null and popup.is_open and paused, "E opens the popup and the game freezes")
+	assert_eq(popup.current_title, panel.POPUP_TITLE, "the popup carries the puzzle title")
+	var popup_labels: Array = popup.find_children("*", "Label", true, false)
+	var popup_rtl := 0
+	for l in popup_labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			popup_rtl += 1
+	assert_eq([popup_labels.size(), popup_rtl], [5, 5], "every label of the open puzzle is explicit RTL")
+	var puzzle: Control = panel.wires
+	assert_eq(puzzle.get_parent(), popup.content, "the cables live inside the popup content")
+	assert_eq([puzzle.is_valid_layout(), puzzle.links.size(), puzzle.is_solved()], [true, 0, false], "the puzzle starts valid, empty and unsolved")
+	assert_eq(panel.open_puzzle(), false, "a second open while the popup is open is refused")
+
+	# Closing without solving: nothing counts, the next layout is fresh.
+	puzzle.try_connect(0, puzzle.matching_port(0))
+	popup.close()
+	assert_eq([popup.is_open, paused, puzzle.links.size(), panel.is_solved, play.mission.puzzles_solved], [false, false, 0, false, 0], "an unsolved close unplugs everything and counts nothing")
+	panel.interact()
+	assert_eq([popup.is_open, puzzle.is_valid_layout()], [true, true], "opening again gives a fresh valid layout")
+
+	# Solve it: nothing is counted until the confirmation ends.
+	var solved_signals: Array = []
+	panel.solved.connect(func() -> void: solved_signals.append(1))
+	_solve_all(puzzle)
+	assert_eq([puzzle.is_solved(), popup.is_confirming()], [true, true], "the last cable starts the confirmation")
+	assert_eq([panel.is_solved, play.mission.puzzles_solved, solved_signals.size()], [false, 0, 0], "nothing is counted before the confirmation ends")
+	popup.step(1.0)
+	assert_eq([popup.is_open, panel.is_solved, paused], [false, true, false], "the solved popup closes and the game runs")
+	assert_eq([play.wiring.puzzles_solved(), play.mission.puzzles_solved, solved_signals.size()], [1, 1, 1], "the wiring and the mission count one solved puzzle, once")
+	assert_eq(play.mission.current_text(), "هدف: ارسال پیام اضطراری (1/3)", "the mission text shows 1/3")
+	assert_eq(hud.objective_label.text, play.mission.current_text(), "the HUD objective follows the mission")
+	assert_eq(hud.message_label.text, panel.solved_message, "the HUD tells the player the transmitter is fixed")
+	assert_true(hud.puzzles_label.text.contains("1/3"), "the HUD counts the solved puzzle")
+	assert_eq(panel.get_node("Light").color, panel.LIGHT_ON_COLOR, "the panel's light turns green")
+	assert_eq([panel.interact_label, hud.is_in_group("hud")], [panel.SOLVED_LABEL, true], "the solved panel changes its prompt and the HUD is in group hud")
+	panel.interact()
+	assert_eq([popup.is_open, panel.message, play.mission.puzzles_solved], [false, panel.DONE_TEXT, 1], "a solved panel only says it is fixed and counts nothing again")
+	stray.queue_free()
+	await _free_play(play)
+
+
+## ---- Part 5: the destiny board ----------------------------------------
+func _press_board_key() -> void:
+	Input.action_press("destiny_board")
+	for i in 3:
+		await physics_frame
+	Input.action_release("destiny_board")
+	await process_frame
+
+
+func _press_key(code: Key) -> void:
+	var down := InputEventKey.new()
+	down.physical_keycode = code
+	down.pressed = true
+	Input.parse_input_event(down)
+	await process_frame
+	var up := InputEventKey.new()
+	up.physical_keycode = code
+	up.pressed = false
+	Input.parse_input_event(up)
+	await process_frame
+
+
+func _test_board() -> void:
+	var play: Node2D = PLAY_SCENE.instantiate()
+	root.add_child(play)
+	await process_frame
+	await process_frame
+	var mission: Node = play.mission
+	var player: CharacterBody2D = play.player
+	var board: Control = mission.get("_board")
+	# (a) The board appears on entry (shown once) and freezes the player.
+	assert_true(board != null and mission.get_node_or_null("DestinyBoardLayer") != null, "the mission builds the board in its own layer")
+	assert_eq([board.visible, mission.is_board_open(), player.input_frozen], [true, true, true], "the board is open on room entry and the player is frozen")
+	assert_eq(board.board_title(), BOARD_TITLE, "the board title names the room")
+	assert_eq(board.PANEL_SIZE, Vector2(560, 330), "the panel fits the 640x360 viewport")
+	# (b) get_objectives(): the contract rows, three objectives.
+	var rows: Array = mission.get_objectives()
+	assert_eq(rows.size(), 3, "three objectives")
+	var ids: Array = []
+	var titles: Array = []
+	var dones: Array = []
+	var hints_ok := 0
+	for row in rows:
+		ids.append(row["id"])
+		titles.append(row["title"])
+		dones.append(row["done"])
+		var hint: String = str(row["hint"])
+		if hint != "" and not hint.contains("چپ") and not hint.contains("راست"):
+			hints_ok += 1
+	assert_eq(ids, OBJECTIVE_IDS, "the objective ids are transmitter, antenna and emergency_message")
+	assert_eq(titles, OBJECTIVE_TITLES, "the objectives are the transmitter repair, the antenna tuning and the emergency message")
+	assert_eq(dones, [false, false, false], "none is done on entry")
+	assert_eq(hints_ok, 3, "every hint says what to do, not how to solve it")
+	assert_eq(board.objectives(), rows, "the board shows what the mission reports")
+	# (c) Esc closes, B reopens.
+	await _press_key(KEY_ESCAPE)
+	await create_timer(0.1).timeout
+	assert_eq([board.visible, player.input_frozen], [false, false], "Esc closes the board and unfreezes the player")
+	await _press_board_key()
+	assert_eq([board.visible, player.input_frozen], [true, true], "B opens the board again and freezes the player")
+	mission._close_board()
+	assert_eq([board.visible, player.input_frozen], [false, false], "closing the board unfreezes the player")
+	# (d) A frozen player ignores the movement keys, a free one moves.
+	player.global_position = SPAWN
+	mission._open_board()
+	await _walk(player, "move_left", 20)
+	assert_eq(player.global_position, SPAWN, "the player stands still while the board is open")
+	mission._close_board()
+	await _walk(player, "move_left", 20)
+	assert_true(player.global_position.distance_to(SPAWN) > 20.0, "the player moves again after the board closes")
+	# (e) The tick: solving the panel (any way it happens) ticks the row.
+	var panel: Node2D = play.room.get_node("Transmitter")
+	panel.solved.emit()
+	var after: Array = mission.get_objectives()
+	assert_eq([after[0]["done"], mission.get("_done")], [true, {"Transmitter": true}], "solving the panel ticks the first objective")
+	assert_eq([after[1]["done"], after[2]["done"]], [false, false], "the other two stay open")
+	mission._open_board()
+	assert_eq(board.objectives()[0]["done"], true, "the open board shows the tick")
+	mission._close_board()
+	# (f) B does nothing while a puzzle popup is open (the tree is paused).
+	var popup: CanvasLayer = _new_popup()
+	root.add_child(popup)
+	popup.open("پازل")
+	await process_frame
+	await _press_board_key()
+	assert_eq(mission.is_board_open(), false, "B does not open the board while a popup is open")
+	popup.close()
+	popup.queue_free()
+	await _free_play(play)
+
+
+## ---- Part 6: the reassembled mode ---------------------------------------
+func _test_reassembled() -> void:
+	var room: Node2D = ROOM_SCENE.instantiate()
+	root.add_child(room)
+	await process_frame
+	var absent: Array = []
+	for node_name in ["Transmitter", "Antenna", "Message"]:
+		absent.append(room.get_node_or_null(node_name) == null)
+	assert_eq([room.standalone, absent], [false, [true, true, true]], "in the reassembled level the room builds no puzzle objects")
+	assert_eq(get_nodes_in_group("puzzles").size(), 0, "no puzzle node leaks into the group")
+	room.queue_free()
+	await process_frame
+
+
+## ---- Part 7: the module stays on its own ----------------------------------
+## Every .gd and .tscn file of the module (both folders).
+func _module_files() -> Array:
+	var files: Array = []
+	for dir_path in MODULE_DIRS:
+		for file_name in DirAccess.get_files_at(dir_path):
+			if file_name.ends_with(".gd") or file_name.ends_with(".tscn"):
+				files.append(dir_path + file_name)
+	return files
+
+
+func _test_module() -> void:
+	var files: Array = _module_files()
+	assert_true(files.size() >= 20, "the module's files are found (%d)" % files.size())
+	var other_refs := 0
+	var class_names := 0
+	var missing_assets := 0
+	for path in files:
+		var text: String = FileAccess.get_file_as_string(path)
+		for other in OTHER_ROOMS:
+			if text.contains("rooms/" + other + "/"):
+				other_refs += 1
+		if path.ends_with(".gd") and _declares_class_name(path):
+			class_names += 1
+		var at: int = text.find("res://assets/")
+		while at >= 0:
+			var stop: int = at
+			while stop < text.length() and text[stop] != "\"" and text[stop] != "'" and text[stop] != "\n" and text[stop] != "\r":
+				stop += 1
+			var asset_path: String = text.substr(at, stop - at)
+			if not FileAccess.file_exists(asset_path) and not ResourceLoader.exists(asset_path):
+				missing_assets += 1
+			at = text.find("res://assets/", stop)
+	assert_eq(other_refs, 0, "no file of the module refers to another room's folder")
+	assert_eq(class_names, 0, "no script of the module declares a global class_name")
+	assert_eq(missing_assets, 0, "every asset the module uses already exists")
+	var word_hits := 0
+	var zwnj_misplaced := 0
+	for script_path in NEW_SCRIPTS:
+		var src: String = FileAccess.get_file_as_string(script_path)
+		for word in OTHER_ROOM_WORDS:
+			if src.contains(word):
+				word_hits += 1
+		for i in src.length():
+			if src.unicode_at(i) == 0x200C:
+				var before: int = src.unicode_at(i - 1) if i > 0 else 0x20
+				var next: int = src.unicode_at(i + 1) if i + 1 < src.length() else 0x20
+				if before < 0x0600 or before > 0x06FF or next < 0x0600 or next > 0x06FF:
+					zwnj_misplaced += 1
+	assert_eq(word_hits, 0, "the new scripts never name another room")
+	assert_eq(zwnj_misplaced, 0, "the half-space only stands between Persian letters")
+	var missing_scripts := 0
+	for script_path in NEW_SCRIPTS:
+		if load(script_path) == null:
+			missing_scripts += 1
+	assert_eq(missing_scripts, 0, "all four new scripts load")
