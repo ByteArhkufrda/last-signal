@@ -1,21 +1,20 @@
 ## Last Signal — mission tracker, command_center copy (2026-11-30).
 ## Copy of scripts/systems/mission.gd, plus (cc1) the destiny board:
 ## get_objectives() and the B key, the same contract as the other rooms'
-## missions. The stage logic is unchanged; only current_text() speaks about
-## this room's mission (the emergency message) instead of the towers. The
-## board only works in the standalone launcher (the mission needs the
+## missions. (cc2) This room has no towers: its three puzzles ARE the
+## mission, so the third solved puzzle (the emergency message) completes it
+## at once (stage 3, is_complete, objective_completed("puzzles") and then
+## mission_completed). current_text() speaks about the emergency message.
+## The board only works in the standalone launcher (the mission needs the
 ## room's Player as a sibling); in the reassembled level the corridor owns
 ## the single mission.
 extends Node
 ## Last Signal — Mission tracker (Phase 8).
 ##
-## Three stages: restore power (solve 3 puzzles) → activate the 3
-## communication towers → send the emergency transmission. Progress is
-## counted regardless of order: a tower activated early still counts
-## (checked in _check_advance), so the mission can never get stuck by
-## doing things "too early". Completing the mission sets is_complete and
-## emits mission_completed; the level shows the win screen (Phase 10),
-## which pauses the game.
+## Original three stages: restore power (solve 3 puzzles) → activate the 3
+## communication towers → send the emergency transmission. In this room
+## only the first stage exists (see above); the tower API stays so the
+## shape of the file is the same as the original.
 
 signal objective_completed(id: String)
 signal mission_completed
@@ -144,7 +143,7 @@ func current_text() -> String:
 	return "پیام اضطراری ارسال شد!"
 
 
-## Current stage (0 = puzzles, 1 = towers, 2 = transmit, 3 = done).
+## Current stage (0 = puzzles, 3 = done; 1 and 2 are not used here).
 ## Used by the level for the contextual HUD hint.
 func current_stage() -> int:
 	return _stage
@@ -160,6 +159,8 @@ func on_tower_activated() -> void:
 	_check_advance()
 
 
+## The original transmit console: this room has none, the stage never
+## reaches 2, so it always says no.
 func try_transmit() -> bool:
 	if _stage != 2 or is_complete:
 		return false
@@ -171,8 +172,7 @@ func try_transmit() -> bool:
 
 func _check_advance() -> void:
 	if _stage == 0 and puzzles_solved >= TOTAL_PUZZLES:
-		_stage = 1
+		_stage = 3
+		is_complete = true
 		objective_completed.emit("puzzles")
-	elif _stage == 1 and towers_active >= TOTAL_TOWERS:
-		_stage = 2
-		objective_completed.emit("towers")
+		mission_completed.emit()

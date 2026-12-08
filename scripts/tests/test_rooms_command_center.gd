@@ -1,15 +1,21 @@
 extends SceneTree
-## Command center room, cc1: the popup base, puzzle 1 (transmitter repair:
-## five cables to five sockets), the transmitter panel, the mission's three
-## objectives and the destiny board. Run:
+## Command center room, cc1 + cc2: the popup base, puzzle 1 (transmitter
+## repair: five cables to five sockets), puzzle 2 (antenna tuning: three
+## bars lay one wave on another), puzzle 3 (the emergency message: three
+## sentences to finish, then the send button is held), the four room
+## objects (transmitter panel, antenna panel, message console, navigation
+## display), the forced order of the puzzles, the mission's completion and
+## the destiny board. Run:
 ##   godot --headless --path . --script res://scripts/tests/test_rooms_command_center.gd
 ## Exit 0 = all checks pass.
 ##
-## Parts: (1) placement: the transmitter panel inside the floor polygon, away
-## from the walls, the doors and the spawn, and BFS reachability over a
-## walkability grid; (2) the cable puzzle alone (layouts, solvability, wrong
-## plugs, keyboard, mouse); (3) the popup base; (4) the room flow through the
-## real wiring (panel, popup, mission, HUD); (5) the destiny board and
+## Parts: (1) placement: the four objects inside the floor polygon, away
+## from the walls, the doors, each other and the spawn, and BFS reachability
+## over a walkability grid; (2) the cable puzzle alone (layouts, solvability,
+## wrong plugs, keyboard, mouse); (2b) the wave puzzle and the message
+## puzzle alone; (3) the popup base; (4) the room flow through the real
+## wiring (panel, popup, mission, HUD) and the whole chain
+## transmitter -> antenna -> message; (5) the destiny board and
 ## get_objectives(); (6) the reassembled mode builds none of it; (7) the
 ## module stays on its own (no other room, no global class_name).
 ##
@@ -21,6 +27,11 @@ const PLAY_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_cente
 const ROOM_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/command_center.tscn")
 const WIRES_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/wires_command_center.gd")
 const WIRES_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/wires_command_center.gd"
+const WAVE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/wave_command_center.gd")
+const COMPOSE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/compose_command_center.gd")
+const MISSION_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/mission_command_center.gd")
+const WAVE_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/wave_command_center.gd"
+const COMPOSE_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/compose_command_center.gd"
 const POPUP_SCENE_PATH := "res://scenes/levels/rooms/command_center/popup_command_center.tscn"
 const POPUP_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/popup_command_center.gd"
 const PAUSE_MENU_SCENE_PATH := "res://scenes/ui/pause_menu.tscn"
@@ -30,13 +41,26 @@ const NEW_SCRIPTS := [
 	"res://scripts/levels/rooms/command_center/wires_command_center.gd",
 	"res://scripts/levels/rooms/command_center/transmitter_command_center.gd",
 	"res://scripts/levels/rooms/command_center/destiny_board_command_center.gd",
+	"res://scripts/levels/rooms/command_center/panel_command_center.gd",
+	"res://scripts/levels/rooms/command_center/antenna_command_center.gd",
+	"res://scripts/levels/rooms/command_center/message_command_center.gd",
+	"res://scripts/levels/rooms/command_center/nav_display_command_center.gd",
+	"res://scripts/levels/rooms/command_center/wave_command_center.gd",
+	"res://scripts/levels/rooms/command_center/compose_command_center.gd",
 ]
 const SHARED_SCRIPTS := [
 	"res://scripts/levels/level_01_reassembled.gd",
 	"res://scripts/ui/pause_menu.gd", "res://scripts/ui/hud.gd",
 	"res://scripts/characters/player.gd", "res://scripts/systems/mission.gd",
 ]
-const NEW_NAMES := ["popup_command_center", "wires_command_center", "transmitter_command_center", "destiny_board_command_center"]
+const NEW_NAMES := [
+	"popup_command_center", "wires_command_center", "transmitter_command_center", "destiny_board_command_center",
+	"panel_command_center", "antenna_command_center", "message_command_center", "nav_display_command_center",
+	"wave_command_center", "compose_command_center",
+]
+## Words the technician's message must never use (office, technical or
+## robot talk), checked in the note and in every sentence of the puzzle.
+const FORBIDDEN_WORDS := ["درخواست", "امداد", "وضعیت", "بحرانی", "سیستم", "پروتکل", "اضطراری", "سیگنال", "فرکانس", "گزارش", "عملیات"]
 ## The other rooms' folder names: a reference to any of them from this
 ## module would be a reference to another room.
 const OTHER_ROOMS := ["central_corridor", "communications", "engine_room", "laboratory", "medical_wing", "pilot_cabin"]
@@ -56,6 +80,9 @@ const GRID_STEP := 6.0
 const WALK_MARGIN := 8.0
 const WIRES_SIZE := Vector2(496, 220)
 const WIRES_SEEDS := 40
+const WAVE_SEEDS := 40
+const COMPOSE_SEEDS := 40
+const MAX_SENTENCE_LENGTH := 40
 const POPUP_CONFIRM_TIME := 0.6
 const POPUP_ESC := ["ui_cancel", "pause"]
 const BOARD_TITLE := "تابلوی سرنوشت — کنترل مرکزی"
@@ -92,15 +119,21 @@ func _run() -> void:
 	await process_frame
 	paused = false
 	await _test_layout()
+	await _test_spots()
 	await _test_reach()
 	await _test_wires_layouts()
 	await _test_wires_plugging()
 	await _test_wires_keyboard()
 	await _test_wires_mouse()
 	await _test_wires_source()
+	await _test_wave()
+	await _test_compose()
+	await _test_cc2_source()
 	await _test_popup()
 	await _test_pause_menu()
 	await _test_flow()
+	await _test_chain()
+	await _test_mission()
 	await _test_board()
 	await _test_reassembled()
 	await _test_module()
@@ -199,7 +232,7 @@ func _test_layout() -> void:
 	assert_true(panel.position.distance_to(SPAWN) >= 60.0, "the panel is not on top of the spawn point")
 	assert_true(_door_distance(panel.position) >= MIN_APART, "the panel keeps %d px from both door centres" % int(MIN_APART))
 	assert_eq([panel.is_in_group("interactable"), panel.is_in_group("puzzles")], [true, true], "the panel is an interactable and a puzzle")
-	assert_eq([_count_in_subtree("interactable", room), _count_in_subtree("puzzles", room)], [1, 1], "the room holds exactly one interactable and one puzzle for now")
+	assert_eq([_count_in_subtree("interactable", room), _count_in_subtree("puzzles", room)], [4, 3], "the room holds four interactables (three puzzles and the display) and three puzzles")
 	assert_eq(room.get_node("ShipWalls").get_child_count(), MapData.wall_segments().size(), "the walls are untouched (one shape per wall segment)")
 	assert_eq(play.get_node_or_null("HUD") != null, true, "the launcher adds the room's own HUD")
 	await _free_play(play)
@@ -262,10 +295,61 @@ func _test_reach() -> void:
 	assert_true(cells.size() > 1000, "the walkability grid covers the floor")
 	assert_true(seen.has(_cell_of(grid, SPAWN)) and cells.has(_cell_of(grid, SPAWN)), "the spawn is a walkable cell")
 	assert_eq(seen.has(_cell_of(grid, panel_spot)), true, "the transmitter panel is reachable from the spawn")
+	var reachable := 0
+	for offset in [room.TRANSMITTER_OFFSET, room.ANTENNA_OFFSET, room.MESSAGE_OFFSET, room.NAV_OFFSET]:
+		if seen.has(_cell_of(grid, SPAWN + offset)):
+			reachable += 1
+	assert_eq(reachable, 4, "all four objects are reachable from the spawn")
 	assert_eq([seen.has(_cell_of(grid, WEST_DOOR_IN)), seen.has(_cell_of(grid, SOUTH_DOOR_IN))], [true, true], "both doors can be reached from the spawn")
 	assert_true(seen.size() * 100 >= cells.size() * 99, "the walkable floor is one connected area")
 	room.queue_free()
 	await process_frame
+
+
+## The other three objects of the room, placed like the transmitter panel.
+func _test_spots() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var nodes: Array = [room.get_node_or_null("Transmitter"), room.get_node_or_null("Antenna"), room.get_node_or_null("Message"), room.get_node_or_null("NavDisplay")]
+	assert_eq(_any_null(nodes), false, "the standalone room builds the transmitter, the antenna, the message console and the display")
+	if _any_null(nodes):
+		await _free_play(play)
+		return
+	var offsets: Array = [room.TRANSMITTER_OFFSET, room.ANTENNA_OFFSET, room.MESSAGE_OFFSET, room.NAV_OFFSET]
+	var at_offset := 0
+	var inside := 0
+	var min_wall := INF
+	var min_door := INF
+	var min_spawn := INF
+	var min_apart := INF
+	var in_bbox := 0
+	var bbox: Rect2 = room.room_bbox()
+	for i in nodes.size():
+		var pos: Vector2 = (nodes[i] as Node2D).position
+		if pos == SPAWN + (offsets[i] as Vector2):
+			at_offset += 1
+		if _in_floor(pos) and not _in_hole(pos):
+			inside += 1
+		if bbox.has_point(pos):
+			in_bbox += 1
+		min_wall = minf(min_wall, _wall_distance(pos))
+		min_door = minf(min_door, _door_distance(pos))
+		min_spawn = minf(min_spawn, pos.distance_to(SPAWN))
+		for j in range(i + 1, nodes.size()):
+			min_apart = minf(min_apart, pos.distance_to((nodes[j] as Node2D).position))
+	assert_eq(at_offset, 4, "every object stands at its offset from the spawn")
+	assert_eq([inside, in_bbox], [4, 4], "every object is inside the floor polygon (not in a hole) and the room's box")
+	assert_true(min_wall >= SAFE_WALL, "every object keeps %d px from every wall" % int(SAFE_WALL))
+	assert_true(min_door >= MIN_APART, "every object keeps %d px from both door centres" % int(MIN_APART))
+	assert_true(min_spawn >= 60.0, "no object is on top of the spawn point")
+	assert_true(min_apart >= MIN_APART, "the objects keep %d px from each other" % int(MIN_APART))
+	var antenna: Node2D = nodes[1]
+	var message: Node2D = nodes[2]
+	var display: Node2D = nodes[3]
+	assert_eq([antenna.is_in_group("interactable"), antenna.is_in_group("puzzles"), message.is_in_group("interactable"), message.is_in_group("puzzles"), message.has_signal("signal_sent")], [true, true, true, true, true], "the antenna panel and the message console are interactables and puzzles, the console has signal_sent")
+	assert_eq([display.is_in_group("interactable"), display.is_in_group("puzzles")], [true, false], "the display is an interactable but not a puzzle")
+	assert_eq([antenna.requires, message.requires, (nodes[0] as Node2D).get("requires") == null], ["Transmitter", "Antenna", true], "the antenna waits for the transmitter, the message for the antenna, the transmitter for nobody")
+	await _free_play(play)
 
 
 ## ---- Part 2: the cable puzzle alone -----------------------------------
@@ -581,6 +665,358 @@ func _test_wires_source() -> void:
 	await process_frame
 
 
+## ---- Part 2b: the wave puzzle and the message puzzle alone -------------
+func _new_wave() -> Control:
+	var wave: Control = WAVE_SCRIPT.new()
+	root.add_child(wave)
+	wave.size = WIRES_SIZE
+	return wave
+
+
+## Moves every slider onto its target with the keyboard only.
+func _tune_by_keys(wave: Control) -> void:
+	for knob in wave.KNOB_COUNT:
+		var guard := 0
+		while wave.values[knob] != wave.target[knob] and guard < 20:
+			wave.handle_direction(Vector2i.RIGHT if wave.values[knob] < wave.target[knob] else Vector2i.LEFT)
+			guard += 1
+		if knob < wave.KNOB_COUNT - 1:
+			wave.handle_direction(Vector2i.DOWN)
+
+
+## A known puzzle: target on step 3 of both sliders, both start on step 0.
+func _set_known_wave(wave: Control) -> void:
+	wave.reset(7)
+	wave.target[0] = 3
+	wave.target[1] = 3
+	wave.values[0] = 0
+	wave.values[1] = 0
+
+
+func _test_wave() -> void:
+	var wave: Control = _new_wave()
+	await process_frame
+	var bad := 0
+	var unsolved := 0
+	var seen_targets := {}
+	for seed_value in range(1, WAVE_SEEDS + 1):
+		wave.reset(seed_value)
+		if not wave.is_valid_layout():
+			bad += 1
+		seen_targets[str(wave.target)] = true
+		var done: Array = []
+		wave.completed.connect(func() -> void: done.append(1), CONNECT_ONE_SHOT)
+		for knob in wave.KNOB_COUNT:
+			wave.set_value(knob, wave.target[knob])
+		if not wave.is_solved() or not wave.locked or done.size() != 1:
+			unsolved += 1
+	assert_eq(bad, 0, "%d seeds: every start and target is legal and no slider starts on its target" % WAVE_SEEDS)
+	assert_eq(unsolved, 0, "%d seeds: moving each slider onto its target always solves the puzzle, once" % WAVE_SEEDS)
+	assert_true(seen_targets.size() >= 10, "different seeds give different targets")
+	wave.reset(5)
+	var first: String = str(wave.target) + str(wave.values)
+	wave.reset(5)
+	assert_eq(str(wave.target) + str(wave.values), first, "the same seed gives the same puzzle")
+	var random_bad := 0
+	for i in 20:
+		wave.reset()
+		if not wave.is_valid_layout():
+			random_bad += 1
+	assert_eq(random_bad, 0, "a random puzzle (seed 0) is valid too")
+	assert_eq([wave.KNOB_COUNT, wave.KNOB_LEVELS], [2, [7, 7]], "two sliders of seven steps each")
+	# A fresh puzzle.
+	wave.reset(7)
+	assert_eq([wave.selected, wave.locked, wave.matched_count(), wave.is_solved()], [0, false, 0, false], "a fresh puzzle starts on the first slider, unlocked and matching nothing")
+	assert_eq(wave.status_text, "۰ از ۲ دستگیره روی موج هدفه", "the status line counts in Persian digits")
+	# Setting a slider: it stops at the ends and sends `changed`.
+	_set_known_wave(wave)
+	var changes: Array = []
+	wave.changed.connect(func() -> void: changes.append(1))
+	assert_eq([wave.set_value(0, 99), wave.values[0], wave.set_value(0, -5), wave.values[0]], [true, 6, true, 0], "a step past either end stops at the end")
+	assert_eq([wave.set_value(1, 99), wave.values[1], wave.set_value(1, -5), wave.values[1]], [true, 6, true, 0], "the second slider stops at its ends too")
+	assert_eq([wave.set_value(2, 0), wave.set_value(-1, 0), wave.nudge(7, 1), changes.size()], [false, false, false, 4], "a slider that does not exist is refused and sends nothing")
+	# The signal strength follows the distance from the target.
+	_set_known_wave(wave)
+	assert_eq([wave.distance(), wave.signal_strength()], [6, 1.0 - 6.0 / float(wave.MAX_DISTANCE)], "the strength bar starts at the distance of the start from the target")
+	wave.set_value(0, 3)
+	assert_true(absf(wave.signal_strength() - (1.0 - 3.0 / float(wave.MAX_DISTANCE))) < 0.0001 and wave.matched_count() == 1, "a slider on its target brings the bar closer")
+	wave.set_value(0, 6)
+	assert_true(wave.signal_strength() < 1.0 - 3.0 / float(wave.MAX_DISTANCE), "moving it away makes the bar shorter again")
+	wave.set_value(0, 3)
+	wave.set_value(1, 3)
+	assert_eq([wave.signal_strength(), wave.locked, wave.status_text], [1.0, true, wave.DONE_TEXT], "both on the target: full bar, locked")
+	# Keyboard.
+	_set_known_wave(wave)
+	wave.handle_direction(Vector2i.UP)
+	assert_eq(wave.selected, 0, "up on the first slider stays on it")
+	wave.handle_direction(Vector2i.RIGHT)
+	assert_eq([wave.values[0], wave.values[1]], [1, 0], "right moves the chosen slider one step up and no other")
+	wave.handle_direction(Vector2i.LEFT)
+	wave.handle_direction(Vector2i.LEFT)
+	assert_eq(wave.values[0], 0, "left moves it back and stops at the first step")
+	wave.handle_direction(Vector2i.DOWN)
+	wave.handle_direction(Vector2i.DOWN)
+	assert_eq(wave.selected, 1, "down moves to the second slider and stops there")
+	wave.handle_direction(Vector2i.RIGHT)
+	assert_eq([wave.values[0], wave.values[1]], [0, 1], "right now moves the second slider")
+	wave.reset(7)
+	var done_keys: Array = []
+	wave.completed.connect(func() -> void: done_keys.append(1))
+	_tune_by_keys(wave)
+	assert_eq([wave.is_solved(), wave.locked, done_keys.size(), wave.status_text], [true, true, 1, wave.DONE_TEXT], "tuning with the keyboard alone solves it once and locks it")
+	var frozen: String = str(wave.values)
+	wave.handle_direction(Vector2i.LEFT)
+	wave.handle_direction(Vector2i.UP)
+	assert_eq([str(wave.values) == frozen, wave.set_value(0, 0), wave.nudge(0, 1), done_keys.size()], [true, false, false, 1], "a solved puzzle ignores every further input")
+	wave.reset(3)
+	assert_eq([wave.locked, wave.is_valid_layout(), wave.selected], [false, true, 0], "a reset unlocks it with a fresh valid puzzle")
+	# The wave itself.
+	var plain: Array[int] = [0, 0]
+	var other: Array[int] = [1, 2]
+	assert_true(absf(wave.wave_height(plain, 0.25) - wave.AMPLITUDE_STEP) < 0.001 and absf(wave.wave_height(other, 0.125) - 3.0 * wave.AMPLITUDE_STEP) < 0.001, "the wave is as high and as frequent as its two steps say")
+	# Mouse: a press puts the handle there, a drag follows, a release ends it.
+	_set_known_wave(wave)
+	var hit: Vector2 = wave.step_pos(1, 5)
+	assert_eq([wave.knob_at(hit), wave.step_at(1, hit.x), wave.knob_at(Vector2(5, 5)), wave.step_at(0, -500.0), wave.step_at(0, 5000.0)], [1, 5, -1, 0, wave.KNOB_LEVELS[0] - 1], "a point maps to its slider and step, outside the sliders to none, far points to the ends")
+	_mouse_button(wave, wave.step_pos(1, 5), true)
+	assert_eq([wave.values[1], wave.selected], [5, 1], "a press on a slider puts its handle there and chooses it")
+	_mouse_move(wave, wave.step_pos(1, 1))
+	assert_eq(wave.values[1], 1, "dragging along the slider follows the pointer")
+	_mouse_button(wave, wave.step_pos(1, 1), false)
+	_mouse_move(wave, wave.step_pos(1, 6))
+	assert_eq(wave.values[1], 1, "after the release the pointer no longer moves the slider")
+	var untouched: String = str(wave.values)
+	_mouse_button(wave, Vector2(5, 5), true)
+	assert_eq(str(wave.values) == untouched, true, "a press outside the sliders changes nothing")
+	_mouse_button(wave, Vector2(5, 5), false)
+	var done_mouse: Array = []
+	wave.completed.connect(func() -> void: done_mouse.append(1))
+	_mouse_button(wave, wave.step_pos(0, 3), true)
+	_mouse_button(wave, wave.step_pos(0, 3), false)
+	_mouse_button(wave, wave.step_pos(1, 3), true)
+	_mouse_button(wave, wave.step_pos(1, 3), false)
+	assert_eq([wave.is_solved(), wave.locked, done_mouse.size()], [true, true, 1], "the mouse alone solves it once")
+	# Labels.
+	var labels: Array = wave.find_children("*", "Label", true, false)
+	var rtl := 0
+	for l in labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			rtl += 1
+	assert_eq([labels.size(), rtl], [5, 5], "the wave puzzle's labels (two names, strength caption, status, hint) are explicit RTL")
+	wave.queue_free()
+	await process_frame
+
+
+func _new_compose() -> Control:
+	var compose: Control = COMPOSE_SCRIPT.new()
+	root.add_child(compose)
+	compose.size = WIRES_SIZE
+	return compose
+
+
+## The place (0..2) of ending `option` (0 = right) in the order of `row`.
+func _slot_of(compose: Control, row: int, option: int) -> int:
+	return (compose.orders[row] as Array).find(option)
+
+
+## Chooses the right ending in every row.
+func _fill_right(compose: Control) -> void:
+	for row in compose.ROW_COUNT:
+		compose.choose(row, compose.right_slot(row))
+
+
+func _key_event(pressed: bool) -> InputEventAction:
+	var ev := InputEventAction.new()
+	ev.action = "ui_accept"
+	ev.pressed = pressed
+	return ev
+
+
+func _test_compose() -> void:
+	var compose: Control = _new_compose()
+	await process_frame
+	var bad := 0
+	var unsolved := 0
+	var right_slots := {}
+	for seed_value in range(1, COMPOSE_SEEDS + 1):
+		compose.reset(seed_value)
+		if not compose.is_valid_layout():
+			bad += 1
+		right_slots[compose.right_slot(0)] = true
+		var done: Array = []
+		compose.completed.connect(func() -> void: done.append(1), CONNECT_ONE_SHOT)
+		_fill_right(compose)
+		compose.begin_hold()
+		compose.step(compose.HOLD_TIME)
+		if not compose.is_ready() or not compose.locked or done.size() != 1:
+			unsolved += 1
+	assert_eq(bad, 0, "%d seeds: every row offers its three endings once and nothing is chosen" % COMPOSE_SEEDS)
+	assert_eq(unsolved, 0, "%d seeds: the right endings plus a held send button always solve it, once" % COMPOSE_SEEDS)
+	assert_eq(right_slots.size(), 3, "the right ending of a row is found at every place across the seeds")
+	assert_eq([compose.HOLD_TIME, compose.ROW_COUNT, compose.OPTION_COUNT], [1.5, 3, 3], "three sentences with three endings, and the send button is held 1.5 seconds")
+	# A fresh puzzle.
+	compose.reset(7)
+	assert_eq([compose.rows_done(), compose.is_ready(), compose.cursor, compose.holding, compose.locked, compose.status_text], [0, false, 0, false, false, compose.START_TEXT], "a fresh puzzle has every blank empty and nothing held")
+	assert_eq([compose.row_text(0), _ints(compose.option_cursor)], ["%s %s" % [compose.ROWS[0]["start"], compose.BLANK_TEXT], [0, 0, 0]], "a blank sentence shows its start and the blank mark")
+	assert_eq([compose.choose(5, 0), compose.choose(0, 3), compose.choose(0, -1)], [false, false, false], "rows and places that do not exist are refused")
+	# A wrong ending turns red and stays red.
+	var wrong_events: Array = []
+	var sent: Array = []
+	compose.wrong_picked.connect(func(row: int, slot: int) -> void: wrong_events.append([row, slot]))
+	compose.completed.connect(func() -> void: sent.append(1))
+	var wrong_slot: int = _slot_of(compose, 0, 1)
+	assert_eq([compose.choose(0, wrong_slot), compose.mark_at(0, wrong_slot), compose.row_done(0), compose.status_text], [false, compose.MARK_WRONG, false, compose.WRONG_TEXT], "a wrong ending turns red, the sentence stays blank and it says so")
+	assert_eq([wrong_events, compose.choose(0, wrong_slot), wrong_events.size()], [[[0, wrong_slot]], false, 1], "a red ending cannot be chosen again and says nothing twice")
+	assert_eq(compose.row_text(0), "%s %s" % [compose.ROWS[0]["start"], compose.BLANK_TEXT], "a wrong ending never fills the blank")
+	# The right ending fills the blank and closes the row.
+	var right_slot: int = compose.right_slot(0)
+	assert_eq([compose.choose(0, right_slot), compose.mark_at(0, right_slot), compose.row_done(0), compose.rows_done()], [true, compose.MARK_RIGHT, true, 1], "the right ending turns green and closes the sentence")
+	assert_eq(compose.row_text(0), "%s %s" % [compose.ROWS[0]["start"], compose.option_text(0, 0)], "the blank shows the right ending")
+	var other_slot: int = _slot_of(compose, 0, 2)
+	assert_eq([compose.choose(0, other_slot), compose.mark_at(0, other_slot)], [false, compose.MARK_NONE], "a finished sentence takes no more choices")
+	# The send button waits until all three sentences are right.
+	assert_eq([compose.is_ready(), compose.begin_hold(), compose.holding, compose.cursor, compose.status_text], [false, false, false, compose.SEND_STOP, compose.NOT_READY_TEXT], "the send button does nothing while a sentence is not right")
+	compose.choose(1, compose.right_slot(1))
+	compose.choose(2, _slot_of(compose, 2, 1))
+	compose.choose(2, compose.right_slot(2))
+	assert_eq([compose.is_ready(), compose.status_text, compose.rows_done()], [true, compose.READY_TEXT, 3], "three right sentences wake the send button (wrong tries on the way do not matter)")
+	# Holding: the bar fills, letting go early empties it.
+	assert_eq([compose.begin_hold(), compose.holding], [true, true], "the ready send button can be held")
+	compose.step(compose.HOLD_TIME * 0.5)
+	assert_true(compose.holding and absf(compose.hold_time - compose.HOLD_TIME * 0.5) < 0.001, "the bar fills while the button is held")
+	compose.end_hold()
+	assert_eq([compose.holding, compose.hold_time, compose.status_text], [false, 0.0, compose.READY_TEXT], "letting go early empties the bar")
+	compose.step(compose.HOLD_TIME * 2.0)
+	assert_eq([sent.size(), compose.locked], [0, false], "nothing is sent after a release")
+	compose.begin_hold()
+	compose.step(compose.HOLD_TIME - 0.01)
+	assert_eq([sent.size(), compose.locked, compose.holding], [0, false, true], "a bar that is almost full has sent nothing yet")
+	compose.step(0.02)
+	assert_eq([sent.size(), compose.locked, compose.holding, compose.status_text], [1, true, false, compose.SENT_TEXT], "the full bar sends the message once and locks the puzzle")
+	var expected := ""
+	for row in compose.ROW_COUNT:
+		expected += "%s %s" % [compose.ROWS[row]["start"], (compose.ROWS[row]["options"] as Array)[0]] + ("\n" if row < compose.ROW_COUNT - 1 else "")
+	assert_eq(compose.message_text(), expected, "the sent message is the three right sentences, one per line")
+	var frozen: String = str(compose.marks) + str(compose.option_cursor)
+	compose.handle_direction(Vector2i.RIGHT)
+	compose.activate()
+	assert_eq([compose.choose(0, 0), compose.begin_hold(), str(compose.marks) + str(compose.option_cursor) == frozen, sent.size()], [false, false, true, 1], "a sent message ignores every further input")
+	# Keyboard.
+	compose.reset(7)
+	compose.handle_direction(Vector2i.DOWN)
+	assert_eq(compose.cursor, 1, "down moves to the next sentence")
+	for i in 5:
+		compose.handle_direction(Vector2i.DOWN)
+	assert_eq(compose.cursor, compose.SEND_STOP, "down stops on the send button")
+	compose.handle_direction(Vector2i.RIGHT)
+	compose.handle_direction(Vector2i.LEFT)
+	assert_eq(_ints(compose.option_cursor), [0, 0, 0], "left and right do nothing on the send button")
+	compose.handle_direction(Vector2i.UP)
+	assert_eq(compose.cursor, compose.SEND_STOP - 1, "up leaves the send button")
+	compose.cursor = 0
+	compose.handle_direction(Vector2i.UP)
+	assert_eq(compose.cursor, 0, "up on the first sentence stays on it")
+	compose.handle_direction(Vector2i.RIGHT)
+	assert_eq(compose.option_cursor[0], 1, "right moves over to the next ending")
+	compose.handle_direction(Vector2i.RIGHT)
+	compose.handle_direction(Vector2i.RIGHT)
+	assert_eq(compose.option_cursor[0], 2, "right stops at the last ending")
+	compose.handle_direction(Vector2i.LEFT)
+	assert_eq(compose.option_cursor[0], 1, "left moves back")
+	compose.activate()
+	assert_eq(compose.mark_at(0, 1) != compose.MARK_NONE, true, "Enter or Space chooses the ending under the cursor")
+	for row in compose.ROW_COUNT:
+		compose.cursor = row
+		compose.option_cursor[row] = compose.right_slot(row)
+		compose.activate()
+	assert_eq(compose.is_ready(), true, "choosing the right ending with the keyboard in every row wakes the send button")
+	compose.cursor = compose.SEND_STOP
+	compose._gui_input(_key_event(true))
+	assert_eq(compose.holding, true, "Enter or Space pressed on the send button starts holding")
+	compose.step(0.4)
+	compose._gui_input(_key_event(false))
+	assert_eq([compose.holding, compose.hold_time], [false, 0.0], "the key released lets go")
+	compose._gui_input(_key_event(true))
+	compose.step(compose.HOLD_TIME)
+	assert_eq(compose.locked, true, "the key held on the send button for the whole time sends the message")
+	# Mouse.
+	compose.reset(7)
+	assert_eq([compose.option_at(compose.option_rect(1, 2).get_center()), compose.option_at(Vector2(1, 1))], [Vector2i(1, 2), Vector2i(-1, -1)], "a point maps to its ending or to nothing")
+	var wrong_click: int = _slot_of(compose, 0, 1)
+	_mouse_button(compose, compose.option_rect(0, wrong_click).get_center(), true)
+	_mouse_button(compose, compose.option_rect(0, wrong_click).get_center(), false)
+	assert_eq([compose.mark_at(0, wrong_click), compose.cursor, compose.option_cursor[0]], [compose.MARK_WRONG, 0, wrong_click], "a click on a wrong ending turns it red")
+	for row in compose.ROW_COUNT:
+		_mouse_button(compose, compose.option_rect(row, compose.right_slot(row)).get_center(), true)
+		_mouse_button(compose, compose.option_rect(row, compose.right_slot(row)).get_center(), false)
+	assert_eq([compose.rows_done(), compose.is_ready()], [3, true], "clicking the right ending in every row wakes the send button")
+	_mouse_button(compose, compose.send_rect().get_center(), true)
+	compose.step(0.5)
+	_mouse_button(compose, Vector2(1, 1), false)
+	assert_eq([compose.holding, compose.hold_time], [false, 0.0], "a mouse release anywhere lets go of the send button")
+	_mouse_button(compose, compose.send_rect().get_center(), true)
+	compose.step(compose.HOLD_TIME)
+	assert_eq(compose.locked, true, "the mouse held on the send button for the whole time sends the message")
+	compose.reset(3)
+	_mouse_button(compose, compose.send_rect().get_center(), true)
+	assert_eq([compose.locked, compose.holding, compose.status_text, compose.is_valid_layout()], [false, false, compose.NOT_READY_TEXT, true], "a reset unlocks it and a click on the send button too early only says so")
+	_mouse_button(compose, compose.send_rect().get_center(), false)
+	# Words: the technician talks like a person, in short sentences.
+	var forbidden_hits := 0
+	var longest := 0
+	var texts: Array = [compose.NOTE_TEXT]
+	for row in compose.ROWS:
+		texts.append(str(row["start"]))
+		for ending in row["options"]:
+			texts.append(str(ending))
+			longest = maxi(longest, (str(row["start"]) + " " + str(ending)).length())
+	for text in texts:
+		for word in FORBIDDEN_WORDS:
+			if str(text).contains(word):
+				forbidden_hits += 1
+	assert_eq(forbidden_hits, 0, "the note and the sentences use no office, technical or robot words")
+	assert_true(longest <= MAX_SENTENCE_LENGTH, "every sentence stays short (%d letters at most)" % MAX_SENTENCE_LENGTH)
+	var labels: Array = compose.find_children("*", "Label", true, false)
+	var rtl := 0
+	for l in labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			rtl += 1
+	assert_eq([labels.size(), rtl], [16, 16], "the message puzzle's labels (note, three sentences, nine endings, send, status, hint) are explicit RTL")
+	compose.queue_free()
+	await process_frame
+
+
+## Source rules for the cc2 files: constants above the first function,
+## every Label explicit RTL, the three panels built on the base panel.
+func _test_cc2_source() -> void:
+	var wave_src: String = FileAccess.get_file_as_string(WAVE_SCRIPT_PATH)
+	var compose_src: String = FileAccess.get_file_as_string(COMPOSE_SCRIPT_PATH)
+	var on_top: Array = []
+	for pair in [[wave_src, "const KNOB_LEVELS"], [wave_src, "const AMPLITUDE_STEP"], [wave_src, "const MAX_DISTANCE"], [compose_src, "const HOLD_TIME"], [compose_src, "const ROWS"], [compose_src, "const MARK_WRONG"]]:
+		var src: String = pair[0]
+		var at: int = src.find(pair[1])
+		on_top.append(at >= 0 and at < src.find("\nfunc "))
+	assert_eq(on_top, [true, true, true, true, true, true], "the slider steps, the wave sizes, the hold time and the sentences are constants at the top of the files")
+	var rtl_gaps := 0
+	for script_name in ["panel_command_center", "wave_command_center", "compose_command_center"]:
+		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s.gd" % script_name)
+		if text.count("Label.new()") != text.count("text_direction = Control.TEXT_DIRECTION_RTL"):
+			rtl_gaps += 1
+	assert_eq(rtl_gaps, 0, "in the panel base and the two puzzles each Label made in code is set to explicit RTL")
+	var base_users := 0
+	for script_path in ["antenna_command_center", "message_command_center", "nav_display_command_center"]:
+		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s.gd" % script_path)
+		if text.contains("extends \"res://scripts/levels/rooms/command_center/panel_command_center.gd\""):
+			base_users += 1
+	assert_eq(base_users, 3, "the antenna panel, the message console and the display extend the module's own panel base")
+	var scene_gaps := 0
+	for scene_name in ["antenna", "message", "nav_display"]:
+		var scene_text: String = FileAccess.get_file_as_string("res://scenes/levels/rooms/command_center/%s_command_center.tscn" % scene_name)
+		if not scene_text.contains("res://scripts/levels/rooms/command_center/%s_command_center.gd" % scene_name):
+			scene_gaps += 1
+	assert_eq(scene_gaps, 0, "each new scene points at its own script")
+
+
 ## ---- Part 3: the popup base -----------------------------------------
 func _hold_actions(actions: Array) -> void:
 	for a in actions:
@@ -816,6 +1252,132 @@ func _test_flow() -> void:
 	await _free_play(play)
 
 
+## The whole chain through the real wiring: transmitter -> antenna ->
+## message, the forced order, the HUD, the mission and the display.
+func _test_chain() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var hud: CanvasLayer = play.get_node("HUD")
+	var mission: Node = play.mission
+	var transmitter: Node2D = room.get_node("Transmitter")
+	var antenna: Node2D = room.get_node("Antenna")
+	var message: Node2D = room.get_node("Message")
+	var display: Node2D = room.get_node("NavDisplay")
+	var completed: Array = []
+	var sent: Array = []
+	var objectives: Array = []
+	var events: Array = []
+	mission.mission_completed.connect(func() -> void: completed.append(1))
+	mission.objective_completed.connect(func(id: String) -> void: objectives.append(id))
+	room.signal_sent.connect(func() -> void: sent.append(1))
+	message.solved.connect(func() -> void: events.append("solved"))
+	message.signal_sent.connect(func() -> void: events.append("signal_sent"))
+	assert_eq([antenna.is_unlocked(), message.is_unlocked(), room.message_sent], [false, false, false], "at the start the antenna and the message console are both shut")
+	# The order is forced: nothing but the transmitter opens first.
+	antenna.interact()
+	assert_eq([antenna.popup == null, antenna.open_puzzle(), antenna.message, hud.message_label.text], [true, false, antenna.LOCKED_TEXT, antenna.LOCKED_TEXT], "the antenna panel says the transmitter comes first and opens nothing")
+	message.interact()
+	assert_eq([message.popup == null, message.open_puzzle(), message.message, hud.message_label.text], [true, false, message.LOCKED_TEXT, message.LOCKED_TEXT], "the message console says the transmitter is not ready and opens nothing")
+	# The display only speaks.
+	display.interact()
+	assert_eq([hud.message_label.text, hud.message_label.text.contains("پیام را ارسال نکن"), hud.message_label.text.ends_with("[قطع شد]")], [display.AI_MESSAGE, true, true], "the display shows the AI's message: do not send it, cut off with [قطع شد]")
+	display.interact()
+	assert_eq([hud.message_label.text, mission.puzzles_solved, display.is_in_group("puzzles")], [display.AI_MESSAGE, 0, false], "the message repeats and the display counts as no puzzle")
+	# Puzzle 1.
+	transmitter.interact()
+	_solve_all(transmitter.wires)
+	transmitter.popup.step(1.0)
+	assert_eq([transmitter.is_solved, antenna.is_unlocked(), message.is_unlocked(), mission.puzzles_solved], [true, true, false, 1], "the transmitter opens the antenna but not the message console")
+	message.interact()
+	assert_eq([message.popup == null, message.message], [true, message.LOCKED_TEXT], "the message console stays shut until the antenna is tuned")
+	# Puzzle 2.
+	antenna.interact()
+	var popup: CanvasLayer = antenna.popup
+	var wave: Control = antenna.puzzle
+	assert_eq([popup != null and popup.is_open, paused, popup.current_title, wave.get_parent() == popup.content], [true, true, antenna.POPUP_TITLE, true], "E opens the antenna popup with the wave puzzle inside and the game freezes")
+	var popup_labels: Array = popup.find_children("*", "Label", true, false)
+	var popup_rtl := 0
+	for l in popup_labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			popup_rtl += 1
+	assert_eq([popup_labels.size(), popup_rtl], [8, 8], "every label of the open antenna puzzle is explicit RTL")
+	popup.direction_pressed.emit(Vector2i.DOWN)
+	assert_eq([wave.selected, wave.is_valid_layout()], [1, true], "the popup's arrow keys reach the wave puzzle")
+	wave.set_value(0, wave.target[0])
+	popup.close()
+	assert_eq([popup.is_open, paused, wave.matched_count(), wave.is_valid_layout(), antenna.is_solved, mission.puzzles_solved], [false, false, 0, true, false, 1], "closing the antenna popup unsolved gives a fresh puzzle and counts nothing")
+	antenna.interact()
+	for knob in wave.KNOB_COUNT:
+		wave.set_value(knob, wave.target[knob])
+	assert_eq([wave.locked, popup.is_confirming(), antenna.is_solved, mission.puzzles_solved], [true, true, false, 1], "tuning the last slider starts the confirmation, nothing is counted yet")
+	popup.step(1.0)
+	assert_eq([popup.is_open, antenna.is_solved, paused, play.wiring.puzzles_solved(), mission.puzzles_solved], [false, true, false, 2, 2], "the confirmed antenna is counted once by the wiring and the mission")
+	assert_eq([hud.message_label.text, antenna.solved_message, hud.objective_label.text, antenna.get_node("Light").color, antenna.interact_label], ["آنتن تنظیم شد! حالا پیام رو بفرست.", "آنتن تنظیم شد! حالا پیام رو بفرست.", "هدف: ارسال پیام اضطراری (2/3)", antenna.LIGHT_ON_COLOR, antenna.SOLVED_LABEL], "the HUD tells the antenna is tuned, the light turns green and the prompt changes")
+	assert_eq([mission.is_complete, completed.size(), message.is_unlocked()], [false, 0, true], "after two puzzles the mission is not complete and the message console is open")
+	antenna.interact()
+	assert_eq([antenna.message, popup.is_open, mission.puzzles_solved], [antenna.DONE_TEXT, false, 2], "a tuned antenna only says so and counts nothing again")
+	# Puzzle 3.
+	message.interact()
+	var message_popup: CanvasLayer = message.popup
+	var compose: Control = message.puzzle
+	assert_eq([message_popup != null and message_popup.is_open, paused, message_popup.current_title, compose.get_parent() == message_popup.content], [true, true, message.POPUP_TITLE, true], "E opens the message popup with the sentences inside and the game freezes")
+	var message_labels: Array = message_popup.find_children("*", "Label", true, false)
+	var message_rtl := 0
+	for l in message_labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			message_rtl += 1
+	assert_eq([message_labels.size(), message_rtl], [19, 19], "every label of the open message puzzle is explicit RTL")
+	message_popup.direction_pressed.emit(Vector2i.RIGHT)
+	assert_eq(compose.option_cursor[0], 1, "the popup's arrow keys reach the message puzzle")
+	compose.choose(0, compose.right_slot(0))
+	message_popup.close()
+	assert_eq([compose.rows_done(), compose.is_valid_layout(), message.is_solved, mission.puzzles_solved], [0, true, false, 2], "closing the message popup unsolved empties every sentence and counts nothing")
+	message.interact()
+	assert_eq(compose.begin_hold(), false, "the send button does nothing in a fresh message puzzle")
+	_fill_right(compose)
+	compose.begin_hold()
+	compose.step(compose.HOLD_TIME)
+	assert_eq([compose.locked, message_popup.is_confirming(), message.is_solved, mission.puzzles_solved, completed.size(), sent.size()], [true, true, false, 2, 0, 0], "a held send button with the right message starts the confirmation, nothing is counted yet")
+	message_popup.step(1.0)
+	assert_eq([message.is_solved, paused, play.wiring.puzzles_solved(), mission.puzzles_solved, room.message_sent], [true, false, 3, 3, true], "the third puzzle is counted and the room knows the message went out")
+	assert_eq([mission.is_complete, mission.current_stage(), completed.size(), sent.size(), objectives], [true, 3, 1, 1, ["puzzles"]], "the mission completes once, the room sends signal_sent once")
+	assert_eq(events, ["solved", "signal_sent"], "the console says solved first and signal_sent after it")
+	assert_eq([mission.current_text(), hud.objective_label.text, hud.message_label.text], ["پیام اضطراری ارسال شد!", "پیام اضطراری ارسال شد!", message.solved_message], "the HUD says the message was sent")
+	assert_eq([hud.puzzles_label.text.contains("3/3"), message.get_node("Light").color, message.interact_label], [true, message.LIGHT_ON_COLOR, message.SOLVED_LABEL], "the HUD counts three puzzles and the console changes")
+	var ticks: Array = []
+	for row in mission.get_objectives():
+		ticks.append(row["done"])
+	assert_eq(ticks, [true, true, true], "the destiny board ticks all three rows")
+	message.interact()
+	assert_eq([message.message, message_popup.is_open, mission.puzzles_solved, completed.size()], [message.DONE_TEXT, false, 3, 1], "a sent message only says so and counts nothing again")
+	assert_eq(_count_in_subtree("win", play), 0, "the room adds no win screen of its own")
+	display.interact()
+	assert_eq(hud.message_label.text, display.AI_MESSAGE, "the display still says the same after the message")
+	await _free_play(play)
+
+
+func _test_mission() -> void:
+	var m: Node = MISSION_SCRIPT.new()
+	root.add_child(m)
+	await process_frame
+	var done: Array = []
+	var ids: Array = []
+	m.mission_completed.connect(func() -> void: done.append(1))
+	m.objective_completed.connect(func(id: String) -> void: ids.append(id))
+	m.on_puzzle_solved()
+	m.on_puzzle_solved()
+	assert_eq([m.puzzles_solved, m.is_complete, m.current_stage(), done.size(), ids], [2, false, 0, 0, []], "two solved puzzles do not complete the mission")
+	assert_eq(m.current_text(), "هدف: ارسال پیام اضطراری (2/3)", "the objective line counts the puzzles")
+	m.on_puzzle_solved()
+	assert_eq([m.puzzles_solved, m.is_complete, m.current_stage(), done.size(), ids], [3, true, 3, 1, ["puzzles"]], "the third solved puzzle completes the mission at once")
+	assert_eq(m.current_text(), "پیام اضطراری ارسال شد!", "the objective line says the message was sent")
+	m.on_puzzle_solved()
+	m.on_tower_activated()
+	assert_eq([done.size(), ids.size(), m.try_transmit(), m.is_complete], [1, 1, false, true], "nothing completes twice and the old transmit console does nothing here")
+	m.queue_free()
+	await process_frame
+
+
 ## ---- Part 5: the destiny board ----------------------------------------
 func _press_board_key() -> void:
 	Input.action_press("destiny_board")
@@ -913,9 +1475,9 @@ func _test_reassembled() -> void:
 	root.add_child(room)
 	await process_frame
 	var absent: Array = []
-	for node_name in ["Transmitter", "Antenna", "Message"]:
+	for node_name in ["Transmitter", "Antenna", "Message", "NavDisplay"]:
 		absent.append(room.get_node_or_null(node_name) == null)
-	assert_eq([room.standalone, absent], [false, [true, true, true]], "in the reassembled level the room builds no puzzle objects")
+	assert_eq([room.standalone, absent], [false, [true, true, true, true]], "in the reassembled level the room builds no puzzle objects and no display")
 	assert_eq(get_nodes_in_group("puzzles").size(), 0, "no puzzle node leaks into the group")
 	room.queue_free()
 	await process_frame
@@ -976,4 +1538,4 @@ func _test_module() -> void:
 	for script_path in NEW_SCRIPTS:
 		if load(script_path) == null:
 			missing_scripts += 1
-	assert_eq(missing_scripts, 0, "all four new scripts load")
+	assert_eq(missing_scripts, 0, "all the new scripts load")

@@ -14,14 +14,20 @@ extends Node2D
 ## cannot express the door-span gaps). Doors are built ONLY when
 ## standalone == true; the reassembly level owns the single canonical
 ## door instances (door contract, inventory §4).
-## The room's puzzles (cc1: the transmitter panel; later patches add the
-## antenna panel and the message console) are built ONLY when standalone
-## == true too, like the doors.
+## The room's puzzles and its story object (the transmitter panel, the
+## antenna panel, the message console and the navigation display) are built
+## ONLY when standalone == true too, like the doors.
+## The three puzzles are solved in order (transmitter, antenna, message);
+## solving the message puzzle sends the emergency message: the room emits
+## `signal_sent` and the mission completes.
 
 const MapData := preload("res://scripts/levels/rooms/command_center/ship_map_data_command_center.gd")
 const DOOR_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/door_command_center.tscn")
 const FX_RING_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/fx_ring_command_center.tscn")
 const TRANSMITTER_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/transmitter_command_center.tscn")
+const ANTENNA_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/antenna_command_center.tscn")
+const MESSAGE_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/message_command_center.tscn")
+const NAV_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/nav_display_command_center.tscn")
 const MAP_SCALE := 3.0
 const WORLD_SIZE := Vector2(1280, 720) * MAP_SCALE
 const ROOM_KEY := "command_center"
@@ -36,13 +42,26 @@ const SPAWN := Vector2(830, 242) * MAP_SCALE
 ## other spots, and reachable from the spawn. The three puzzles are solved
 ## in order (transmitter, then antenna, then message).
 ## - the transmitter panel (puzzle 1) stands in the west part of the hall,
-##   not far from the west door.
+##   not far from the west door;
+## - the antenna panel (puzzle 2) stands north of the middle;
+## - the message console (puzzle 3) stands south-east of the middle, on the
+##   way to the south door;
+## - the navigation display (the story object) stands in the east part.
 const TRANSMITTER_OFFSET := Vector2(-250, -110)
+const ANTENNA_OFFSET := Vector2(60, -200)
+const MESSAGE_OFFSET := Vector2(150, 120)
+const NAV_OFFSET := Vector2(290, -50)
+
+## Emitted when the emergency message has been sent (the message puzzle is
+## solved): the end of the room's mission.
+signal signal_sent
 
 ## Set by the launcher for standalone play.
 var standalone: bool = false
 ## Area the player is currently in (test hook + HUD naming, standalone).
 var current_area: String = AREA_NAME
+## True once the emergency message has been sent.
+var message_sent: bool = false
 
 
 func _ready() -> void:
@@ -50,6 +69,9 @@ func _ready() -> void:
 	if standalone:
 		_build_doors()
 		_build_transmitter()
+		_build_antenna()
+		_build_message()
+		_build_nav_display()
 
 
 func spawn_world() -> Vector2:
@@ -103,3 +125,36 @@ func _build_transmitter() -> void:
 	panel.name = "Transmitter"
 	panel.position = SPAWN + TRANSMITTER_OFFSET
 	add_child(panel)
+
+
+## Standalone only: the antenna panel (puzzle 2). It opens only after the
+## transmitter is solved.
+func _build_antenna() -> void:
+	var panel: Node2D = ANTENNA_SCENE.instantiate()
+	panel.name = "Antenna"
+	panel.position = SPAWN + ANTENNA_OFFSET
+	add_child(panel)
+
+
+## Standalone only: the message console (puzzle 3). It opens only after the
+## antenna is solved; solving it sends the message.
+func _build_message() -> void:
+	var panel: Node2D = MESSAGE_SCENE.instantiate()
+	panel.name = "Message"
+	panel.position = SPAWN + MESSAGE_OFFSET
+	add_child(panel)
+	panel.signal_sent.connect(_on_message_sent)
+
+
+## Standalone only: the navigation display. The ship's AI speaks through it;
+## it is not a puzzle.
+func _build_nav_display() -> void:
+	var display: Node2D = NAV_SCENE.instantiate()
+	display.name = "NavDisplay"
+	display.position = SPAWN + NAV_OFFSET
+	add_child(display)
+
+
+func _on_message_sent() -> void:
+	message_sent = true
+	signal_sent.emit()
