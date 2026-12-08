@@ -1,11 +1,13 @@
 extends SceneTree
-## Command center room, cc1 + cc2: the popup base, puzzle 1 (transmitter
+## Command center room, cc1 + cc2 + cc3: the popup base, puzzle 1 (transmitter
 ## repair: five cables to five sockets), puzzle 2 (antenna tuning: three
 ## bars lay one wave on another), puzzle 3 (the emergency message: three
 ## sentences to finish, then the send button is held), the four room
 ## objects (transmitter panel, antenna panel, message console, navigation
 ## display), the forced order of the puzzles, the mission's completion and
-## the destiny board. Run:
+## the destiny board; and (cc3) how the four objects look in the world
+## (drawn in code, three states, the send effect) and the interaction prompt
+## hidden behind a popup. Run:
 ##   godot --headless --path . --script res://scripts/tests/test_rooms_command_center.gd
 ## Exit 0 = all checks pass.
 ##
@@ -15,7 +17,8 @@ extends SceneTree
 ## wrong plugs, keyboard, mouse); (2b) the wave puzzle and the message
 ## puzzle alone; (3) the popup base; (4) the room flow through the real
 ## wiring (panel, popup, mission, HUD) and the whole chain
-## transmitter -> antenna -> message; (5) the destiny board and
+## transmitter -> antenna -> message; (4b) the looks, the three states, the
+## prompt behind a popup and the send effect (cc3); (5) the destiny board and
 ## get_objectives(); (6) the reassembled mode builds none of it; (7) the
 ## module stays on its own (no other room, no global class_name).
 ##
@@ -27,6 +30,10 @@ const PLAY_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_cente
 const ROOM_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/command_center.tscn")
 const WIRES_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/wires_command_center.gd")
 const WIRES_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/wires_command_center.gd"
+const LOOK_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/look_command_center.gd"
+const PLAYER_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/player_command_center.gd"
+const FX_RING_PATH := "res://scenes/levels/rooms/command_center/fx_ring_command_center.tscn"
+const PANEL_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/panel_command_center.gd"
 const WAVE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/wave_command_center.gd")
 const COMPOSE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/compose_command_center.gd")
 const MISSION_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/mission_command_center.gd")
@@ -47,6 +54,7 @@ const NEW_SCRIPTS := [
 	"res://scripts/levels/rooms/command_center/nav_display_command_center.gd",
 	"res://scripts/levels/rooms/command_center/wave_command_center.gd",
 	"res://scripts/levels/rooms/command_center/compose_command_center.gd",
+	"res://scripts/levels/rooms/command_center/look_command_center.gd",
 ]
 const SHARED_SCRIPTS := [
 	"res://scripts/levels/level_01_reassembled.gd",
@@ -56,7 +64,7 @@ const SHARED_SCRIPTS := [
 const NEW_NAMES := [
 	"popup_command_center", "wires_command_center", "transmitter_command_center", "destiny_board_command_center",
 	"panel_command_center", "antenna_command_center", "message_command_center", "nav_display_command_center",
-	"wave_command_center", "compose_command_center",
+	"wave_command_center", "compose_command_center", "look_command_center",
 ]
 ## Words the technician's message must never use (office, technical or
 ## robot talk), checked in the note and in every sentence of the puzzle.
@@ -133,6 +141,10 @@ func _run() -> void:
 	await _test_pause_menu()
 	await _test_flow()
 	await _test_chain()
+	await _test_looks()
+	await _test_states()
+	await _test_prompt()
+	await _test_cc3_source()
 	await _test_mission()
 	await _test_board()
 	await _test_reassembled()
@@ -348,7 +360,7 @@ func _test_spots() -> void:
 	var display: Node2D = nodes[3]
 	assert_eq([antenna.is_in_group("interactable"), antenna.is_in_group("puzzles"), message.is_in_group("interactable"), message.is_in_group("puzzles"), message.has_signal("signal_sent")], [true, true, true, true, true], "the antenna panel and the message console are interactables and puzzles, the console has signal_sent")
 	assert_eq([display.is_in_group("interactable"), display.is_in_group("puzzles")], [true, false], "the display is an interactable but not a puzzle")
-	assert_eq([antenna.requires, message.requires, (nodes[0] as Node2D).get("requires") == null], ["Transmitter", "Antenna", true], "the antenna waits for the transmitter, the message for the antenna, the transmitter for nobody")
+	assert_eq([antenna.requires, message.requires, (nodes[0] as Node2D).get("requires") == ""], ["Transmitter", "Antenna", true], "the antenna waits for the transmitter, the message for the antenna, the transmitter for nobody")
 	await _free_play(play)
 
 
@@ -1354,6 +1366,224 @@ func _test_chain() -> void:
 	display.interact()
 	assert_eq(hud.message_label.text, display.AI_MESSAGE, "the display still says the same after the message")
 	await _free_play(play)
+
+
+## ---- Part 4b (cc3): looks, states, the prompt, the send effect -----------
+## The rings the antenna has sent (children made from the fx ring scene).
+func _rings_of(node: Node) -> Array:
+	var rings: Array = []
+	for child in node.get_children():
+		if child.scene_file_path == FX_RING_PATH:
+			rings.append(child)
+	return rings
+
+
+func _solve_transmitter(panel: Node2D) -> void:
+	panel.interact()
+	_solve_all(panel.wires)
+	panel.popup.step(1.0)
+
+
+func _solve_antenna(panel: Node2D) -> void:
+	panel.interact()
+	for knob in panel.puzzle.KNOB_COUNT:
+		panel.puzzle.set_value(knob, panel.puzzle.target[knob])
+	panel.popup.step(1.0)
+
+
+func _solve_message(panel: Node2D) -> void:
+	panel.interact()
+	_fill_right(panel.puzzle)
+	panel.puzzle.begin_hold()
+	panel.puzzle.step(panel.puzzle.HOLD_TIME)
+	panel.popup.step(1.0)
+
+
+## Puts every panel at the same moment of its blink and brings it up to date.
+func _set_blink(panels: Array, at: float) -> void:
+	for panel in panels:
+		panel.blink_time = at
+		panel.refresh()
+
+
+## The colours of the status lights, first in the lit half of the blink,
+## then in the dark half.
+func _light_colors(panels: Array, lights: Array) -> Array:
+	var seen: Array = []
+	for at in [0.0, 0.75]:
+		_set_blink(panels, at)
+		for light in lights:
+			seen.append(light.color)
+	return seen
+
+
+func _test_looks() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var panels: Array = [room.get_node("Transmitter"), room.get_node("Antenna"), room.get_node("Message"), room.get_node("NavDisplay")]
+	var kinds: Array = []
+	var labels: Array = []
+	var lights: Array = []
+	var sprites := 0
+	var marked := 0
+	for panel in panels:
+		kinds.append(panel.get_node("Look").kind)
+		labels.append(panel.interact_label)
+		lights.append(panel.get_node_or_null("Light") != null)
+		sprites += panel.find_children("*", "Sprite2D", true, false).size()
+		panel.set_highlighted(true)
+		if panel.modulate == panel.HIGHLIGHT_COLOR:
+			marked += 1
+		panel.set_highlighted(false)
+		if panel.modulate == Color.WHITE:
+			marked += 1
+	assert_eq(kinds, ["transmitter", "antenna", "message", "nav"], "each object draws its own look: transmitter, antenna, message console, display")
+	assert_eq(sprites, 0, "the four objects are drawn in code: no sprite is left")
+	assert_eq(lights, [true, true, true, false], "the three puzzle objects have a status light, the display has none")
+	assert_eq(labels, ["ترمیم فرستنده", "تنظیم آنتن", "ارسال پیام اضطراری", "نمایشگر ناوبری"], "the prompts keep their texts")
+	assert_eq(marked, 8, "set_highlighted still marks and unmarks all four objects")
+	var look: Node2D = panels[0].get_node("Look")
+	assert_eq([look.STATE_LOCKED, look.STATE_READY, look.STATE_SOLVED], [panels[0].STATE_LOCKED, panels[0].STATE_READY, panels[0].STATE_SOLVED], "the look and the panel base use the same three state numbers")
+	assert_eq([look.PORT_XS.size(), look.WIRES_SCRIPT.WIRE_COLORS.size(), look.BODY_RECT.size, look.NAV_RECT.size], [5, 5, Vector2(36, 30), Vector2(60, 40)], "five ports in the five cable colours; the panels stay 36 x 30 and the display 60 x 40")
+	var antenna_look: Node2D = panels[1].get_node("Look")
+	antenna_look.show_state(antenna_look.STATE_SOLVED, Color(0.3, 1.0, 0.45, 1.0), 0.0)
+	assert_true(antenna_look.is_queued_for_redraw(), "a new state asks the look for a redraw")
+	# Every look in every state: panel updates are paused so that the look
+	# keeps the state it is given for the frame it is drawn in.
+	var held := 0
+	for panel in panels:
+		panel.set_process(false)
+		var each: Node2D = panel.get_node("Look")
+		for st in 3:
+			each.show_state(st, Color(1.0, 0.75, 0.25, 1.0), 0.5)
+			await process_frame
+			if each.state == st:
+				held += 1
+		panel.set_process(true)
+	assert_eq(held, 12, "each of the four looks is drawn in each of the three states")
+	await _free_play(play)
+
+
+func _test_states() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var transmitter: Node2D = room.get_node("Transmitter")
+	var antenna: Node2D = room.get_node("Antenna")
+	var message: Node2D = room.get_node("Message")
+	var display: Node2D = room.get_node("NavDisplay")
+	var panels: Array = [transmitter, antenna, message]
+	var lights: Array = [transmitter.get_node("Light"), antenna.get_node("Light"), message.get_node("Light")]
+	var looks: Array = [transmitter.get_node("Look"), antenna.get_node("Look"), message.get_node("Look")]
+	var nav_look: Node2D = display.get_node("Look")
+	var nav_before: Array = [nav_look.state, nav_look.glow_color, nav_look.pulse]
+	var finished: Array = []
+	antenna.broadcast_finished.connect(func() -> void: finished.append(1))
+	var ready_on: Color = transmitter.LIGHT_READY_COLOR
+	var ready_off: Color = transmitter.LIGHT_BLINK_OFF_COLOR
+	var red: Color = transmitter.LIGHT_OFF_COLOR
+	var green: Color = transmitter.LIGHT_ON_COLOR
+
+	# Locked -> ready -> solved, one puzzle at a time.
+	assert_eq([transmitter.get_state(), antenna.get_state(), message.get_state()], [transmitter.STATE_READY, transmitter.STATE_LOCKED, transmitter.STATE_LOCKED], "at the start the transmitter is ready and the antenna and the console are locked")
+	assert_eq(_light_colors(panels, lights), [ready_on, red, red, ready_off, red, red], "ready blinks amber, locked is a steady red")
+	assert_eq([looks[0].is_lit(), looks[1].is_lit(), looks[2].is_lit()], [false, false, false], "in the dark half of the blink no look glows")
+	_set_blink(panels, 0.0)
+	assert_eq([looks[0].state, looks[1].state, looks[2].state, looks[0].is_lit(), looks[1].is_lit()], [looks[0].STATE_READY, looks[0].STATE_LOCKED, looks[0].STATE_LOCKED, true, false], "the ready look glows in the lit half, the locked looks never")
+	assert_true(looks[1].shade(Color.WHITE).r < 0.5 and looks[0].shade(Color.WHITE) == Color.WHITE, "a locked object is drawn dim and a ready one is not")
+	_solve_transmitter(transmitter)
+	await process_frame
+	assert_eq([transmitter.get_state(), antenna.get_state(), message.get_state()], [transmitter.STATE_SOLVED, transmitter.STATE_READY, transmitter.STATE_LOCKED], "solving the transmitter makes the antenna ready, the console stays locked")
+	assert_true([ready_on, ready_off].has(lights[1].color), "the antenna's light blinks by itself the frame after the lock opens")
+	assert_eq(_light_colors(panels, lights), [green, ready_on, red, green, ready_off, red], "solved is a steady green, the next one blinks, the last one is red")
+	_solve_antenna(antenna)
+	assert_eq([transmitter.get_state(), antenna.get_state(), message.get_state()], [transmitter.STATE_SOLVED, transmitter.STATE_SOLVED, transmitter.STATE_READY], "solving the antenna makes the console ready")
+	assert_eq(_light_colors(panels, lights), [green, green, ready_on, green, green, ready_off], "two steady greens and the console blinking")
+	assert_eq([antenna.is_broadcasting(), antenna.rings_spawned, _rings_of(antenna).size()], [false, 0, 0], "nothing is sent before the message goes out")
+
+	# The message goes out: the send effect.
+	_solve_message(message)
+	assert_eq([transmitter.get_state(), antenna.get_state(), message.get_state(), message.is_solved], [transmitter.STATE_SOLVED, transmitter.STATE_SOLVED, transmitter.STATE_SOLVED, true], "all three are solved")
+	assert_eq(_light_colors(panels, lights), [green, green, green, green, green, green], "all three lights are a steady green")
+	assert_eq([antenna.is_broadcasting(), antenna.broadcast_left, antenna.BROADCAST_TIME, antenna.broadcast_done], [true, 3.0, 3.0, false], "the send effect starts when the message goes out and lasts about 3 seconds")
+	assert_eq([antenna.rings_spawned, _rings_of(antenna).size()], [1, 1], "the antenna sends its first ring at once")
+	antenna.start_broadcast()
+	assert_eq([antenna.rings_spawned, _rings_of(antenna).size(), antenna.broadcast_left], [1, 1, 3.0], "starting it again while it runs does nothing")
+	var first: Node2D = _rings_of(antenna)[0]
+	assert_eq([first.position, first.ring_color, first.max_radius, first.duration], [antenna.RING_ORIGIN, antenna.RING_COLOR, antenna.RING_RADIUS, antenna.RING_DURATION], "the ring is the room's fx ring, over the dish")
+	antenna._step_broadcast(0.25)
+	assert_true(antenna.pulse > 0.5 and lights[1].color != green and looks[1].pulse == antenna.pulse, "the antenna's light pulses while it sends")
+	var max_pulse: float = antenna.pulse
+	for i in 11:
+		antenna._step_broadcast(0.25)
+		max_pulse = maxf(max_pulse, antenna.pulse)
+	assert_true(max_pulse > 0.9, "the pulse reaches nearly its full strength")
+	assert_eq([antenna.is_broadcasting(), antenna.broadcast_done, antenna.pulse, lights[1].color == green, looks[1].pulse, finished.size()], [false, true, 0.0, true, 0.0, 1], "after about 3 seconds the effect ends once and the light is a steady green again")
+	assert_true(antenna.rings_spawned >= 4 and antenna.rings_spawned <= 6, "a ring about every half second: 4 to 6 rings in 3 seconds")
+	assert_eq(_rings_of(antenna).size(), antenna.rings_spawned, "every ring that was sent is an fx ring of the antenna")
+	assert_eq([_count_in_subtree("win", play), play.is_inside_tree(), room.is_inside_tree(), paused], [0, true, true, false], "the effect adds no win screen and changes no scene")
+	assert_eq([nav_look.state, nav_look.glow_color, nav_look.pulse], nav_before, "the display has no state: it looks the same after all three puzzles")
+	# A second run, driven by the frames themselves.
+	antenna.start_broadcast()
+	await process_frame
+	await process_frame
+	assert_eq([antenna.is_broadcasting(), antenna.broadcast_left < antenna.BROADCAST_TIME, antenna.broadcast_done, antenna.rings_spawned >= 1], [true, true, false, true], "the effect can run again and the frames move it on")
+	# A room that is not standalone has no antenna: it still says signal_sent.
+	var bare: Node2D = ROOM_SCENE.instantiate()
+	root.add_child(bare)
+	var bare_sent: Array = []
+	bare.signal_sent.connect(func() -> void: bare_sent.append(1))
+	bare._on_message_sent()
+	assert_eq([bare.message_sent, bare_sent.size(), bare.get_node_or_null("Antenna") == null], [true, 1, true], "a room without an antenna sends signal_sent with no effect")
+	bare.queue_free()
+	await _free_play(play)
+
+
+## The prompt «E — …» must not stay on screen behind an open popup.
+func _test_prompt() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var player: CharacterBody2D = play.player
+	var hud: CanvasLayer = play.get_node("HUD")
+	var transmitter: Node2D = room.get_node("Transmitter")
+	var antenna: Node2D = room.get_node("Antenna")
+	player.global_position = transmitter.global_position + Vector2(0, 30)
+	player._update_interaction()
+	assert_eq([hud.prompt_label.visible, hud.prompt_label.text], [true, "E — ترمیم فرستنده"], "next to the panel the prompt shows")
+	Input.action_press("interact")
+	player._update_interaction()
+	Input.action_release("interact")
+	assert_eq([transmitter.popup != null and transmitter.popup.is_open, paused, hud.prompt_label.visible], [true, true, false], "E opens the popup and takes the prompt down at once")
+	for i in 3:
+		await physics_frame
+	assert_eq([paused, hud.prompt_label.visible], [true, false], "while the popup is open nothing brings the prompt back")
+	transmitter.popup.close()
+	for i in 2:
+		await physics_frame
+	assert_eq([paused, hud.prompt_label.visible, hud.prompt_label.text], [false, true, "E — ترمیم فرستنده"], "when the popup closes the prompt is back")
+	# A locked panel opens no popup: the prompt stays.
+	player.global_position = antenna.global_position + Vector2(0, 30)
+	player._update_interaction()
+	Input.action_press("interact")
+	player._update_interaction()
+	Input.action_release("interact")
+	assert_eq([antenna.popup == null, paused, hud.prompt_label.visible, hud.prompt_label.text], [true, false, true, "E — تنظیم آنتن"], "E at a locked panel opens nothing and leaves the prompt alone")
+	await _free_play(play)
+
+
+func _test_cc3_source() -> void:
+	var look_src: String = FileAccess.get_file_as_string(LOOK_SCRIPT_PATH)
+	var player_src: String = FileAccess.get_file_as_string(PLAYER_SCRIPT_PATH)
+	var panel_src: String = FileAccess.get_file_as_string(PANEL_SCRIPT_PATH)
+	var transmitter_src: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/transmitter_command_center.gd")
+	assert_eq([look_src.contains("res://assets/"), look_src.contains("preload(\"res://assets"), look_src.contains("Label.new()")], [false, false, false], "the look uses no picture file and makes no label")
+	assert_eq(transmitter_src.contains("extends \"res://scripts/levels/rooms/command_center/panel_command_center.gd\""), true, "the transmitter panel now extends the module's panel base too")
+	var scene_sprites := 0
+	for scene_name in ["transmitter", "antenna", "message", "nav_display"]:
+		var scene_text: String = FileAccess.get_file_as_string("res://scenes/levels/rooms/command_center/%s_command_center.tscn" % scene_name)
+		if scene_text.contains("Sprite2D") or scene_text.contains("res://assets/"):
+			scene_sprites += 1
+	assert_eq(scene_sprites, 0, "the four object scenes hold no sprite and no picture")
+	assert_eq([player_src.count("hud.hide_prompt()"), panel_src.contains("SPRITE_SCALE")], [2, false], "the player takes the prompt down after E opens a popup; the panel base has no sprite code left")
 
 
 func _test_mission() -> void:

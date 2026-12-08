@@ -1,10 +1,6 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/levels/rooms/command_center/transmitter_command_center.gd" id="1_panel"]
-[ext_resource type="Texture2D" path="res://assets/sprites/props/control_panel.png" id="2_tex"]
 
 [node name="Transmitter" type="Node2D" groups=["interactable", "puzzles"]]
 script = ExtResource("1_panel")
-
-[node name="Sprite2D" type="Sprite2D" parent="."]
-texture = ExtResource("2_tex")

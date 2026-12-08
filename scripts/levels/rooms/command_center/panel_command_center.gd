@@ -1,5 +1,5 @@
 extends Node2D
-## Last Signal — command_center panel base (cc2).
+## Last Signal — command_center panel base (cc2, looks and states cc3).
 ##
 ## What the antenna panel, the message console and the navigation display
 ## share: the interactable interface of the game (group "interactable",
@@ -22,23 +22,43 @@ extends Node2D
 ## group "puzzles"; the destiny board ticks its row through the node name).
 ## Closing the popup without solving gives a fresh puzzle next time; solving
 ## is final.
+##
+## Look (cc3): the object is drawn by the child "Look"
+## (look_command_center.gd, kind = `look_kind`), and a puzzle panel shows one
+## of three states, from get_state():
+##   STATE_LOCKED  the puzzle before it is not solved: the object is dim and
+##                 the status light ("Light") is a steady red,
+##   STATE_READY   it can be opened: the light blinks amber,
+##   STATE_SOLVED  done: the light is a steady green.
+## refresh() brings the light and the look up to date; it runs every frame
+## (so the lock opens the moment the sibling is solved) and right after the
+## panel is solved. The panel without a light (the display) has no state.
 
 signal solved
 signal interacted(node: Node2D)
 
 const POPUP_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/popup_command_center.tscn")
+const LOOK_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/look_command_center.gd")
+const STATE_LOCKED := 0
+const STATE_READY := 1
+const STATE_SOLVED := 2
+## One blink of the ready light takes this long (lit for the first half).
+const BLINK_PERIOD := 1.0
 const BUBBLE_TIME := 2.5
 const BUBBLE_SIZE := Vector2(150, 20)
 const BUBBLE_OFFSET := Vector2(-75, -36)
 const BUBBLE_FONT_SIZE := 11
 const BUBBLE_BG := Color(0.05, 0.07, 0.1, 0.9)
 const BUBBLE_COLOR := Color(1.0, 0.85, 0.5)
-const LIGHT_OFF_COLOR := Color(0.9, 0.2, 0.2)
+## Locked: a steady red light.
+const LIGHT_OFF_COLOR := Color(0.85, 0.15, 0.15)
+## Ready: the light blinks between these two.
+const LIGHT_READY_COLOR := Color(1.0, 0.75, 0.25)
+const LIGHT_BLINK_OFF_COLOR := Color(0.3, 0.22, 0.08)
+## Solved: a steady green light.
 const LIGHT_ON_COLOR := Color(0.2, 0.9, 0.3)
-## The world is 3x the old room scale: the 16x16 panel sprite and its
-## status light are drawn this much bigger.
-const SPRITE_SCALE := 2.0
-const LIGHT_RECT := Rect2(3, -6, 4, 4)
+## The solved light turns this much towards white at the top of a pulse.
+const LIGHT_PULSE_MIX := 0.6
 const HIGHLIGHT_COLOR := Color(1.5, 1.4, 0.7)
 
 ## Text of the prompt over the object.
@@ -56,6 +76,13 @@ var done_text: String = ""
 var solved_label: String = ""
 ## False for an object without the little status light (the display).
 var has_light: bool = true
+## Which drawing the Look child makes (look_command_center.gd KIND_*).
+var look_kind: String = LOOK_SCRIPT.KIND_TRANSMITTER
+## 0.0 .. 1.0: how strongly the solved object glows (the antenna while it
+## sends); see antenna_command_center.gd.
+var pulse: float = 0.0
+## Seconds since the panel was built (drives the blink).
+var blink_time: float = 0.0
 
 var is_solved: bool = false
 var popup: CanvasLayer = null
@@ -63,15 +90,17 @@ var puzzle: Control = null
 var bubble_left: float = 0.0
 
 var _light: Polygon2D = null
+var _look: Node2D = null
 var _bubble: Label = null
 
 
 func _ready() -> void:
-	var sprite := get_node_or_null("Sprite2D") as Sprite2D
-	if sprite != null:
-		sprite.scale = Vector2.ONE * SPRITE_SCALE
+	_look = LOOK_SCRIPT.new()
+	_look.name = "Look"
+	_look.kind = look_kind
+	add_child(_look)
 	if has_light:
-		var light_rect := Rect2(LIGHT_RECT.position * SPRITE_SCALE, LIGHT_RECT.size * SPRITE_SCALE)
+		var light_rect: Rect2 = LOOK_SCRIPT.LIGHT_RECTS[look_kind]
 		_light = Polygon2D.new()
 		_light.name = "Light"
 		_light.polygon = PackedVector2Array([light_rect.position, Vector2(light_rect.end.x, light_rect.position.y), light_rect.end, Vector2(light_rect.position.x, light_rect.end.y)])
@@ -94,6 +123,7 @@ func _ready() -> void:
 	_bubble.z_index = 10
 	_bubble.visible = false
 	add_child(_bubble)
+	refresh()
 
 
 func interact() -> void:
@@ -135,10 +165,61 @@ func set_highlighted(highlighted: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	blink_time += delta
 	if bubble_left > 0.0:
 		bubble_left = maxf(0.0, bubble_left - delta)
 		if bubble_left == 0.0 and _bubble != null:
 			_bubble.visible = false
+	refresh()
+
+
+## STATE_SOLVED, STATE_READY or STATE_LOCKED right now (worked out from the
+## puzzle before it, so it is always up to date).
+func get_state() -> int:
+	if is_solved:
+		return STATE_SOLVED
+	if is_unlocked():
+		return STATE_READY
+	return STATE_LOCKED
+
+
+## True in the lit half of the ready blink.
+func blink_is_on() -> bool:
+	return fmod(blink_time, BLINK_PERIOD) < BLINK_PERIOD * 0.5
+
+
+## The colour the status light has now: steady red (locked), blinking amber
+## (ready) or steady green (solved; towards white while it pulses).
+func light_color() -> Color:
+	var current := get_state()
+	if current == STATE_SOLVED:
+		if pulse <= 0.0:
+			return LIGHT_ON_COLOR
+		return LIGHT_ON_COLOR.lerp(Color.WHITE, LIGHT_PULSE_MIX * pulse)
+	if current == STATE_READY:
+		return LIGHT_READY_COLOR if blink_is_on() else LIGHT_BLINK_OFF_COLOR
+	return LIGHT_OFF_COLOR
+
+
+## The glow around the object: none when locked or in the dark half of the
+## blink, amber (ready) or green (solved) otherwise.
+func glow_color() -> Color:
+	var current := get_state()
+	if current == STATE_SOLVED:
+		return LIGHT_ON_COLOR
+	if current == STATE_READY and blink_is_on():
+		return LIGHT_READY_COLOR
+	return Color(0, 0, 0, 0)
+
+
+## Brings the status light and the drawing up to date with get_state().
+func refresh() -> void:
+	if not has_light:
+		return
+	if _light != null:
+		_light.color = light_color()
+	if _look != null:
+		_look.show_state(get_state(), glow_color(), pulse)
 
 
 ## The puzzle widget of a puzzle panel (a Control with reset(),
@@ -165,8 +246,7 @@ func _ensure_popup() -> void:
 func _on_popup_solved() -> void:
 	is_solved = true
 	interact_label = solved_label
-	if _light != null:
-		_light.color = LIGHT_ON_COLOR
+	refresh()
 	solved.emit()
 
 

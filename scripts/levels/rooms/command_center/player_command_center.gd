@@ -304,6 +304,11 @@ func _update_interaction() -> void:
 			hud.show_prompt("E — " + str(nearest.get("interact_label")))
 		if Input.is_action_just_pressed("interact") and nearest.has_method("interact"):
 			nearest.interact()
+			# E can open a popup that pauses the game: the prompt shown a
+			# moment ago would stay on screen behind it (nothing runs to
+			# hide it while paused), so take it down now.
+			if hud != null and get_tree().paused:
+				hud.hide_prompt()
 	elif hud != null:
 		hud.hide_prompt()
 

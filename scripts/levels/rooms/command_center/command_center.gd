@@ -155,6 +155,11 @@ func _build_nav_display() -> void:
 	add_child(display)
 
 
+## The message is out: the antenna sends rings for a few seconds (standalone
+## only, the nodes exist only then), and the room says `signal_sent`.
 func _on_message_sent() -> void:
 	message_sent = true
+	var antenna := get_node_or_null("Antenna")
+	if antenna != null and antenna.has_method("start_broadcast"):
+		antenna.start_broadcast()
 	signal_sent.emit()

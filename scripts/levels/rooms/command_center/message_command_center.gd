@@ -29,6 +29,7 @@ func _init() -> void:
 	locked_text = LOCKED_TEXT
 	solved_message = SOLVED_MESSAGE
 	requires = REQUIRES
+	look_kind = LOOK_SCRIPT.KIND_MESSAGE
 
 
 func _on_popup_solved() -> void:
