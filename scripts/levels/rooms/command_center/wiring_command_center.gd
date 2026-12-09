@@ -127,7 +127,9 @@ func _on_puzzle_solved(puzzle: Node) -> void:
 		tower = _root.find_child(tower_name, true, false) as StaticBody2D
 	if tower != null:
 		tower.power_restored = true
-	_play_sound("chime")
+	# The last puzzle ends the mission: it gets the fanfare instead of the
+	# chime (never both).
+	_play_sound("fanfare" if _mission.is_complete else "chime")
 	var hud: CanvasLayer = _get_hud()
 	if hud != null:
 		hud.set_puzzles_solved(_puzzles_solved, PUZZLE_TOTAL)

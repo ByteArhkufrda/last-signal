@@ -37,14 +37,13 @@ func _ready() -> void:
 	# The AudioManager comes before the HUD, the mission and the wiring: the
 	# popups and the wiring look for group "audio" when they play a sound.
 	# The AudioManager joins the group in its own _ready. A scene that
-	# already has one keeps it: there is never a second one.
-	var audio: Node = get_tree().get_first_node_in_group("audio")
-	if audio == null:
-		audio = AUDIO_SCRIPT.new()
+	# already has one keeps it: there is never a second one. The hum is not
+	# started here: like in the lab it plays only while a puzzle popup is
+	# open (puzzle_panel_opened / puzzle_panel_closed).
+	if get_tree().get_first_node_in_group("audio") == null:
+		var audio: Node = AUDIO_SCRIPT.new()
 		audio.name = "AudioManager"
 		add_child(audio)
-	if audio.has_method("start_ambient"):
-		audio.start_ambient()
 	# The HUD comes BEFORE the mission and the wiring: messages, the
 	# objective line and the interaction prompt need it. Its scene root is
 	# in group "hud".

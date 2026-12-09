@@ -8,7 +8,9 @@ extends SceneTree
 ## the destiny board; and (cc3) how the four objects look in the world
 ## (drawn in code, three states, the send effect) and the interaction prompt
 ## hidden behind a popup; and (cc4) the room's sounds: every event plays the
-## right AudioManager sound, once, and nothing breaks without an AudioManager.
+## right AudioManager sound, once (chime for the first two puzzles, fanfare
+## for the last), the hum only while a popup is open, and nothing breaks
+## without an AudioManager.
 ## Run:
 ##   godot --headless --path . --script res://scripts/tests/test_rooms_command_center.gd
 ## Exit 0 = all checks pass.
@@ -1640,13 +1642,18 @@ func _mock_audio(play: Node) -> Node:
 func _test_sound_setup() -> void:
 	var play: Node2D = await _new_play()
 	var audio: Node = play.get_node_or_null("AudioManager")
-	assert_eq([audio != null, _count_in_subtree("audio", play), audio.is_ambient_playing()], [true, 1, true], "the standalone room has one AudioManager in group audio and its ambient plays")
+	assert_eq([audio != null, _count_in_subtree("audio", play), audio.is_ambient_playing()], [true, 1, false], "the standalone room has one AudioManager in group audio and its hum is silent at the start")
 	assert_eq([audio.get_index() < play.get_node("HUD").get_index(), audio.get_index() < play.mission.get_index(), audio.get_index() < play.wiring.get_index()], [true, true, true], "the AudioManager comes before the HUD, the mission and the wiring")
 	var known := 0
 	for sound_name in ["click", "blip", "error", "beep_s", "glitch", "pulse", "chime"]:
 		if audio.has_sound(sound_name):
 			known += 1
 	assert_eq(known, 7, "every sound the room uses is one the AudioManager already has")
+	var first_panel: Node2D = play.room.get_node("Transmitter")
+	first_panel.interact()
+	var hum_open: bool = audio.is_ambient_playing()
+	first_panel.popup.close()
+	assert_eq([hum_open, audio.is_ambient_playing()], [true, false], "the hum plays while a popup is open and stops when it closes")
 	await _free_play(play)
 	# A scene that already has an AudioManager keeps it: no second one.
 	var other := FakeAudio.new()
@@ -1730,7 +1737,7 @@ func _test_sound_events() -> void:
 	compose.step(0.35)
 	assert_eq([fake.played, compose.locked], [["beep_s", "beep_s", "beep_s", "beep_s"], true], "a full hold beeps every 0.3 s and the last beep does not repeat at the end")
 	message.popup.step(1.0)
-	assert_eq([fake.played, fake.closed], [["beep_s", "beep_s", "beep_s", "beep_s", "chime", "pulse"], 3], "the sent message chimes once, then the first ring pulses; no other sound")
+	assert_eq([fake.played, fake.closed], [["beep_s", "beep_s", "beep_s", "beep_s", "fanfare", "pulse"], 3], "the last puzzle plays the fanfare instead of the chime, then the first ring pulses; no other sound")
 
 	# The send effect: one pulse for every ring.
 	fake.played.clear()
