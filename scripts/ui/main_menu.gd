@@ -22,10 +22,10 @@ func _ready() -> void:
 
 func _on_start_pressed() -> void:
 	audio.play("click")
-	# NEW GAME, missions 1-2: Start begins the new game — the mission
-	# controller in level_01 enables itself when this flag is set.
-	MedbayMission.new_game_enabled = true
-	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	# NEW GAME: Start opens the ORION comic prologue first; the
+	# prologue sets MedbayMission.new_game_enabled and loads the
+	# game (main.tscn) when it finishes or is skipped (Esc).
+	get_tree().change_scene_to_file("res://scenes/comic/prologue.tscn")
 
 
 func _on_help_pressed() -> void:
