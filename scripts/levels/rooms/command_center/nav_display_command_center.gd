@@ -23,4 +23,5 @@ func _init() -> void:
 ## Shows the AI's cut-off message.
 func interact() -> void:
 	_say(AI_MESSAGE)
+	SFX.play(self, SFX.SOUND_GLITCH)
 

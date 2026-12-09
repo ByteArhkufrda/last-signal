@@ -24,6 +24,8 @@ signal connected(plug: int, port: int)
 signal rejected(plug: int, port: int)
 signal completed
 
+const SFX: GDScript = preload("res://scripts/levels/rooms/command_center/sfx_command_center.gd")
+
 const WIRE_COUNT := 5
 ## Colour of each wire id (0..4) and the number of sides of its marker.
 const WIRE_COLORS := [
@@ -196,6 +198,7 @@ func pick(plug: int) -> bool:
 	plug_cursor = plug
 	var free: Array[int] = free_ports()
 	port_cursor = free[0] if not free.is_empty() else 0
+	SFX.play(self, SFX.SOUND_CLICK)
 	queue_redraw()
 	return true
 
@@ -222,6 +225,7 @@ func try_connect(plug: int, port: int) -> bool:
 		reject_port = port
 		reject_left = REJECT_FLASH_TIME
 		_refresh_status(WRONG_TEXT)
+		SFX.play(self, SFX.SOUND_ERROR)
 		rejected.emit(plug, port)
 		queue_redraw()
 		return false
@@ -233,6 +237,7 @@ func try_connect(plug: int, port: int) -> bool:
 		_refresh_status(DONE_TEXT)
 	else:
 		_refresh_status("")
+	SFX.play(self, SFX.SOUND_BLIP)
 	connected.emit(plug, port)
 	if locked:
 		completed.emit()

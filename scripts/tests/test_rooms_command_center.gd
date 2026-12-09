@@ -1,5 +1,5 @@
 extends SceneTree
-## Command center room, cc1 + cc2 + cc3: the popup base, puzzle 1 (transmitter
+## Command center room, cc1 to cc4: the popup base, puzzle 1 (transmitter
 ## repair: five cables to five sockets), puzzle 2 (antenna tuning: three
 ## bars lay one wave on another), puzzle 3 (the emergency message: three
 ## sentences to finish, then the send button is held), the four room
@@ -7,7 +7,9 @@ extends SceneTree
 ## display), the forced order of the puzzles, the mission's completion and
 ## the destiny board; and (cc3) how the four objects look in the world
 ## (drawn in code, three states, the send effect) and the interaction prompt
-## hidden behind a popup. Run:
+## hidden behind a popup; and (cc4) the room's sounds: every event plays the
+## right AudioManager sound, once, and nothing breaks without an AudioManager.
+## Run:
 ##   godot --headless --path . --script res://scripts/tests/test_rooms_command_center.gd
 ## Exit 0 = all checks pass.
 ##
@@ -18,7 +20,7 @@ extends SceneTree
 ## puzzle alone; (3) the popup base; (4) the room flow through the real
 ## wiring (panel, popup, mission, HUD) and the whole chain
 ## transmitter -> antenna -> message; (4b) the looks, the three states, the
-## prompt behind a popup and the send effect (cc3); (5) the destiny board and
+## prompt behind a popup and the send effect (cc3); (4c) the sounds (cc4); (5) the destiny board and
 ## get_objectives(); (6) the reassembled mode builds none of it; (7) the
 ## module stays on its own (no other room, no global class_name).
 ##
@@ -33,6 +35,8 @@ const WIRES_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/wires_comm
 const LOOK_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/look_command_center.gd"
 const PLAYER_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/player_command_center.gd"
 const FX_RING_PATH := "res://scenes/levels/rooms/command_center/fx_ring_command_center.tscn"
+const SFX: GDScript = preload("res://scripts/levels/rooms/command_center/sfx_command_center.gd")
+const SFX_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/sfx_command_center.gd"
 const PANEL_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/panel_command_center.gd"
 const WAVE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/wave_command_center.gd")
 const COMPOSE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/compose_command_center.gd")
@@ -55,6 +59,7 @@ const NEW_SCRIPTS := [
 	"res://scripts/levels/rooms/command_center/wave_command_center.gd",
 	"res://scripts/levels/rooms/command_center/compose_command_center.gd",
 	"res://scripts/levels/rooms/command_center/look_command_center.gd",
+	"res://scripts/levels/rooms/command_center/sfx_command_center.gd",
 ]
 const SHARED_SCRIPTS := [
 	"res://scripts/levels/level_01_reassembled.gd",
@@ -65,6 +70,7 @@ const NEW_NAMES := [
 	"popup_command_center", "wires_command_center", "transmitter_command_center", "destiny_board_command_center",
 	"panel_command_center", "antenna_command_center", "message_command_center", "nav_display_command_center",
 	"wave_command_center", "compose_command_center", "look_command_center",
+	"sfx_command_center",
 ]
 ## Words the technician's message must never use (office, technical or
 ## robot talk), checked in the note and in every sentence of the puzzle.
@@ -99,6 +105,26 @@ const OBJECTIVE_TITLES := ["ترمیم فرستنده", "تنظیم آنتن", "
 
 var _passed := 0
 var _failed := 0
+
+
+## A stand-in for the AudioManager: it joins group "audio" and writes down
+## what it is asked to play and how often the hum is told about a popup.
+class FakeAudio extends Node:
+	var played: Array = []
+	var opened: int = 0
+	var closed: int = 0
+
+	func _ready() -> void:
+		add_to_group("audio")
+
+	func play(sound_name: String) -> void:
+		played.append(sound_name)
+
+	func puzzle_panel_opened() -> void:
+		opened += 1
+
+	func puzzle_panel_closed() -> void:
+		closed += 1
 
 
 func _check(ok: bool, label: String, detail: String = "") -> void:
@@ -145,6 +171,10 @@ func _run() -> void:
 	await _test_states()
 	await _test_prompt()
 	await _test_cc3_source()
+	await _test_sound_setup()
+	await _test_sound_events()
+	await _test_sound_without_audio()
+	await _test_cc4_source()
 	await _test_mission()
 	await _test_board()
 	await _test_reassembled()
@@ -1585,6 +1615,172 @@ func _test_cc3_source() -> void:
 	assert_eq(scene_sprites, 0, "the four object scenes hold no sprite and no picture")
 	assert_eq([player_src.count("hud.hide_prompt()"), panel_src.contains("SPRITE_SCALE")], [2, false], "the player takes the prompt down after E opens a popup; the panel base has no sprite code left")
 
+
+## ---- Part 4c (cc4): sounds -----------------------------------------------
+## How many times `sound_name` is in `played`.
+func _count_of(played: Array, sound_name: String) -> int:
+	var count := 0
+	for entry in played:
+		if entry == sound_name:
+			count += 1
+	return count
+
+
+## Takes the real AudioManager of a play scene out of group "audio" and puts
+## a FakeAudio in its place, so the test sees every sound that is asked for.
+func _mock_audio(play: Node) -> Node:
+	var real: Node = play.get_node_or_null("AudioManager")
+	if real != null:
+		real.remove_from_group("audio")
+	var fake := FakeAudio.new()
+	root.add_child(fake)
+	return fake
+
+
+func _test_sound_setup() -> void:
+	var play: Node2D = await _new_play()
+	var audio: Node = play.get_node_or_null("AudioManager")
+	assert_eq([audio != null, _count_in_subtree("audio", play), audio.is_ambient_playing()], [true, 1, true], "the standalone room has one AudioManager in group audio and its ambient plays")
+	assert_eq([audio.get_index() < play.get_node("HUD").get_index(), audio.get_index() < play.mission.get_index(), audio.get_index() < play.wiring.get_index()], [true, true, true], "the AudioManager comes before the HUD, the mission and the wiring")
+	var known := 0
+	for sound_name in ["click", "blip", "error", "beep_s", "glitch", "pulse", "chime"]:
+		if audio.has_sound(sound_name):
+			known += 1
+	assert_eq(known, 7, "every sound the room uses is one the AudioManager already has")
+	await _free_play(play)
+	# A scene that already has an AudioManager keeps it: no second one.
+	var other := FakeAudio.new()
+	root.add_child(other)
+	var again: Node2D = await _new_play()
+	assert_eq([again.get_node_or_null("AudioManager") == null, get_nodes_in_group("audio").size()], [true, 1], "when the scene already has an audio node the room adds no second one")
+	other.queue_free()
+	await _free_play(again)
+
+
+func _test_sound_events() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var transmitter: Node2D = room.get_node("Transmitter")
+	var antenna: Node2D = room.get_node("Antenna")
+	var message: Node2D = room.get_node("Message")
+	var display: Node2D = room.get_node("NavDisplay")
+	var fake: Node = _mock_audio(play)
+
+	# A locked panel says error, the display glitches; no popup, no hum.
+	antenna.interact()
+	message.interact()
+	display.interact()
+	assert_eq(fake.played, ["error", "error", "glitch"], "a locked panel says error and the display's message glitches")
+	assert_eq([fake.opened, fake.closed], [0, 0], "nothing opened a popup")
+
+	# Puzzle 1: the cables.
+	fake.played.clear()
+	transmitter.interact()
+	var wires: Control = transmitter.wires
+	assert_eq([fake.opened, fake.played.size()], [1, 0], "opening the popup tells the hum and plays no sound")
+	wires.pick(0)
+	wires.try_connect(0, _wrong_port(wires, 0))
+	wires.pick(1)
+	wires.try_connect(1, wires.matching_port(1))
+	assert_eq(fake.played, ["click", "error", "click", "blip"], "a cable lifted clicks, a wrong socket errors, a right one blips")
+	_solve_all(wires)
+	assert_eq([_count_of(fake.played, "click"), _count_of(fake.played, "blip"), _count_of(fake.played, "error"), fake.played.size()], [2, 5, 1, 8], "every right socket blips once and nothing else sounds")
+	transmitter.popup.step(1.0)
+	assert_eq([_count_of(fake.played, "chime"), fake.played.size(), fake.closed], [1, 9, 1], "the solved cables chime exactly once and the popup tells the hum it closed")
+
+	# Puzzle 2: the antenna.
+	fake.played.clear()
+	antenna.interact()
+	var wave: Control = antenna.puzzle
+	_set_known_wave(wave)
+	wave.nudge(0, 1)
+	wave.nudge(0, -1)
+	wave.nudge(0, -1)
+	wave.set_value(0, 3)
+	assert_eq([fake.opened, fake.played], [2, ["click", "click", "click"]], "every slider step clicks, a push against the end is silent")
+	wave.set_value(1, 3)
+	assert_eq(fake.played, ["click", "click", "click", "beep_s"], "both sliders on the target give one beep")
+	antenna.popup.step(1.0)
+	assert_eq([_count_of(fake.played, "chime"), fake.played.size(), fake.closed], [1, 5, 2], "the tuned antenna chimes exactly once")
+
+	# Puzzle 3: the message.
+	fake.played.clear()
+	message.interact()
+	var compose: Control = message.puzzle
+	compose.handle_direction(Vector2i.DOWN)
+	compose.handle_direction(Vector2i.RIGHT)
+	compose.handle_direction(Vector2i.UP)
+	compose.handle_direction(Vector2i.UP)
+	assert_eq([fake.opened, fake.played], [3, ["click", "click", "click"]], "moving the cursor clicks, a move that goes nowhere is silent")
+	fake.played.clear()
+	compose.choose(0, _slot_of(compose, 0, 1))
+	compose.choose(0, compose.right_slot(0))
+	compose.choose(1, compose.right_slot(1))
+	compose.choose(2, compose.right_slot(2))
+	assert_eq(fake.played, ["error", "blip", "blip", "blip"], "a wrong ending errors, a right one blips")
+	fake.played.clear()
+	compose.begin_hold()
+	compose.step(0.35)
+	compose.end_hold()
+	assert_eq(fake.played, ["beep_s", "click"], "holding send beeps, letting go early clicks")
+	fake.played.clear()
+	compose.begin_hold()
+	for i in 4:
+		compose.step(0.35)
+	compose.step(0.35)
+	assert_eq([fake.played, compose.locked], [["beep_s", "beep_s", "beep_s", "beep_s"], true], "a full hold beeps every 0.3 s and the last beep does not repeat at the end")
+	message.popup.step(1.0)
+	assert_eq([fake.played, fake.closed], [["beep_s", "beep_s", "beep_s", "beep_s", "chime", "pulse"], 3], "the sent message chimes once, then the first ring pulses; no other sound")
+
+	# The send effect: one pulse for every ring.
+	fake.played.clear()
+	for i in 12:
+		antenna._step_broadcast(0.25)
+	assert_eq([_count_of(fake.played, "pulse"), fake.played.size()], [antenna.rings_spawned - 1, antenna.rings_spawned - 1], "every later ring pulses once and nothing else sounds")
+	fake.queue_free()
+	await _free_play(play)
+
+
+func _test_sound_without_audio() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var transmitter: Node2D = room.get_node("Transmitter")
+	var antenna: Node2D = room.get_node("Antenna")
+	var message: Node2D = room.get_node("Message")
+	var display: Node2D = room.get_node("NavDisplay")
+	play.get_node("AudioManager").remove_from_group("audio")
+	antenna.interact()
+	message.interact()
+	display.interact()
+	assert_eq([get_first_node_in_group("audio") == null, antenna.popup == null, message.popup == null], [true, true, true], "without an AudioManager a locked panel and the display still work")
+	_solve_transmitter(transmitter)
+	_solve_antenna(antenna)
+	_solve_message(message)
+	assert_eq([transmitter.is_solved, antenna.is_solved, message.is_solved, antenna.is_broadcasting()], [true, true, true, true], "without an AudioManager all three puzzles and the send effect run to the end")
+	var loose := Node.new()
+	SFX.play(loose, "click")
+	SFX.play(null, "click")
+	SFX.panel_opened(loose)
+	SFX.panel_closed(null)
+	assert_eq([SFX.audio_of(loose) == null, SFX.audio_of(null) == null], [true, true], "the helper does nothing for a node outside the tree or a missing node")
+	loose.free()
+	await _free_play(play)
+
+
+func _test_cc4_source() -> void:
+	var sfx_src: String = FileAccess.get_file_as_string(SFX_SCRIPT_PATH)
+	var sounds: Dictionary = {}
+	for script_name in ["wires", "wave", "compose", "panel", "nav_display", "antenna"]:
+		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s_command_center.gd" % script_name)
+		sounds[script_name] = text.count("SFX.play(") + text.count("SFX.panel_")
+	assert_eq(sounds, {"wires": 3, "wave": 2, "compose": 5, "panel": 3, "nav_display": 1, "antenna": 1}, "each script plays its sounds through the helper at the places the room needs")
+	var extra := 0
+	for script_name in ["player", "wiring"]:
+		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s_command_center.gd" % script_name)
+		if text.contains("SFX."):
+			extra += 1
+	assert_eq(extra, 0, "the player and the wiring keep their own sounds and do not use the helper")
+	assert_eq([sfx_src.count("static func "), sfx_src.contains("class_name "), sfx_src.contains("res://assets/")], [4, false, false], "the helper is four static functions, no class_name, no sound file")
 
 func _test_mission() -> void:
 	var m: Node = MISSION_SCRIPT.new()

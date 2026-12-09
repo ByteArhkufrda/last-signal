@@ -11,6 +11,7 @@ extends Node2D
 const PLAYER_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/player_command_center.tscn")
 const MISSION_SCRIPT: Script = preload("res://scripts/levels/rooms/command_center/mission_command_center.gd")
 const WIRING_SCRIPT: Script = preload("res://scripts/levels/rooms/command_center/wiring_command_center.gd")
+const AUDIO_SCRIPT: Script = preload("res://scripts/audio/audio_manager.gd")
 const HUD_SCENE: PackedScene = preload("res://scenes/ui/hud.tscn")
 const ROOM_SCENE := "res://scenes/levels/rooms/command_center/command_center.tscn"
 
@@ -33,6 +34,17 @@ func _ready() -> void:
 	player.name = "Player"
 	add_child(player)
 	player.position = room.spawn_world()
+	# The AudioManager comes before the HUD, the mission and the wiring: the
+	# popups and the wiring look for group "audio" when they play a sound.
+	# The AudioManager joins the group in its own _ready. A scene that
+	# already has one keeps it: there is never a second one.
+	var audio: Node = get_tree().get_first_node_in_group("audio")
+	if audio == null:
+		audio = AUDIO_SCRIPT.new()
+		audio.name = "AudioManager"
+		add_child(audio)
+	if audio.has_method("start_ambient"):
+		audio.start_ambient()
 	# The HUD comes BEFORE the mission and the wiring: messages, the
 	# objective line and the interaction prompt need it. Its scene root is
 	# in group "hud".

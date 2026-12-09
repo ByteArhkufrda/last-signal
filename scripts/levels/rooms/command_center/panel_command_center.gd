@@ -23,6 +23,10 @@ extends Node2D
 ## Closing the popup without solving gives a fresh puzzle next time; solving
 ## is final.
 ##
+## Sound (cc4, sfx_command_center.gd): a locked panel says error, an opened
+## popup calls puzzle_panel_opened and a closed one puzzle_panel_closed. The
+## chime for a solved puzzle comes from the room's wiring, not from here.
+##
 ## Look (cc3): the object is drawn by the child "Look"
 ## (look_command_center.gd, kind = `look_kind`), and a puzzle panel shows one
 ## of three states, from get_state():
@@ -38,6 +42,7 @@ signal solved
 signal interacted(node: Node2D)
 
 const POPUP_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/popup_command_center.tscn")
+const SFX: GDScript = preload("res://scripts/levels/rooms/command_center/sfx_command_center.gd")
 const LOOK_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/look_command_center.gd")
 const STATE_LOCKED := 0
 const STATE_READY := 1
@@ -155,9 +160,13 @@ func open_puzzle() -> bool:
 		return false
 	if not is_unlocked():
 		_say(locked_text)
+		SFX.play(self, SFX.SOUND_ERROR)
 		return false
 	_ensure_popup()
-	return popup.open(popup_title)
+	var opened: bool = popup.open(popup_title)
+	if opened:
+		SFX.panel_opened(self)
+	return opened
 
 
 func set_highlighted(highlighted: bool) -> void:
@@ -241,6 +250,7 @@ func _ensure_popup() -> void:
 	puzzle.completed.connect(func() -> void: popup.solve())
 	popup.progress_reset.connect(func() -> void: puzzle.reset())
 	popup.solved.connect(_on_popup_solved)
+	popup.closed.connect(func() -> void: SFX.panel_closed(self))
 
 
 func _on_popup_solved() -> void:

@@ -21,6 +21,8 @@ extends Control
 signal changed
 signal completed
 
+const SFX: GDScript = preload("res://scripts/levels/rooms/command_center/sfx_command_center.gd")
+
 const KNOB_COUNT := 2
 ## Number of steps of each slider: frequency (1..7 waves) and amplitude
 ## (1..7 height steps).
@@ -177,14 +179,18 @@ func set_value(knob: int, step: int) -> bool:
 	if locked or knob < 0 or knob >= KNOB_COUNT:
 		return false
 	var levels: int = KNOB_LEVELS[knob]
+	var before: int = values[knob]
 	values[knob] = clampi(step, 0, levels - 1)
 	changed.emit()
 	if is_solved():
 		locked = true
+		SFX.play(self, SFX.SOUND_BEEP)
 		_refresh_status()
 		queue_redraw()
 		completed.emit()
 		return true
+	if values[knob] != before:
+		SFX.play(self, SFX.SOUND_CLICK)
 	_refresh_status()
 	queue_redraw()
 	return true

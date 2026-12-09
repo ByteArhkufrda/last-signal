@@ -110,3 +110,4 @@ func _spawn_ring() -> void:
 	ring.position = RING_ORIGIN
 	add_child(ring)
 	rings_spawned += 1
+	SFX.play(self, SFX.SOUND_PULSE)

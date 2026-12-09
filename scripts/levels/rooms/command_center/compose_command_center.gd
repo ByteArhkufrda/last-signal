@@ -27,12 +27,16 @@ signal changed
 signal wrong_picked(row: int, slot: int)
 signal completed
 
+const SFX: GDScript = preload("res://scripts/levels/rooms/command_center/sfx_command_center.gd")
+
 const ROW_COUNT := 3
 const OPTION_COUNT := 3
 ## Index of the send button in the cursor order (rows are 0..2).
 const SEND_STOP := 3
 ## How long the send button must be held (seconds).
 const HOLD_TIME := 1.5
+## While the send button is held, a beep sounds this often (seconds).
+const HOLD_BEEP_TIME := 0.3
 ## What a mark in `marks` can be.
 const MARK_NONE := 0
 const MARK_WRONG := 1
@@ -103,6 +107,8 @@ var option_cursor: Array[int] = [0, 0, 0]
 ## Seconds the send button has been held; `holding` says it is held now.
 var hold_time: float = 0.0
 var holding: bool = false
+## How many hold beeps have sounded in the current hold.
+var hold_beeps: int = 0
 ## Set when the message is sent: input is ignored until reset().
 var locked: bool = false
 var status_text: String = ""
@@ -269,8 +275,10 @@ func choose(row: int, slot: int) -> bool:
 	_refresh_rows()
 	changed.emit()
 	if right:
+		SFX.play(self, SFX.SOUND_BLIP)
 		_set_status(READY_TEXT if is_ready() else START_TEXT)
 	else:
+		SFX.play(self, SFX.SOUND_ERROR)
 		_set_status(WRONG_TEXT)
 		wrong_picked.emit(row, slot)
 	queue_redraw()
@@ -281,6 +289,7 @@ func choose(row: int, slot: int) -> bool:
 func handle_direction(direction: Vector2i) -> void:
 	if locked:
 		return
+	var before: Array = [cursor, option_cursor[0], option_cursor[1], option_cursor[2]]
 	if direction == Vector2i.UP:
 		cursor = maxi(0, cursor - 1)
 	elif direction == Vector2i.DOWN:
@@ -289,6 +298,8 @@ func handle_direction(direction: Vector2i) -> void:
 		option_cursor[cursor] = maxi(0, option_cursor[cursor] - 1)
 	elif direction == Vector2i.RIGHT and cursor < SEND_STOP:
 		option_cursor[cursor] = mini(OPTION_COUNT - 1, option_cursor[cursor] + 1)
+	if before != [cursor, option_cursor[0], option_cursor[1], option_cursor[2]]:
+		SFX.play(self, SFX.SOUND_CLICK)
 	queue_redraw()
 
 
@@ -320,6 +331,7 @@ func begin_hold() -> bool:
 		return false
 	holding = true
 	hold_time = 0.0
+	hold_beeps = 0
 	_set_status(HOLD_TEXT)
 	queue_redraw()
 	return true
@@ -331,6 +343,8 @@ func end_hold() -> void:
 		return
 	holding = false
 	hold_time = 0.0
+	hold_beeps = 0
+	SFX.play(self, SFX.SOUND_CLICK)
 	_set_status(READY_TEXT)
 	queue_redraw()
 
@@ -341,6 +355,10 @@ func step(delta: float) -> void:
 		hold_time += delta
 		if hold_time >= HOLD_TIME:
 			_finish_send()
+		else:
+			while hold_beeps < int(hold_time / HOLD_BEEP_TIME):
+				hold_beeps += 1
+				SFX.play(self, SFX.SOUND_BEEP)
 		queue_redraw()
 
 
