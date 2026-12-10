@@ -44,6 +44,8 @@ const SFX_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/sfx_command_
 const PANEL_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/panel_command_center.gd"
 const WAVE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/wave_command_center.gd")
 const COMPOSE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/compose_command_center.gd")
+const NAV_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/nav_display_command_center.gd")
+const MESSAGE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/message_command_center.gd")
 const MISSION_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/mission_command_center.gd")
 const WAVE_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/wave_command_center.gd"
 const STYLE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/style_command_center.gd")
@@ -174,6 +176,7 @@ func _run() -> void:
 	await _test_pause_menu()
 	await _test_flow()
 	await _test_chain()
+	await _test_nav_code()
 	await _test_looks()
 	await _test_states()
 	await _test_prompt()
@@ -883,7 +886,7 @@ func _new_compose() -> Control:
 	return compose
 
 
-## The place (0..2) of ending `option` (0 = right) in the order of `row`.
+## The place of ending `option` (0 = right) in the order of `row`.
 func _slot_of(compose: Control, row: int, option: int) -> int:
 	return (compose.orders[row] as Array).find(option)
 
@@ -892,6 +895,16 @@ func _slot_of(compose: Control, row: int, option: int) -> int:
 func _fill_right(compose: Control) -> void:
 	for row in compose.ROW_COUNT:
 		compose.choose(row, compose.right_slot(row))
+
+
+## Sends the message the way the player has to: two tries are cut by noise
+## (a 1.5 s hold always reaches the cut), the third goes through.
+func _send_all(compose: Control) -> void:
+	for i in compose.ATTEMPTS - 1:
+		compose.begin_hold()
+		compose.step(compose.HOLD_TIME)
+	compose.begin_hold()
+	compose.step(compose.HOLD_TIME + 0.2)
 
 
 func _key_event(pressed: bool) -> InputEventAction:
@@ -903,75 +916,175 @@ func _key_event(pressed: bool) -> InputEventAction:
 
 func _test_compose() -> void:
 	var compose: Control = _new_compose()
-	await process_frame
-	var bad := 0
-	var unsolved := 0
-	var right_slots := {}
+	var nav: Node2D = NAV_SCRIPT.new()
+	# Many seeds and many display codes: the layout is always legal, the
+	# display's code is always the right ending of the position row, the
+	# wrong codes are wrong, and the message can always be sent.
+	var bad_layouts := 0
+	var never_sent := 0
+	var code_gaps := 0
+	var wrong_gaps := 0
+	var shape_gaps := 0
+	var zero_gaps := 0
+	var places: Array = [{}, {}, {}]
 	for seed_value in range(1, COMPOSE_SEEDS + 1):
+		var code: String = nav.roll(seed_value)
+		compose.set_sector_code(code)
 		compose.reset(seed_value)
 		if not compose.is_valid_layout():
-			bad += 1
-		right_slots[compose.right_slot(0)] = true
+			bad_layouts += 1
+		for row in compose.ROW_COUNT:
+			places[row][compose.right_slot(row)] = true
+		var options: Array = compose.option_lists[compose.COORD_ROW]
+		if options.size() != 4 or str(options[0]) != code:
+			code_gaps += 1
+		for i in options.size():
+			for j in range(i + 1, options.size()):
+				if options[i] == options[j]:
+					wrong_gaps += 1
+		for k in range(1, options.size()):
+			var wrong_text: String = str(options[k])
+			var diff := 0
+			if wrong_text.length() != code.length() or wrong_text.find("-") != code.find("-"):
+				shape_gaps += 1
+			else:
+				for p in code.length():
+					if wrong_text[p] != code[p]:
+						diff += 1
+				if diff < 1 or diff > 2:
+					shape_gaps += 1
+			if wrong_text.begins_with("۰") or wrong_text.contains("-۰"):
+				zero_gaps += 1
 		var done: Array = []
 		compose.completed.connect(func() -> void: done.append(1), CONNECT_ONE_SHOT)
 		_fill_right(compose)
-		compose.begin_hold()
-		compose.step(compose.HOLD_TIME)
+		_send_all(compose)
 		if not compose.is_ready() or not compose.locked or done.size() != 1:
-			unsolved += 1
-	assert_eq(bad, 0, "%d seeds: every row offers its three endings once and nothing is chosen" % COMPOSE_SEEDS)
-	assert_eq(unsolved, 0, "%d seeds: the right endings plus a held send button always solve it, once" % COMPOSE_SEEDS)
-	assert_eq(right_slots.size(), 3, "the right ending of a row is found at every place across the seeds")
-	assert_eq([compose.HOLD_TIME, compose.ROW_COUNT, compose.OPTION_COUNT], [1.5, 3, 3], "three sentences with three endings, and the send button is held 1.5 seconds")
-	# A fresh puzzle.
+			never_sent += 1
+	assert_eq([bad_layouts, never_sent], [0, 0], "every seed gives a legal layout and the message can be sent with it")
+	assert_eq([code_gaps, wrong_gaps], [0, 0], "the display's code is always the right ending of the position row, with three different wrong codes beside it")
+	assert_eq([shape_gaps, zero_gaps], [0, 0], "a wrong code differs from the right one by one digit or by two swapped digits, never starts a number with zero")
+	assert_eq([places[0].size() > 1, places[1].size() > 1, places[2].size() > 1], [true, true, true], "the right ending of every row moves around between seeds")
+	compose.set_sector_code("")
 	compose.reset(7)
-	assert_eq([compose.rows_done(), compose.is_ready(), compose.cursor, compose.holding, compose.locked, compose.status_text], [0, false, 0, false, false, compose.START_TEXT], "a fresh puzzle has every blank empty and nothing held")
-	assert_eq([compose.row_text(0), _ints(compose.option_cursor)], ["%s %s" % [compose.ROWS[0]["start"], compose.BLANK_TEXT], [0, 0, 0]], "a blank sentence shows its start and the blank mark")
-	assert_eq([compose.choose(5, 0), compose.choose(0, 3), compose.choose(0, -1)], [false, false, false], "rows and places that do not exist are refused")
-	# A wrong ending turns red and stays red.
+	assert_eq([compose.sector_code, compose.option_text(1, 0), compose.is_valid_layout()], [compose.DEFAULT_CODE, compose.DEFAULT_CODE, true], "with no display the message uses its fixed default code and stays solvable")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var code_trouble := 0
+	for sample in ["۴۷-۱۳", "۱۱-۱۱", "۹۹-۹۸", "۲۰-۰۲", "۱۰-۱۰"]:
+		var wrongs: Array[String] = compose.wrong_codes(sample, rng)
+		if wrongs.size() != 3 or wrongs.has(sample) or wrongs[0] == wrongs[1] or wrongs[0] == wrongs[2] or wrongs[1] == wrongs[2]:
+			code_trouble += 1
+	assert_eq(code_trouble, 0, "three different wrong codes are made for any code, even one with repeated digits")
+	compose.set_sector_code("۵۵-۲۲")
+	assert_eq([compose.option_text(1, 0), compose.rows_done(), compose.is_valid_layout()], ["۵۵-۲۲", 0, true], "a new display code gives a fresh puzzle that holds it")
+	assert_eq([compose.HOLD_TIME, compose.ROW_COUNT, compose.ROW_OPTION_COUNTS, compose.ATTEMPTS, compose.CUT_MIN, compose.CUT_MAX], [1.5, 3, [3, 4, 3], 3, 0.4, 0.8], "three sentences (three, four and three endings), a 1.5 s hold, three tries")
+
+	# The sentences, in the order of the story.
+	compose.set_sector_code("")
+	compose.reset(7)
+	assert_eq([compose.rows_done(), compose.is_ready(), compose.cursor, compose.holding, compose.locked, compose.attempt, compose.status_text], [0, false, 0, false, false, 0, compose.START_TEXT], "a fresh puzzle has every blank empty and nothing held")
+	assert_eq([compose.row_text(0), compose.row_text(1), compose.row_text(2)], ["سفینه ____.", "موقعیت ما: ____", "لطفاً یه ____ بفرستید."], "the blank sentences: the ship, the position, the request")
+	assert_eq([compose.option_text(0, 0), compose.option_text(2, 0)], ["به‌شدت آسیب دیده", "تیم نجات"], "the right endings are a badly damaged ship and a rescue team")
+	assert_eq([compose.choose(5, 0), compose.choose(0, 3), compose.choose(0, -1), compose.choose(1, 4)], [false, false, false, false], "rows and places that do not exist are refused")
 	var wrong_events: Array = []
 	var sent: Array = []
+	var cut_events: Array = []
 	compose.wrong_picked.connect(func(row: int, slot: int) -> void: wrong_events.append([row, slot]))
 	compose.completed.connect(func() -> void: sent.append(1))
+	compose.attempt_cut.connect(func(number: int) -> void: cut_events.append(number))
 	var wrong_slot: int = _slot_of(compose, 0, 1)
 	assert_eq([compose.choose(0, wrong_slot), compose.mark_at(0, wrong_slot), compose.row_done(0), compose.status_text], [false, compose.MARK_WRONG, false, compose.WRONG_TEXT], "a wrong ending turns red, the sentence stays blank and it says so")
 	assert_eq([wrong_events, compose.choose(0, wrong_slot), wrong_events.size()], [[[0, wrong_slot]], false, 1], "a red ending cannot be chosen again and says nothing twice")
-	assert_eq(compose.row_text(0), "%s %s" % [compose.ROWS[0]["start"], compose.BLANK_TEXT], "a wrong ending never fills the blank")
-	# The right ending fills the blank and closes the row.
+	assert_eq(compose.row_text(0), "سفینه ____.", "a wrong ending never fills the blank")
 	var right_slot: int = compose.right_slot(0)
 	assert_eq([compose.choose(0, right_slot), compose.mark_at(0, right_slot), compose.row_done(0), compose.rows_done()], [true, compose.MARK_RIGHT, true, 1], "the right ending turns green and closes the sentence")
-	assert_eq(compose.row_text(0), "%s %s" % [compose.ROWS[0]["start"], compose.option_text(0, 0)], "the blank shows the right ending")
+	assert_eq(compose.row_text(0), "سفینه به‌شدت آسیب دیده.", "the blank shows the right ending")
 	var other_slot: int = _slot_of(compose, 0, 2)
 	assert_eq([compose.choose(0, other_slot), compose.mark_at(0, other_slot)], [false, compose.MARK_NONE], "a finished sentence takes no more choices")
-	# The send button waits until all three sentences are right.
+	var wrong_code_slot: int = _slot_of(compose, 1, 1)
+	assert_eq([compose.choose(1, wrong_code_slot), compose.status_text, compose.row_done(1), compose.mark_at(1, wrong_code_slot)], [false, "با نمایشگر ناوبری نمی‌خونه", false, compose.MARK_WRONG], "a wrong coordinate says it does not match the navigation display")
 	assert_eq([compose.is_ready(), compose.begin_hold(), compose.holding, compose.cursor, compose.status_text], [false, false, false, compose.SEND_STOP, compose.NOT_READY_TEXT], "the send button does nothing while a sentence is not right")
 	compose.choose(1, compose.right_slot(1))
 	compose.choose(2, _slot_of(compose, 2, 1))
+	assert_eq(compose.status_text, compose.WRONG_TEXT, "a wrong request says the ordinary wrong text")
 	compose.choose(2, compose.right_slot(2))
-	assert_eq([compose.is_ready(), compose.status_text, compose.rows_done()], [true, compose.READY_TEXT, 3], "three right sentences wake the send button (wrong tries on the way do not matter)")
-	# Holding: the bar fills, letting go early empties it.
-	assert_eq([compose.begin_hold(), compose.holding], [true, true], "the ready send button can be held")
-	compose.step(compose.HOLD_TIME * 0.5)
-	assert_true(compose.holding and absf(compose.hold_time - compose.HOLD_TIME * 0.5) < 0.001, "the bar fills while the button is held")
+	assert_eq([compose.is_ready(), compose.status_text, compose.rows_done()], [true, "تلاش ۱ از ۳ — ارسال رو نگه دار", 3], "three right sentences wake the send button and say which try is next (wrong tries on the way do not matter)")
+
+	# The send button: three tries, the first two are cut by noise.
+	assert_eq([compose.begin_hold(), compose.holding, compose.status_text], [true, true, "تلاش ۱ از ۳ — نگه دار…"], "the ready send button can be held, the status shows the try")
+	compose.step(0.5)
+	assert_true(compose.holding and absf(compose.hold_time - 0.5) < 0.001, "the bar fills while the button is held")
 	compose.end_hold()
-	assert_eq([compose.holding, compose.hold_time, compose.status_text], [false, 0.0, compose.READY_TEXT], "letting go early empties the bar")
+	assert_eq([compose.holding, compose.hold_time, compose.attempt, compose.status_text], [false, 0.0, 0, "تلاش ۱ از ۳ — ارسال رو نگه دار"], "letting go early empties the bar and does not count as a try")
 	compose.step(compose.HOLD_TIME * 2.0)
-	assert_eq([sent.size(), compose.locked], [0, false], "nothing is sent after a release")
+	assert_eq([sent.size(), compose.locked, cut_events.size()], [0, false, 0], "nothing is sent or cut after a release")
+	compose.cuts[0] = 0.45
+	compose.cuts[1] = 0.45
 	compose.begin_hold()
-	compose.step(compose.HOLD_TIME - 0.01)
-	assert_eq([sent.size(), compose.locked, compose.holding], [0, false, true], "a bar that is almost full has sent nothing yet")
-	compose.step(0.02)
-	assert_eq([sent.size(), compose.locked, compose.holding, compose.status_text], [1, true, false, compose.SENT_TEXT], "the full bar sends the message once and locks the puzzle")
+	compose.step(compose.HOLD_TIME)
+	assert_eq([compose.attempt, compose.holding, compose.hold_time, compose.status_text, cut_events, sent.size(), compose.locked], [1, false, 0.0, compose.CUT_TEXT, [0], 0, false], "the first try is cut by noise: the bar empties, it says so and nothing is sent")
+	assert_eq([compose.begin_hold(), compose.hold_time, compose.attempt_text(), compose.status_text], [true, 0.0, "تلاش ۲ از ۳", "تلاش ۲ از ۳ — نگه دار…"], "the next try starts from zero and shows its number")
+	compose.step(compose.HOLD_TIME)
+	assert_eq([compose.attempt, cut_events, sent.size(), compose.locked, compose.status_text], [2, [0, 1], 0, false, compose.CUT_TEXT], "the second try is cut too, still without a penalty")
+	compose.begin_hold()
+	compose.step(compose.HOLD_TIME - 0.1)
+	assert_eq([sent.size(), compose.locked, compose.holding, compose.attempt_text()], [0, false, true, "تلاش ۳ از ۳"], "the third try is not cut: an almost full bar has sent nothing yet")
+	compose.step(0.3)
+	assert_eq([sent.size(), compose.locked, compose.holding, compose.status_text, compose.attempt, cut_events.size()], [1, true, false, compose.SENT_TEXT, 2, 2], "the full bar of the third try sends the message once and locks the puzzle")
+	var lines: PackedStringArray = compose.message_text().split("\n")
 	var expected := ""
 	for row in compose.ROW_COUNT:
-		expected += "%s %s" % [compose.ROWS[row]["start"], (compose.ROWS[row]["options"] as Array)[0]] + ("\n" if row < compose.ROW_COUNT - 1 else "")
-	assert_eq(compose.message_text(), expected, "the sent message is the three right sentences, one per line")
+		expected += "%s %s%s" % [compose.ROWS[row]["start"], compose.option_text(row, 0), compose.ROWS[row]["tail"]] + ("\n" if row < compose.ROW_COUNT - 1 else "")
+	assert_eq([compose.message_text(), lines.size(), lines[0].begins_with("سفینه"), lines[1], lines[2].begins_with("لطفاً")], [expected, 3, true, "موقعیت ما: %s" % compose.option_text(1, 0), true], "the sent message is the three right sentences, one per line: ship, position, request")
 	var frozen: String = str(compose.marks) + str(compose.option_cursor)
 	compose.handle_direction(Vector2i.RIGHT)
 	compose.activate()
 	assert_eq([compose.choose(0, 0), compose.begin_hold(), str(compose.marks) + str(compose.option_cursor) == frozen, sent.size()], [false, false, true, 1], "a sent message ignores every further input")
-	# Keyboard.
+
+	# The noise cuts at a point between 40% and 80% of the bar.
+	var bad_cuts := 0
+	var cut_points := {}
+	for seed_value in range(1, COMPOSE_SEEDS + 1):
+		compose.reset(seed_value)
+		_fill_right(compose)
+		var drawn: float = compose.cuts[0]
+		cut_points[int(drawn * 100.0)] = true
+		compose.begin_hold()
+		var before := 0.0
+		var guard := 0
+		while compose.holding and guard < 30:
+			before = compose.hold_time
+			compose.step(0.1)
+			guard += 1
+		if compose.attempt != 1 or drawn < compose.CUT_MIN or drawn > compose.CUT_MAX or before / compose.HOLD_TIME >= drawn or (before + 0.1) / compose.HOLD_TIME < drawn - 0.0001:
+			bad_cuts += 1
+	assert_eq(bad_cuts, 0, "the first try is cut when the bar passes its cut point, and that point is always between 40% and 80%")
+	assert_true(cut_points.size() > 1, "the cut point is different from seed to seed")
+
+	# The AI's warning blinks in the status line while the button is held.
 	compose.reset(7)
+	_fill_right(compose)
+	compose.cuts[0] = 0.99
+	compose.step(2.0)
+	assert_eq([compose.warn_count, compose.warn_visible], [0, false], "nothing blinks while the button is not held")
+	compose.begin_hold()
+	compose.step(0.35)
+	assert_eq([compose.warn_visible, compose.status_text, compose.warn_count, compose.holding], [true, "اگه می‌خوای انسان‌ها در امان بمونن، پیام رو نفرست.", 1, true], "after a moment the AI's warning shows in the status line; holding on is the player's choice")
+	assert_true([STYLE_SCRIPT.RED, STYLE_SCRIPT.AMBER, Color.WHITE].has(compose.status_color), "the warning glitches between red, amber and white")
+	compose.step(0.25)
+	assert_eq([compose.warn_visible, compose.status_text], [false, "تلاش ۱ از ۳ — نگه دار…"], "between two warnings the line shows the try again")
+	compose.step(0.15)
+	assert_eq([compose.warn_visible, compose.warn_count], [true, 2], "the warning comes back")
+	compose.step(0.65)
+	assert_eq([compose.warn_count, compose.attempt, compose.holding], [3, 0, true], "the warning blinks once every half second (three times in 1.4 seconds) and is no attempt")
+	compose.end_hold()
+	assert_eq([compose.warn_visible, compose.status_text], [false, "تلاش ۱ از ۳ — ارسال رو نگه دار"], "letting go stops the warning")
+
+	# The keyboard.
+	compose.reset(7)
+	compose.cuts[0] = 0.45
+	compose.cuts[1] = 0.45
 	compose.handle_direction(Vector2i.DOWN)
 	assert_eq(compose.cursor, 1, "down moves to the next sentence")
 	for i in 5:
@@ -982,6 +1095,10 @@ func _test_compose() -> void:
 	assert_eq(_ints(compose.option_cursor), [0, 0, 0], "left and right do nothing on the send button")
 	compose.handle_direction(Vector2i.UP)
 	assert_eq(compose.cursor, compose.SEND_STOP - 1, "up leaves the send button")
+	compose.cursor = 1
+	for i in 6:
+		compose.handle_direction(Vector2i.RIGHT)
+	assert_eq(compose.option_cursor[1], 3, "the position row has four endings: right stops at the fourth")
 	compose.cursor = 0
 	compose.handle_direction(Vector2i.UP)
 	assert_eq(compose.cursor, 0, "up on the first sentence stays on it")
@@ -1004,13 +1121,20 @@ func _test_compose() -> void:
 	assert_eq(compose.holding, true, "Enter or Space pressed on the send button starts holding")
 	compose.step(0.4)
 	compose._gui_input(_key_event(false))
-	assert_eq([compose.holding, compose.hold_time], [false, 0.0], "the key released lets go")
+	assert_eq([compose.holding, compose.hold_time, compose.attempt], [false, 0.0, 0], "the key released lets go")
+	for i in compose.ATTEMPTS - 1:
+		compose._gui_input(_key_event(true))
+		compose.step(compose.HOLD_TIME)
+	assert_eq([compose.attempt, compose.locked], [2, false], "the key held twice for the whole time is cut twice")
 	compose._gui_input(_key_event(true))
-	compose.step(compose.HOLD_TIME)
-	assert_eq(compose.locked, true, "the key held on the send button for the whole time sends the message")
-	# Mouse.
+	compose.step(compose.HOLD_TIME + 0.2)
+	assert_eq(compose.locked, true, "the key held on the send button for the whole third try sends the message")
+
+	# The mouse.
 	compose.reset(7)
-	assert_eq([compose.option_at(compose.option_rect(1, 2).get_center()), compose.option_at(Vector2(1, 1))], [Vector2i(1, 2), Vector2i(-1, -1)], "a point maps to its ending or to nothing")
+	compose.cuts[0] = 0.45
+	compose.cuts[1] = 0.45
+	assert_eq([compose.option_at(compose.option_rect(1, 2).get_center()), compose.option_at(compose.option_rect(1, 3).get_center()), compose.option_at(Vector2(1, 1))], [Vector2i(1, 2), Vector2i(1, 3), Vector2i(-1, -1)], "a point maps to its ending or to nothing (the position row has four)")
 	var wrong_click: int = _slot_of(compose, 0, 1)
 	_mouse_button(compose, compose.option_rect(0, wrong_click).get_center(), true)
 	_mouse_button(compose, compose.option_rect(0, wrong_click).get_center(), false)
@@ -1022,14 +1146,19 @@ func _test_compose() -> void:
 	_mouse_button(compose, compose.send_rect().get_center(), true)
 	compose.step(0.5)
 	_mouse_button(compose, Vector2(1, 1), false)
-	assert_eq([compose.holding, compose.hold_time], [false, 0.0], "a mouse release anywhere lets go of the send button")
+	assert_eq([compose.holding, compose.hold_time, compose.attempt], [false, 0.0, 0], "a mouse release anywhere lets go of the send button")
+	for i in compose.ATTEMPTS - 1:
+		_mouse_button(compose, compose.send_rect().get_center(), true)
+		compose.step(compose.HOLD_TIME)
+	assert_eq([compose.attempt, compose.locked], [2, false], "the mouse held twice for the whole time is cut twice")
 	_mouse_button(compose, compose.send_rect().get_center(), true)
-	compose.step(compose.HOLD_TIME)
-	assert_eq(compose.locked, true, "the mouse held on the send button for the whole time sends the message")
+	compose.step(compose.HOLD_TIME + 0.2)
+	assert_eq(compose.locked, true, "the mouse held on the send button for the whole third try sends the message")
 	compose.reset(3)
 	_mouse_button(compose, compose.send_rect().get_center(), true)
 	assert_eq([compose.locked, compose.holding, compose.status_text, compose.is_valid_layout()], [false, false, compose.NOT_READY_TEXT, true], "a reset unlocks it and a click on the send button too early only says so")
 	_mouse_button(compose, compose.send_rect().get_center(), false)
+
 	# Words: the technician talks like a person, in short sentences.
 	var forbidden_hits := 0
 	var longest := 0
@@ -1039,19 +1168,23 @@ func _test_compose() -> void:
 		for ending in row["options"]:
 			texts.append(str(ending))
 			longest = maxi(longest, (str(row["start"]) + " " + str(ending)).length())
+	for line in lines:
+		longest = maxi(longest, line.length())
 	for text in texts:
 		for word in FORBIDDEN_WORDS:
 			if str(text).contains(word):
 				forbidden_hits += 1
 	assert_eq(forbidden_hits, 0, "the note and the sentences use no office, technical or robot words")
 	assert_true(longest <= MAX_SENTENCE_LENGTH, "every sentence stays short (%d letters at most)" % MAX_SENTENCE_LENGTH)
+	assert_eq(compose.NOTE_TEXT, "فقط همین‌ها یادمه: سفینه خراب شده، نمی‌دونم کجاییم، یکی باید بیاد. مختصات رو نمایشگر ناوبری نشون می‌ده.", "the technician's note says what he remembers and where the coordinates are")
 	var labels: Array = compose.find_children("*", "Label", true, false)
 	var rtl := 0
 	for l in labels:
 		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
 			rtl += 1
-	assert_eq([labels.size(), rtl], [16, 16], "the message puzzle's labels (note, three sentences, nine endings, send, status, hint) are explicit RTL")
+	assert_eq([labels.size(), rtl], [16, 16], "the message puzzle's labels (note, three sentences, ten endings, send, status) are explicit RTL")
 	compose.queue_free()
+	nav.free()
 	await process_frame
 
 
@@ -1349,9 +1482,10 @@ func _test_chain() -> void:
 	assert_eq([message.popup == null, message.open_puzzle(), message.message, hud.message_label.text], [true, false, message.LOCKED_TEXT, message.LOCKED_TEXT], "the message console says the transmitter is not ready and opens nothing")
 	# The display only speaks.
 	display.interact()
-	assert_eq([hud.message_label.text, hud.message_label.text.contains("پیام را ارسال نکن"), hud.message_label.text.ends_with("[قطع شد]")], [display.AI_MESSAGE, true, true], "the display shows the AI's message: do not send it, cut off with [قطع شد]")
+	var shown_text: String = hud.message_label.text
+	assert_eq([shown_text, shown_text.contains(display.AI_MESSAGE), shown_text.contains("پیام را ارسال نکن"), shown_text.contains(display.AI_MESSAGE.substr(display.AI_MESSAGE.length() - 7)), shown_text.ends_with(display.sector_code)], [display.display_text(), true, true, true, true], "the display shows the AI's last message (do not send it, cut off with [قطع شد]) and the ship's position")
 	display.interact()
-	assert_eq([hud.message_label.text, mission.puzzles_solved, display.is_in_group("puzzles")], [display.AI_MESSAGE, 0, false], "the message repeats and the display counts as no puzzle")
+	assert_eq([hud.message_label.text, mission.puzzles_solved, display.is_in_group("puzzles")], [display.display_text(), 0, false], "the message repeats and the display counts as no puzzle")
 	# Puzzle 1.
 	transmitter.interact()
 	_solve_all(transmitter.wires)
@@ -1406,14 +1540,14 @@ func _test_chain() -> void:
 	message.interact()
 	assert_eq(compose.begin_hold(), false, "the send button does nothing in a fresh message puzzle")
 	_fill_right(compose)
-	compose.begin_hold()
-	compose.step(compose.HOLD_TIME)
-	assert_eq([compose.locked, message_popup.is_confirming(), message.is_solved, mission.puzzles_solved, completed.size(), sent.size()], [true, true, false, 2, 0, 0], "a held send button with the right message starts the confirmation, nothing is counted yet")
+	_send_all(compose)
+	assert_eq([compose.locked, message_popup.is_confirming(), message.is_solved, mission.puzzles_solved, completed.size(), sent.size()], [true, true, false, 2, 0, 0], "the right message sent on the third try starts the confirmation, nothing is counted yet")
 	message_popup.step(1.0)
 	assert_eq([message.is_solved, paused, play.wiring.puzzles_solved(), mission.puzzles_solved, room.message_sent], [true, false, 3, 3, true], "the third puzzle is counted and the room knows the message went out")
 	assert_eq([mission.is_complete, mission.current_stage(), completed.size(), sent.size(), objectives], [true, 3, 1, 1, ["puzzles"]], "the mission completes once, the room sends signal_sent once")
 	assert_eq(events, ["solved", "signal_sent"], "the console says solved first and signal_sent after it")
 	assert_eq([mission.current_text(), hud.objective_label.text, hud.message_label.text], ["پیام اضطراری ارسال شد!", "پیام اضطراری ارسال شد!", message.solved_message], "the HUD says the message was sent")
+	assert_eq(message.solved_message, "پیام ارسال شد! حالا فقط باید منتظر بمونیم.", "the success text is hopeful and plain: it hints at nothing")
 	assert_eq([hud.puzzles_label.text.contains("3/3"), message.get_node("Light").color, message.interact_label], [true, message.LIGHT_ON_COLOR, message.SOLVED_LABEL], "the HUD counts three puzzles and the console changes")
 	var ticks: Array = []
 	for row in mission.get_objectives():
@@ -1423,7 +1557,72 @@ func _test_chain() -> void:
 	assert_eq([message.message, message_popup.is_open, mission.puzzles_solved, completed.size()], [message.DONE_TEXT, false, 3, 1], "a sent message only says so and counts nothing again")
 	assert_eq(_count_in_subtree("win", play), 0, "the room adds no win screen of its own")
 	display.interact()
-	assert_eq(hud.message_label.text, display.AI_MESSAGE, "the display still says the same after the message")
+	assert_eq(hud.message_label.text, display.display_text(), "the display still says the same after the message")
+	await _free_play(play)
+
+
+## ---- Part 4e (cc6): the navigation display's code and the message ----------
+func _test_nav_code() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var hud: CanvasLayer = play.get_node("HUD")
+	var transmitter: Node2D = room.get_node("Transmitter")
+	var antenna: Node2D = room.get_node("Antenna")
+	var message: Node2D = room.get_node("Message")
+	var display: Node2D = room.get_node("NavDisplay")
+	var digits := "۰۱۲۳۴۵۶۷۸۹"
+	var code: String = display.sector_code
+	var shape_ok: bool = code.length() == 5 and code[2] == "-" and digits.contains(code[0]) and digits.contains(code[1]) and digits.contains(code[3]) and digits.contains(code[4]) and code[0] != "۰" and code[3] != "۰"
+	assert_true(shape_ok, "the display has a code like ۴۷-۱۳ (two numbers in Persian digits)")
+	var same_seed_gaps := 0
+	var seen := {}
+	for seed_value in range(1, 21):
+		var first: String = display.roll(seed_value)
+		if display.roll(seed_value) != first or display.sector_code != first:
+			same_seed_gaps += 1
+		seen[first] = true
+	assert_eq(same_seed_gaps, 0, "the same seed gives the same code")
+	assert_true(seen.size() > 1, "different seeds give different codes")
+	display.roll(11)
+	code = display.sector_code
+	# E shows the AI's last message, then the position on its own line.
+	display.interact()
+	var shown: String = hud.message_label.text
+	var shown_lines: PackedStringArray = shown.split("\n")
+	assert_eq([shown, shown_lines.size(), shown_lines[0], shown_lines[1], shown_lines[2]], [display.display_text(), 3, "آخرین پیام ثبت‌شده‌ی هوش مصنوعی:", display.AI_MESSAGE, "موقعیت سفینه: %s" % code], "E shows the AI's last message and, on its own line, the ship's position")
+	display.interact()
+	assert_eq([hud.message_label.text, display.is_in_group("puzzles")], [shown, false], "E again shows it again, the display is no puzzle")
+	# The message console takes the code from the display.
+	_solve_transmitter(transmitter)
+	_solve_antenna(antenna)
+	assert_eq([message.display_code(), message.NAV_NODE], [code, "NavDisplay"], "the console reads the code of its sibling NavDisplay")
+	message.interact()
+	var compose: Control = message.puzzle
+	assert_eq([compose.sector_code, compose.option_text(1, 0), compose.is_valid_layout()], [code, code, true], "the position row of the message holds the code the display shows")
+	var wrong_slot: int = _slot_of(compose, 1, 1)
+	compose.choose(1, wrong_slot)
+	assert_eq([compose.status_text, compose.option_text(1, 1) != code], ["با نمایشگر ناوبری نمی‌خونه", true], "a wrong position says it does not match the display")
+	message.popup.close()
+	var old_code: String = display.sector_code
+	var new_code: String = display.roll(99)
+	if new_code == old_code:
+		new_code = display.roll(98)
+	message.interact()
+	assert_eq([compose.sector_code, compose.option_text(1, 0), compose.is_valid_layout(), new_code != old_code], [new_code, new_code, true, true], "a new display code reaches the message the next time it opens")
+	message.popup.close()
+	# No display (the full level): the message still has a fixed code.
+	var holder := Node2D.new()
+	var bare: Node2D = MESSAGE_SCRIPT.new()
+	holder.add_child(bare)
+	var parentless: Node2D = MESSAGE_SCRIPT.new()
+	assert_eq([bare.display_code(), parentless.display_code()], ["", ""], "without a display (or without a parent) the console reports no code")
+	parentless.free()
+	var fake_nav: Node2D = NAV_SCRIPT.new()
+	fake_nav.name = "NavDisplay"
+	holder.add_child(fake_nav)
+	fake_nav.roll(5)
+	assert_eq(bare.display_code(), fake_nav.sector_code, "a sibling called NavDisplay gives its code")
+	holder.free()
 	await _free_play(play)
 
 
@@ -1454,8 +1653,7 @@ func _solve_antenna(panel: Node2D) -> void:
 func _solve_message(panel: Node2D) -> void:
 	panel.interact()
 	_fill_right(panel.puzzle)
-	panel.puzzle.begin_hold()
-	panel.puzzle.step(panel.puzzle.HOLD_TIME)
+	_send_all(panel.puzzle)
 	panel.popup.step(1.0)
 
 
@@ -1753,22 +1951,31 @@ func _test_sound_events() -> void:
 	fake.played.clear()
 	compose.choose(0, _slot_of(compose, 0, 1))
 	compose.choose(0, compose.right_slot(0))
+	compose.choose(1, _slot_of(compose, 1, 1))
 	compose.choose(1, compose.right_slot(1))
 	compose.choose(2, compose.right_slot(2))
-	assert_eq(fake.played, ["error", "blip", "blip", "blip"], "a wrong ending errors, a right one blips")
+	assert_eq(fake.played, ["error", "blip", "error", "blip", "blip"], "a wrong ending (a wrong coordinate too) errors, a right one blips")
 	fake.played.clear()
 	compose.begin_hold()
 	compose.step(0.35)
 	compose.end_hold()
-	assert_eq(fake.played, ["beep_s", "click"], "holding send beeps, letting go early clicks")
+	assert_eq([_count_of(fake.played, "beep_s"), _count_of(fake.played, "glitch"), _count_of(fake.played, "click"), fake.played.size(), fake.played.back()], [1, 1, 1, 3, "click"], "holding send beeps and the AI warning glitches once, letting go early clicks")
+	fake.played.clear()
+	compose.cuts[0] = 0.45
+	compose.cuts[1] = 0.45
+	compose.begin_hold()
+	compose.step(compose.HOLD_TIME)
+	var cut_beeps: int = _count_of(fake.played, "beep_s")
+	assert_eq([cut_beeps >= 1 and cut_beeps <= 2, _count_of(fake.played, "glitch"), fake.played.size() == cut_beeps + 2, fake.played.back(), compose.attempt], [true, 2, true, "glitch", 1], "a cut try beeps, glitches once for the warning and once for the cut")
+	compose.begin_hold()
+	compose.step(compose.HOLD_TIME)
 	fake.played.clear()
 	compose.begin_hold()
-	for i in 4:
-		compose.step(0.35)
-	compose.step(0.35)
-	assert_eq([fake.played, compose.locked], [["beep_s", "beep_s", "beep_s", "beep_s"], true], "a full hold beeps every 0.3 s and the last beep does not repeat at the end")
+	compose.step(compose.HOLD_TIME + 0.2)
+	assert_eq([compose.locked, _count_of(fake.played, "beep_s") >= 3, _count_of(fake.played, "error"), _count_of(fake.played, "click")], [true, true, 0, 0], "the third try beeps all the way and sends")
+	assert_true(_count_of(fake.played, "glitch") <= 3, "the AI warning glitches at most once every half second (three times in 1.5 seconds)")
 	message.popup.step(1.0)
-	assert_eq([fake.played, fake.closed], [["beep_s", "beep_s", "beep_s", "beep_s", "fanfare", "pulse"], 3], "the last puzzle plays the fanfare instead of the chime, then the first ring pulses; no other sound")
+	assert_eq([fake.played.slice(fake.played.size() - 2), fake.closed], [["fanfare", "pulse"], 3], "the last puzzle plays the fanfare instead of the chime, then the first ring pulses")
 
 	# The send effect: one pulse for every ring.
 	fake.played.clear()
@@ -1811,7 +2018,7 @@ func _test_cc4_source() -> void:
 	for script_name in ["wires", "wave", "compose", "panel", "nav_display", "antenna"]:
 		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s_command_center.gd" % script_name)
 		sounds[script_name] = text.count("SFX.play(") + text.count("SFX.panel_")
-	assert_eq(sounds, {"wires": 3, "wave": 3, "compose": 5, "panel": 3, "nav_display": 1, "antenna": 1}, "each script plays its sounds through the helper at the places the room needs")
+	assert_eq(sounds, {"wires": 3, "wave": 3, "compose": 7, "panel": 3, "nav_display": 1, "antenna": 1}, "each script plays its sounds through the helper at the places the room needs")
 	var extra := 0
 	for script_name in ["player", "wiring"]:
 		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s_command_center.gd" % script_name)
@@ -2124,15 +2331,15 @@ func _test_style() -> void:
 	for panel in [transmitter, antenna, message]:
 		panel._ensure_popup()
 	assert_eq([transmitter.popup.step_text, antenna.popup.step_text, message.popup.step_text], ["۱/۳", "۲/۳", "۳/۳"], "the three popups count the steps ۱/۳, ۲/۳, ۳/۳")
-	assert_eq([transmitter.popup.hint_text, antenna.popup.hint_text, message.popup.hint_text], [transmitter.wires.popup_hint, antenna.puzzle.popup_hint, message.popup.HINT_TEXT], "the cable and antenna popups show their puzzle's hint, the message popup keeps the default")
+	assert_eq([transmitter.popup.hint_text, antenna.popup.hint_text, message.popup.hint_text], [transmitter.wires.popup_hint, antenna.puzzle.popup_hint, message.puzzle.popup_hint], "the three popups show their puzzle's hint")
 	var status_lines := 0
-	for pair in [[transmitter.wires, "StatusLabel"], [antenna.puzzle, "StatusLabel"]]:
+	for pair in [[transmitter.wires, "StatusLabel"], [antenna.puzzle, "StatusLabel"], [message.puzzle, "StatusLabel"]]:
 		var found: Array = (pair[0] as Control).find_children(pair[1], "Label", true, false)
 		if found.size() == 1 and (found[0] as Label).anchor_top == 1.0 and (found[0] as Label).offset_top == -STYLE_SCRIPT.STATUS_HEIGHT:
 			status_lines += 1
-	assert_eq(status_lines, 2, "the cable and antenna puzzles each have exactly one status line at the fixed place")
+	assert_eq(status_lines, 3, "the cable, antenna and message puzzles each have exactly one status line at the fixed place")
 	var hints_in_puzzles := 0
-	for puzzle_node in [transmitter.wires, antenna.puzzle]:
+	for puzzle_node in [transmitter.wires, antenna.puzzle, message.puzzle]:
 		if (puzzle_node as Control).find_child("HintLabel", true, false) != null:
 			hints_in_puzzles += 1
 	assert_eq(hints_in_puzzles, 0, "the hint line belongs to the popup: the puzzles have none of their own")
@@ -2143,11 +2350,11 @@ func _test_cc5_source() -> void:
 	var style_src: String = FileAccess.get_file_as_string(STYLE_SCRIPT_PATH)
 	assert_eq([style_src.contains("class_name "), style_src.contains("\nvar "), style_src.contains("res://assets/"), style_src.count("static func ") >= 7], [false, false, false, true], "the style is constants and static helpers only: no class_name, no variables, no picture file")
 	var users := 0
-	for script_name in ["popup", "wires", "wave"]:
+	for script_name in ["popup", "wires", "wave", "compose", "nav_display"]:
 		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s_command_center.gd" % script_name)
 		if text.contains("style_command_center.gd"):
 			users += 1
-	assert_eq(users, 3, "the popup, the cable puzzle and the antenna puzzle use the shared style")
+	assert_eq(users, 5, "the popup, the three puzzles and the display use the shared style")
 	var wave_src: String = FileAccess.get_file_as_string(WAVE_SCRIPT_PATH)
 	var wires_src: String = FileAccess.get_file_as_string(WIRES_SCRIPT_PATH)
 	var on_top: Array = []
@@ -2156,12 +2363,6 @@ func _test_cc5_source() -> void:
 		var at: int = src.find(pair[1])
 		on_top.append(at >= 0 and at < src.find("\nfunc "))
 	assert_eq(on_top, [true, true, true, true, true], "the lock time, the bump times and the mouse tolerance are constants at the top of the files")
-	var untouched := 0
-	for script_name in ["compose", "nav_display"]:
-		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s_command_center.gd" % script_name)
-		if text.contains("style_command_center"):
-			untouched += 1
-	assert_eq(untouched, 0, "the message puzzle and the display do not use the style yet (that comes later)")
 
 
 func _test_mission() -> void:
@@ -2324,6 +2525,11 @@ func _test_module() -> void:
 			if not FileAccess.file_exists(asset_path) and not ResourceLoader.exists(asset_path):
 				missing_assets += 1
 			at = text.find("res://assets/", stop)
+	var ship_word := 0
+	for path in files:
+		if FileAccess.get_file_as_string(path).contains("کشتی"):
+			ship_word += 1
+	assert_eq(ship_word, 0, "no text of the module says «کشتی»: the ship is always «سفینه»")
 	assert_eq(other_refs, 0, "no file of the module refers to another room's folder")
 	assert_eq(class_names, 0, "no script of the module declares a global class_name")
 	assert_eq(missing_assets, 0, "every asset the module uses already exists")

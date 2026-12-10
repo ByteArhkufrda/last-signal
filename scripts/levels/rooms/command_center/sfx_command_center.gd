@@ -17,8 +17,9 @@ extends RefCounted
 ##   antenna     every step click, the lock bar full beep_s, every
 ##               interference jolt glitch
 ##   message     moving the cursor click, right ending blip, wrong ending
-##               error, holding send beep_s every HOLD_BEEP_TIME, letting go
-##               early click
+##               (a wrong coordinate too) error, holding send beep_s every
+##               HOLD_BEEP_TIME, the AI warning blinking glitch (once per
+##               WARN_PERIOD), a cut try glitch, letting go early click
 ##   locked panel error      navigation display glitch
 ##   send effect a pulse for each ring
 ##   popups      puzzle_panel_opened / puzzle_panel_closed (the hum)
