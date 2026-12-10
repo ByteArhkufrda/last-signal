@@ -1,7 +1,7 @@
 extends SceneTree
-## Command center room, cc1 to cc4: the popup base, puzzle 1 (transmitter
+## Command center room, cc1 to cc5: the popup base, puzzle 1 (transmitter
 ## repair: five cables to five sockets), puzzle 2 (antenna tuning: three
-## bars lay one wave on another), puzzle 3 (the emergency message: three
+## knobs lay one wave on another on an oscilloscope), puzzle 3 (the emergency message: three
 ## sentences to finish, then the send button is held), the four room
 ## objects (transmitter panel, antenna panel, message console, navigation
 ## display), the forced order of the puzzles, the mission's completion and
@@ -10,7 +10,9 @@ extends SceneTree
 ## hidden behind a popup; and (cc4) the room's sounds: every event plays the
 ## right AudioManager sound, once (chime for the first two puzzles, fanfare
 ## for the last), the hum only while a popup is open, and nothing breaks
-## without an AudioManager.
+## without an AudioManager; and (cc5) the shared popup style, the cable
+## puzzle's single input mode (keyboard or mouse) and the antenna's three
+## knobs, lock bar and interference.
 ## Run:
 ##   godot --headless --path . --script res://scripts/tests/test_rooms_command_center.gd
 ## Exit 0 = all checks pass.
@@ -44,6 +46,8 @@ const WAVE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center
 const COMPOSE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/compose_command_center.gd")
 const MISSION_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/mission_command_center.gd")
 const WAVE_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/wave_command_center.gd"
+const STYLE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/style_command_center.gd")
+const STYLE_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/style_command_center.gd"
 const COMPOSE_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/compose_command_center.gd"
 const POPUP_SCENE_PATH := "res://scenes/levels/rooms/command_center/popup_command_center.tscn"
 const POPUP_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/popup_command_center.gd"
@@ -62,6 +66,7 @@ const NEW_SCRIPTS := [
 	"res://scripts/levels/rooms/command_center/compose_command_center.gd",
 	"res://scripts/levels/rooms/command_center/look_command_center.gd",
 	"res://scripts/levels/rooms/command_center/sfx_command_center.gd",
+	"res://scripts/levels/rooms/command_center/style_command_center.gd",
 ]
 const SHARED_SCRIPTS := [
 	"res://scripts/levels/level_01_reassembled.gd",
@@ -72,7 +77,7 @@ const NEW_NAMES := [
 	"popup_command_center", "wires_command_center", "transmitter_command_center", "destiny_board_command_center",
 	"panel_command_center", "antenna_command_center", "message_command_center", "nav_display_command_center",
 	"wave_command_center", "compose_command_center", "look_command_center",
-	"sfx_command_center",
+	"sfx_command_center", "style_command_center",
 ]
 ## Words the technician's message must never use (office, technical or
 ## robot talk), checked in the note and in every sentence of the puzzle.
@@ -177,6 +182,13 @@ func _run() -> void:
 	await _test_sound_events()
 	await _test_sound_without_audio()
 	await _test_cc4_source()
+	await _test_wires_input_mode()
+	await _test_wires_look()
+	await _test_wave_knobs()
+	await _test_wave_lock()
+	await _test_wave_jitter()
+	await _test_style()
+	await _test_cc5_source()
 	await _test_mission()
 	await _test_board()
 	await _test_reassembled()
@@ -685,7 +697,7 @@ func _test_wires_source() -> void:
 	for l in labels:
 		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
 			rtl += 1
-	assert_eq([labels.size(), rtl], [2, 2], "the puzzle's labels are explicit RTL")
+	assert_eq([labels.size(), rtl], [1, 1], "the puzzle's one label (the status line) is explicit RTL")
 	var src: String = FileAccess.get_file_as_string(WIRES_SCRIPT_PATH)
 	var first_func: int = src.find("\nfunc ")
 	var on_top: Array = []
@@ -717,7 +729,7 @@ func _new_wave() -> Control:
 	return wave
 
 
-## Moves every slider onto its target with the keyboard only.
+## Moves every knob onto its target with the keyboard only.
 func _tune_by_keys(wave: Control) -> void:
 	for knob in wave.KNOB_COUNT:
 		var guard := 0
@@ -728,13 +740,12 @@ func _tune_by_keys(wave: Control) -> void:
 			wave.handle_direction(Vector2i.DOWN)
 
 
-## A known puzzle: target on step 3 of both sliders, both start on step 0.
+## A known puzzle: target on step 3 of all three knobs, all start on step 0.
 func _set_known_wave(wave: Control) -> void:
 	wave.reset(7)
-	wave.target[0] = 3
-	wave.target[1] = 3
-	wave.values[0] = 0
-	wave.values[1] = 0
+	for knob in wave.KNOB_COUNT:
+		wave.target[knob] = 3
+		wave.values[knob] = 0
 
 
 func _test_wave() -> void:
@@ -752,10 +763,11 @@ func _test_wave() -> void:
 		wave.completed.connect(func() -> void: done.append(1), CONNECT_ONE_SHOT)
 		for knob in wave.KNOB_COUNT:
 			wave.set_value(knob, wave.target[knob])
+		wave.step(wave.LOCK_TIME + 0.3)
 		if not wave.is_solved() or not wave.locked or done.size() != 1:
 			unsolved += 1
-	assert_eq(bad, 0, "%d seeds: every start and target is legal and no slider starts on its target" % WAVE_SEEDS)
-	assert_eq(unsolved, 0, "%d seeds: moving each slider onto its target always solves the puzzle, once" % WAVE_SEEDS)
+	assert_eq(bad, 0, "%d seeds: every start and target is legal and no knob starts on its target" % WAVE_SEEDS)
+	assert_eq(unsolved, 0, "%d seeds: moving each knob onto its target and waiting for the lock bar always solves the puzzle, once" % WAVE_SEEDS)
 	assert_true(seen_targets.size() >= 10, "different seeds give different targets")
 	wave.reset(5)
 	var first: String = str(wave.target) + str(wave.values)
@@ -767,47 +779,57 @@ func _test_wave() -> void:
 		if not wave.is_valid_layout():
 			random_bad += 1
 	assert_eq(random_bad, 0, "a random puzzle (seed 0) is valid too")
-	assert_eq([wave.KNOB_COUNT, wave.KNOB_LEVELS], [2, [7, 7]], "two sliders of seven steps each")
+	assert_eq([wave.KNOB_COUNT, wave.KNOB_LEVELS], [3, [7, 7, 7]], "three knobs of seven steps each")
 	# A fresh puzzle.
 	wave.reset(7)
-	assert_eq([wave.selected, wave.locked, wave.matched_count(), wave.is_solved()], [0, false, 0, false], "a fresh puzzle starts on the first slider, unlocked and matching nothing")
-	assert_eq(wave.status_text, "۰ از ۲ دستگیره روی موج هدفه", "the status line counts in Persian digits")
-	# Setting a slider: it stops at the ends and sends `changed`.
+	assert_eq([wave.selected, wave.locked, wave.matched_count(), wave.is_solved()], [0, false, 0, false], "a fresh puzzle starts on the first knob, unlocked and matching nothing")
+	assert_eq(wave.status_text, "۰ از ۳ دستگیره روی موج هدفه", "the status line counts in Persian digits")
+	# Setting a knob: it stops at the ends and sends `changed`.
 	_set_known_wave(wave)
 	var changes: Array = []
 	wave.changed.connect(func() -> void: changes.append(1))
 	assert_eq([wave.set_value(0, 99), wave.values[0], wave.set_value(0, -5), wave.values[0]], [true, 6, true, 0], "a step past either end stops at the end")
-	assert_eq([wave.set_value(1, 99), wave.values[1], wave.set_value(1, -5), wave.values[1]], [true, 6, true, 0], "the second slider stops at its ends too")
-	assert_eq([wave.set_value(2, 0), wave.set_value(-1, 0), wave.nudge(7, 1), changes.size()], [false, false, false, 4], "a slider that does not exist is refused and sends nothing")
+	assert_eq([wave.set_value(1, 99), wave.values[1], wave.set_value(1, -5), wave.values[1]], [true, 6, true, 0], "the second knob stops at its ends too")
+	assert_eq([wave.set_value(3, 0), wave.set_value(-1, 0), wave.nudge(7, 1), changes.size()], [false, false, false, 4], "a knob that does not exist is refused and sends nothing")
+	assert_eq([wave.set_value(2, 99), wave.values[2], wave.set_value(2, -5), wave.values[2]], [true, 6, true, 0], "the third knob stops at its ends too")
 	# The signal strength follows the distance from the target.
 	_set_known_wave(wave)
-	assert_eq([wave.distance(), wave.signal_strength()], [6, 1.0 - 6.0 / float(wave.MAX_DISTANCE)], "the strength bar starts at the distance of the start from the target")
+	assert_eq([wave.distance(), wave.signal_strength()], [9, 1.0 - 9.0 / float(wave.MAX_DISTANCE)], "the strength bar starts at the distance of the start from the target")
 	wave.set_value(0, 3)
-	assert_true(absf(wave.signal_strength() - (1.0 - 3.0 / float(wave.MAX_DISTANCE))) < 0.0001 and wave.matched_count() == 1, "a slider on its target brings the bar closer")
+	assert_true(absf(wave.signal_strength() - (1.0 - 6.0 / float(wave.MAX_DISTANCE))) < 0.0001 and wave.matched_count() == 1, "a knob on its target brings the bar closer")
 	wave.set_value(0, 6)
-	assert_true(wave.signal_strength() < 1.0 - 3.0 / float(wave.MAX_DISTANCE), "moving it away makes the bar shorter again")
+	assert_true(wave.signal_strength() < 1.0 - 6.0 / float(wave.MAX_DISTANCE), "moving it away makes the bar shorter again")
 	wave.set_value(0, 3)
 	wave.set_value(1, 3)
-	assert_eq([wave.signal_strength(), wave.locked, wave.status_text], [1.0, true, wave.DONE_TEXT], "both on the target: full bar, locked")
+	wave.set_value(2, 3)
+	assert_eq([wave.signal_strength(), wave.is_solved(), wave.locked, wave.status_text], [1.0, true, false, wave.LOCKING_TEXT], "all three on the target: full strength bar, but not locked yet")
+	wave.step(wave.LOCK_TIME + 0.3)
+	assert_eq([wave.locked, wave.status_text], [true, wave.DONE_TEXT], "the full lock bar locks the puzzle")
 	# Keyboard.
 	_set_known_wave(wave)
 	wave.handle_direction(Vector2i.UP)
-	assert_eq(wave.selected, 0, "up on the first slider stays on it")
+	assert_eq(wave.selected, 0, "up on the first knob stays on it")
 	wave.handle_direction(Vector2i.RIGHT)
-	assert_eq([wave.values[0], wave.values[1]], [1, 0], "right moves the chosen slider one step up and no other")
+	assert_eq([wave.values[0], wave.values[1], wave.values[2]], [1, 0, 0], "right moves the chosen knob one step up and no other")
 	wave.handle_direction(Vector2i.LEFT)
 	wave.handle_direction(Vector2i.LEFT)
 	assert_eq(wave.values[0], 0, "left moves it back and stops at the first step")
 	wave.handle_direction(Vector2i.DOWN)
-	wave.handle_direction(Vector2i.DOWN)
-	assert_eq(wave.selected, 1, "down moves to the second slider and stops there")
+	assert_eq(wave.selected, 1, "down moves to the second knob")
 	wave.handle_direction(Vector2i.RIGHT)
-	assert_eq([wave.values[0], wave.values[1]], [0, 1], "right now moves the second slider")
+	assert_eq([wave.values[0], wave.values[1], wave.values[2]], [0, 1, 0], "right now moves the second knob")
+	wave.handle_direction(Vector2i.DOWN)
+	wave.handle_direction(Vector2i.DOWN)
+	assert_eq(wave.selected, 2, "down stops at the third knob")
+	wave.handle_direction(Vector2i.RIGHT)
+	assert_eq([wave.values[0], wave.values[1], wave.values[2]], [0, 1, 1], "right now moves the third knob")
 	wave.reset(7)
 	var done_keys: Array = []
 	wave.completed.connect(func() -> void: done_keys.append(1))
 	_tune_by_keys(wave)
-	assert_eq([wave.is_solved(), wave.locked, done_keys.size(), wave.status_text], [true, true, 1, wave.DONE_TEXT], "tuning with the keyboard alone solves it once and locks it")
+	assert_eq([wave.is_solved(), wave.locked, done_keys.size()], [true, false, 0], "tuning with the keyboard alone fills the lock bar but locks nothing yet")
+	wave.step(wave.LOCK_TIME + 0.3)
+	assert_eq([wave.is_solved(), wave.locked, done_keys.size(), wave.status_text], [true, true, 1, wave.DONE_TEXT], "after the lock bar is full the puzzle is solved once and locked")
 	var frozen: String = str(wave.values)
 	wave.handle_direction(Vector2i.LEFT)
 	wave.handle_direction(Vector2i.UP)
@@ -815,23 +837,23 @@ func _test_wave() -> void:
 	wave.reset(3)
 	assert_eq([wave.locked, wave.is_valid_layout(), wave.selected], [false, true, 0], "a reset unlocks it with a fresh valid puzzle")
 	# The wave itself.
-	var plain: Array[int] = [0, 0]
-	var other: Array[int] = [1, 2]
-	assert_true(absf(wave.wave_height(plain, 0.25) - wave.AMPLITUDE_STEP) < 0.001 and absf(wave.wave_height(other, 0.125) - 3.0 * wave.AMPLITUDE_STEP) < 0.001, "the wave is as high and as frequent as its two steps say")
+	var plain: Array[int] = [0, 0, 0]
+	var other: Array[int] = [1, 2, 0]
+	assert_true(absf(wave.wave_height(plain, 0.25) - wave.AMPLITUDE_STEP) < 0.001 and absf(wave.wave_height(other, 0.125) - 3.0 * wave.AMPLITUDE_STEP) < 0.001, "the wave is as high and as frequent as its frequency and amplitude steps say")
 	# Mouse: a press puts the handle there, a drag follows, a release ends it.
 	_set_known_wave(wave)
 	var hit: Vector2 = wave.step_pos(1, 5)
-	assert_eq([wave.knob_at(hit), wave.step_at(1, hit.x), wave.knob_at(Vector2(5, 5)), wave.step_at(0, -500.0), wave.step_at(0, 5000.0)], [1, 5, -1, 0, wave.KNOB_LEVELS[0] - 1], "a point maps to its slider and step, outside the sliders to none, far points to the ends")
+	assert_eq([wave.knob_at(hit), wave.step_at(1, hit.x), wave.knob_at(Vector2(5, 5)), wave.step_at(0, -500.0), wave.step_at(0, 5000.0)], [1, 5, -1, 0, wave.KNOB_LEVELS[0] - 1], "a point maps to its knob and step, outside the knobs to none, far points to the ends")
 	_mouse_button(wave, wave.step_pos(1, 5), true)
-	assert_eq([wave.values[1], wave.selected], [5, 1], "a press on a slider puts its handle there and chooses it")
+	assert_eq([wave.values[1], wave.selected], [5, 1], "a press on a knob puts its handle there and chooses it")
 	_mouse_move(wave, wave.step_pos(1, 1))
-	assert_eq(wave.values[1], 1, "dragging along the slider follows the pointer")
+	assert_eq(wave.values[1], 1, "dragging along the track follows the pointer")
 	_mouse_button(wave, wave.step_pos(1, 1), false)
 	_mouse_move(wave, wave.step_pos(1, 6))
-	assert_eq(wave.values[1], 1, "after the release the pointer no longer moves the slider")
+	assert_eq(wave.values[1], 1, "after the release the pointer no longer moves the knob")
 	var untouched: String = str(wave.values)
 	_mouse_button(wave, Vector2(5, 5), true)
-	assert_eq(str(wave.values) == untouched, true, "a press outside the sliders changes nothing")
+	assert_eq(str(wave.values) == untouched, true, "a press outside the knobs changes nothing")
 	_mouse_button(wave, Vector2(5, 5), false)
 	var done_mouse: Array = []
 	wave.completed.connect(func() -> void: done_mouse.append(1))
@@ -839,6 +861,9 @@ func _test_wave() -> void:
 	_mouse_button(wave, wave.step_pos(0, 3), false)
 	_mouse_button(wave, wave.step_pos(1, 3), true)
 	_mouse_button(wave, wave.step_pos(1, 3), false)
+	_mouse_button(wave, wave.step_pos(2, 3), true)
+	_mouse_button(wave, wave.step_pos(2, 3), false)
+	wave.step(wave.LOCK_TIME + 0.3)
 	assert_eq([wave.is_solved(), wave.locked, done_mouse.size()], [true, true, 1], "the mouse alone solves it once")
 	# Labels.
 	var labels: Array = wave.find_children("*", "Label", true, false)
@@ -846,7 +871,7 @@ func _test_wave() -> void:
 	for l in labels:
 		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
 			rtl += 1
-	assert_eq([labels.size(), rtl], [5, 5], "the wave puzzle's labels (two names, strength caption, status, hint) are explicit RTL")
+	assert_eq([labels.size(), rtl], [6, 6], "the wave puzzle's labels (three names, strength caption, lock caption, status) are explicit RTL")
 	wave.queue_free()
 	await process_frame
 
@@ -1040,13 +1065,13 @@ func _test_cc2_source() -> void:
 		var src: String = pair[0]
 		var at: int = src.find(pair[1])
 		on_top.append(at >= 0 and at < src.find("\nfunc "))
-	assert_eq(on_top, [true, true, true, true, true, true], "the slider steps, the wave sizes, the hold time and the sentences are constants at the top of the files")
+	assert_eq(on_top, [true, true, true, true, true, true], "the knob steps, the wave sizes, the hold time and the sentences are constants at the top of the files")
 	var rtl_gaps := 0
-	for script_name in ["panel_command_center", "wave_command_center", "compose_command_center"]:
+	for script_name in ["panel_command_center", "wave_command_center", "compose_command_center", "style_command_center", "wires_command_center", "popup_command_center"]:
 		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s.gd" % script_name)
 		if text.count("Label.new()") != text.count("text_direction = Control.TEXT_DIRECTION_RTL"):
 			rtl_gaps += 1
-	assert_eq(rtl_gaps, 0, "in the panel base and the two puzzles each Label made in code is set to explicit RTL")
+	assert_eq(rtl_gaps, 0, "in the panel base, the popup, the style and the puzzles each Label made in code is set to explicit RTL")
 	var base_users := 0
 	for script_path in ["antenna_command_center", "message_command_center", "nav_display_command_center"]:
 		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s.gd" % script_path)
@@ -1107,7 +1132,7 @@ func _test_popup() -> void:
 	for l in labels:
 		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
 			rtl += 1
-	assert_eq([labels.size(), rtl], [3, 3], "popup title, hint and solved labels are explicit RTL")
+	assert_eq([labels.size(), rtl], [4, 4], "popup title, step, hint and solved labels are explicit RTL")
 	assert_eq((popup.find_child("Dim", true, false) as Control).mouse_filter, Control.MOUSE_FILTER_STOP, "popup dim blocks mouse clicks")
 	assert_eq(popup.visible, false, "popup starts hidden")
 	assert_true(popup.FRAME_SIZE.x <= 640.0 and popup.FRAME_SIZE.y <= 360.0 and popup.FRAME_SIZE.x >= 440.0, "the popup frame fits the 640x360 screen")
@@ -1344,7 +1369,7 @@ func _test_chain() -> void:
 	for l in popup_labels:
 		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
 			popup_rtl += 1
-	assert_eq([popup_labels.size(), popup_rtl], [8, 8], "every label of the open antenna puzzle is explicit RTL")
+	assert_eq([popup_labels.size(), popup_rtl], [10, 10], "every label of the open antenna puzzle is explicit RTL")
 	popup.direction_pressed.emit(Vector2i.DOWN)
 	assert_eq([wave.selected, wave.is_valid_layout()], [1, true], "the popup's arrow keys reach the wave puzzle")
 	wave.set_value(0, wave.target[0])
@@ -1353,7 +1378,9 @@ func _test_chain() -> void:
 	antenna.interact()
 	for knob in wave.KNOB_COUNT:
 		wave.set_value(knob, wave.target[knob])
-	assert_eq([wave.locked, popup.is_confirming(), antenna.is_solved, mission.puzzles_solved], [true, true, false, 1], "tuning the last slider starts the confirmation, nothing is counted yet")
+	assert_eq([wave.is_solved(), wave.locked, popup.is_confirming()], [true, false, false], "three knobs on the target only fill the lock bar: no confirmation yet")
+	wave.step(wave.LOCK_TIME + 0.3)
+	assert_eq([wave.locked, popup.is_confirming(), antenna.is_solved, mission.puzzles_solved], [true, true, false, 1], "the full lock bar starts the confirmation, nothing is counted yet")
 	popup.step(1.0)
 	assert_eq([popup.is_open, antenna.is_solved, paused, play.wiring.puzzles_solved(), mission.puzzles_solved], [false, true, false, 2, 2], "the confirmed antenna is counted once by the wiring and the mission")
 	assert_eq([hud.message_label.text, antenna.solved_message, hud.objective_label.text, antenna.get_node("Light").color, antenna.interact_label], ["آنتن تنظیم شد! حالا پیام رو بفرست.", "آنتن تنظیم شد! حالا پیام رو بفرست.", "هدف: ارسال پیام اضطراری (2/3)", antenna.LIGHT_ON_COLOR, antenna.SOLVED_LABEL], "the HUD tells the antenna is tuned, the light turns green and the prompt changes")
@@ -1370,7 +1397,7 @@ func _test_chain() -> void:
 	for l in message_labels:
 		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
 			message_rtl += 1
-	assert_eq([message_labels.size(), message_rtl], [19, 19], "every label of the open message puzzle is explicit RTL")
+	assert_eq([message_labels.size(), message_rtl], [20, 20], "every label of the open message puzzle is explicit RTL")
 	message_popup.direction_pressed.emit(Vector2i.RIGHT)
 	assert_eq(compose.option_cursor[0], 1, "the popup's arrow keys reach the message puzzle")
 	compose.choose(0, compose.right_slot(0))
@@ -1420,6 +1447,7 @@ func _solve_antenna(panel: Node2D) -> void:
 	panel.interact()
 	for knob in panel.puzzle.KNOB_COUNT:
 		panel.puzzle.set_value(knob, panel.puzzle.target[knob])
+	panel.puzzle.step(panel.puzzle.LOCK_TIME + 0.3)
 	panel.popup.step(1.0)
 
 
@@ -1704,11 +1732,14 @@ func _test_sound_events() -> void:
 	wave.nudge(0, -1)
 	wave.nudge(0, -1)
 	wave.set_value(0, 3)
-	assert_eq([fake.opened, fake.played], [2, ["click", "click", "click"]], "every slider step clicks, a push against the end is silent")
+	assert_eq([fake.opened, fake.played], [2, ["click", "click", "click"]], "every knob step clicks, a push against the end is silent")
 	wave.set_value(1, 3)
-	assert_eq(fake.played, ["click", "click", "click", "beep_s"], "both sliders on the target give one beep")
+	wave.set_value(2, 3)
+	assert_eq(fake.played, ["click", "click", "click", "click", "click"], "all three knobs on the target only click: the beep waits for the lock bar")
+	wave.step(wave.LOCK_TIME + 0.3)
+	assert_eq(fake.played, ["click", "click", "click", "click", "click", "beep_s"], "a full lock bar gives one beep")
 	antenna.popup.step(1.0)
-	assert_eq([_count_of(fake.played, "chime"), fake.played.size(), fake.closed], [1, 5, 2], "the tuned antenna chimes exactly once")
+	assert_eq([_count_of(fake.played, "chime"), fake.played.size(), fake.closed], [1, 7, 2], "the tuned antenna chimes exactly once")
 
 	# Puzzle 3: the message.
 	fake.played.clear()
@@ -1780,7 +1811,7 @@ func _test_cc4_source() -> void:
 	for script_name in ["wires", "wave", "compose", "panel", "nav_display", "antenna"]:
 		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s_command_center.gd" % script_name)
 		sounds[script_name] = text.count("SFX.play(") + text.count("SFX.panel_")
-	assert_eq(sounds, {"wires": 3, "wave": 2, "compose": 5, "panel": 3, "nav_display": 1, "antenna": 1}, "each script plays its sounds through the helper at the places the room needs")
+	assert_eq(sounds, {"wires": 3, "wave": 3, "compose": 5, "panel": 3, "nav_display": 1, "antenna": 1}, "each script plays its sounds through the helper at the places the room needs")
 	var extra := 0
 	for script_name in ["player", "wiring"]:
 		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s_command_center.gd" % script_name)
@@ -1788,6 +1819,350 @@ func _test_cc4_source() -> void:
 			extra += 1
 	assert_eq(extra, 0, "the player and the wiring keep their own sounds and do not use the helper")
 	assert_eq([sfx_src.count("static func "), sfx_src.contains("class_name "), sfx_src.contains("res://assets/")], [4, false, false], "the helper is four static functions, no class_name, no sound file")
+
+## ---- Part 4d (cc5): input mode, look, antenna knobs, lock, interference, style ----
+## A point on none of the sockets and none of the cables.
+const FAR_POINT := Vector2(250, 190)
+
+
+func _test_wires_input_mode() -> void:
+	var wires: Control = _new_wires()
+	await process_frame
+	wires.reset(7)
+	assert_eq([wires.input_mode, wires.MODE_KEYBOARD, wires.ring_visible(), wires.ring_pos() == wires.plug_pos(0)], [wires.MODE_KEYBOARD, wires.MODE_KEYBOARD, true, true], "a fresh puzzle starts in the keyboard mode with the ring on the first cable")
+	# A click starts the mouse mode (a cable lifted with a click stays in the hand).
+	_mouse_button(wires, wires.plug_pos(2), true)
+	_mouse_button(wires, wires.plug_pos(2), false)
+	assert_eq([wires.input_mode, wires.holding], [wires.MODE_MOUSE, 2], "a click on a cable starts the mouse mode and lifts the cable")
+	# Mouse mode: the cable end and the ring are both at the mouse, or snapped to a socket.
+	_mouse_move(wires, FAR_POINT)
+	assert_eq([wires.cable_end(), wires.ring_pos()], [FAR_POINT, FAR_POINT], "in the mouse mode the cable end and the ring are both at the mouse")
+	var near_port: Vector2 = wires.port_pos(1) + Vector2(5, 0)
+	_mouse_move(wires, near_port)
+	assert_eq([wires.cable_end(), wires.ring_pos()], [wires.port_pos(1), wires.port_pos(1)], "over a socket the cable end and the ring both snap to it")
+	# A keyboard action takes over; the cursor starts where the mouse was.
+	wires.handle_direction(Vector2i.DOWN)
+	assert_eq([wires.input_mode, wires.port_cursor, wires.holding], [wires.MODE_KEYBOARD, 2, 2], "a key switches to the keyboard mode and the socket cursor starts at the socket the mouse was on")
+	assert_eq([wires.cable_end(), wires.ring_pos()], [wires.port_pos(2), wires.port_pos(2)], "in the keyboard mode the cable end and the ring are both at the socket cursor")
+	# A mouse that stands still or only trembles changes nothing.
+	_mouse_move(wires, near_port)
+	_mouse_move(wires, near_port + Vector2(3, 2))
+	_mouse_move(wires, near_port + Vector2(-2, 4))
+	assert_eq([wires.input_mode, wires.cable_end(), wires.ring_pos()], [wires.MODE_KEYBOARD, wires.port_pos(2), wires.port_pos(2)], "a standing or trembling mouse (less than 6 px) does not take the cable back")
+	# A real move (at least 6 px) switches to the mouse mode.
+	_mouse_move(wires, FAR_POINT)
+	assert_eq([wires.input_mode, wires.cable_end(), wires.ring_pos()], [wires.MODE_MOUSE, FAR_POINT, FAR_POINT], "a real mouse move switches to the mouse mode, cable and ring together")
+	# Keyboard again: the cable goes back to the cursor and stays there.
+	wires.handle_direction(Vector2i.UP)
+	assert_eq([wires.input_mode, wires.port_cursor, wires.cable_end(), wires.ring_pos()], [wires.MODE_KEYBOARD, 1, wires.port_pos(1), wires.port_pos(1)], "up moves the socket cursor from where it was and the cable end and the ring follow")
+	_mouse_move(wires, FAR_POINT)
+	_mouse_move(wires, FAR_POINT + Vector2(2, 1))
+	assert_eq([wires.input_mode, wires.cable_end(), wires.ring_pos()], [wires.MODE_KEYBOARD, wires.port_pos(1), wires.port_pos(1)], "after the second key the same standing mouse still does nothing")
+	# Enter and left count as keyboard actions too.
+	_mouse_move(wires, near_port)
+	assert_eq(wires.input_mode, wires.MODE_MOUSE, "a real move starts the mouse mode again")
+	wires.handle_direction(Vector2i.LEFT)
+	assert_eq([wires.input_mode, wires.holding], [wires.MODE_KEYBOARD, -1], "left puts the cable back and counts as a keyboard action")
+	_mouse_button(wires, FAR_POINT, true)
+	_mouse_button(wires, FAR_POINT, false)
+	assert_eq(wires.input_mode, wires.MODE_MOUSE, "a click starts the mouse mode wherever it lands")
+	# Empty hand in the mouse mode: the ring is on the cable under the mouse, or hidden.
+	_mouse_move(wires, wires.plug_pos(3))
+	assert_eq([wires.ring_visible(), wires.ring_pos()], [true, wires.plug_pos(3)], "with an empty hand the ring sits on the cable under the mouse")
+	_mouse_move(wires, FAR_POINT)
+	assert_eq(wires.ring_visible(), false, "with an empty hand and the mouse over nothing the ring is hidden")
+	# No mouse position known yet: the first motion only sets the reference.
+	var fresh: Control = _new_wires()
+	await process_frame
+	fresh.reset(7)
+	fresh.handle_direction(Vector2i.DOWN)
+	_mouse_move(fresh, Vector2(300, 100))
+	var first_move_mode: int = fresh.input_mode
+	_mouse_move(fresh, Vector2(300, 140))
+	assert_eq([first_move_mode, fresh.input_mode], [fresh.MODE_KEYBOARD, fresh.MODE_MOUSE], "the first motion after a key is only a reference, the next real move takes over")
+	fresh.queue_free()
+	# Keys and clicks work together to the end.
+	wires.reset(9)
+	wires.plug_cursor = 0
+	wires.handle_direction(Vector2i.RIGHT)
+	_mouse_button(wires, wires.port_pos(wires.matching_port(0)), true)
+	assert_eq([wires.links.get(0, -1), wires.input_mode], [wires.matching_port(0), wires.MODE_MOUSE], "a cable lifted with a key is plugged in with a click")
+	_solve_all(wires)
+	assert_eq([wires.locked, wires.ring_visible()], [true, false], "a finished puzzle shows no ring")
+	wires.queue_free()
+	await process_frame
+
+
+func _test_wires_look() -> void:
+	var wires: Control = _new_wires()
+	await process_frame
+	wires.reset(7)
+	assert_eq([wires.spark_left, wires.spark_port], [0.0, -1], "no spark before a connection")
+	wires.try_connect(0, _wrong_port(wires, 0))
+	assert_eq(wires.spark_left, 0.0, "a wrong socket makes no spark")
+	var port: int = wires.matching_port(0)
+	wires.try_connect(0, port)
+	assert_eq([wires.spark_left, wires.spark_port], [wires.SPARK_TIME, port], "a right connection makes a spark at its socket")
+	wires.step(wires.SPARK_TIME + 0.1)
+	assert_eq([wires.spark_left, wires.spark_port], [0.0, -1], "the spark ends by itself")
+	assert_eq([wires.popup_hint, wires.popup_hint != ""], [wires.HINT_TEXT, true], "the puzzle gives the popup its one hint line")
+	var statuses: Array = wires.find_children("StatusLabel", "Label", true, false)
+	assert_eq([statuses.size(), (statuses[0] as Label).text], [1, wires.status_text], "the puzzle has one status line and it shows the status")
+	wires.queue_free()
+	await process_frame
+
+
+func _test_wave_knobs() -> void:
+	var wave: Control = _new_wave()
+	await process_frame
+	var seen: Array = [{}, {}, {}]
+	var unsolvable := 0
+	var on_start := 0
+	for seed_value in range(1, WAVE_SEEDS + 1):
+		wave.reset(seed_value)
+		for knob in 3:
+			seen[knob][wave.target[knob]] = true
+			if wave.values[knob] == wave.target[knob]:
+				on_start += 1
+		_tune_by_keys(wave)
+		if wave.matched_count() != 3:
+			unsolvable += 1
+	assert_eq([on_start, unsolvable], [0, 0], "%d seeds: no knob starts on its target and the keys can always reach all three" % WAVE_SEEDS)
+	assert_true(seen[0].size() >= 4 and seen[1].size() >= 4 and seen[2].size() >= 4, "every one of the three knobs gets different targets over the seeds")
+	wave.reset(5)
+	var again: String = str(wave.target) + str(wave.values)
+	wave.reset(5)
+	assert_eq(str(wave.target) + str(wave.values), again, "the same seed gives the same three targets and starts")
+	# The phase knob shifts the wave without changing its height or count.
+	var base: Array[int] = [2, 3, 0]
+	var shifted: Array[int] = [2, 3, 2]
+	var same := true
+	for i in 10:
+		if absf(wave.wave_height(base, float(i) / 10.0) - wave.wave_height(shifted, float(i) / 10.0)) > 0.001:
+			same = false
+	assert_eq(same, false, "a different phase step draws a different wave")
+	var phase_zero: Array[int] = [0, 0, 0]
+	var phase_one: Array[int] = [0, 0, 1]
+	assert_true(absf(wave.wave_height(phase_zero, 0.0)) < 0.001 and absf(wave.wave_height(phase_one, 0.0)) > 0.5, "at the start of the window phase zero is on the centre line and phase one is not")
+	assert_eq([wave.KNOB_NAMES.size(), wave.KNOB_NAMES[2]], [3, "فاز"], "the third knob is the phase")
+	# Mouse on the third knob.
+	_set_known_wave(wave)
+	_mouse_button(wave, wave.step_pos(2, 4), true)
+	_mouse_button(wave, wave.step_pos(2, 4), false)
+	assert_eq([wave.values[2], wave.selected], [4, 2], "a press on the third knob sets its step")
+	wave.queue_free()
+	await process_frame
+
+
+func _test_wave_lock() -> void:
+	var wave: Control = _new_wave()
+	await process_frame
+	var fake := FakeAudio.new()
+	root.add_child(fake)
+	_set_known_wave(wave)
+	var done: Array = []
+	wave.completed.connect(func() -> void: done.append(1))
+	for knob in 3:
+		wave.set_value(knob, 3)
+	assert_eq([wave.is_solved(), wave.locked, wave.lock_progress, done.size()], [true, false, 0.0, 0], "three knobs on the target do not lock at once, the lock bar starts empty")
+	wave.step(0.75)
+	assert_true(absf(wave.lock_progress - 0.5) < 0.02 and not wave.locked, "after half of LOCK_TIME the bar is half full")
+	# A knob that leaves the target empties the bar at once.
+	wave.set_value(0, 2)
+	assert_eq([wave.lock_progress, wave.locked, wave.matched_count()], [0.0, false, 2], "moving a knob off the target empties the lock bar")
+	wave.set_value(0, 3)
+	wave.step(0.6)
+	assert_true(wave.lock_progress > 0.35 and wave.lock_progress < 0.45, "the bar fills again from zero")
+	# A knob that leaves the target without set_value (a bump) empties it in the next step.
+	wave.values[1] = 2
+	wave.step(0.1)
+	assert_eq([wave.lock_progress, wave.locked], [0.0, false], "the next step also empties the bar when a knob is off the target")
+	wave.values[1] = 3
+	wave.jitter_left = wave.JITTER_INTERVAL
+	fake.played.clear()
+	wave.step(wave.LOCK_TIME - 0.5)
+	assert_true(wave.lock_progress > 0.6 and not wave.locked and fake.played.is_empty(), "before LOCK_TIME the bar is not full, nothing is locked and the beep has not played")
+	wave.step(0.7)
+	assert_eq([wave.locked, wave.lock_progress, done.size(), wave.status_text, fake.played], [true, 1.0, 1, wave.DONE_TEXT, ["beep_s"]], "a full bar locks the puzzle once with one beep")
+	wave.step(10.0)
+	assert_eq([done.size(), wave.set_value(0, 0), wave.jitter_knob], [1, false, -1], "a locked puzzle does nothing more: no input, no bumps")
+	wave.reset(7)
+	assert_eq([wave.locked, wave.lock_progress, wave.jitter_left, wave.jitter_knob], [false, 0.0, wave.JITTER_INTERVAL, -1], "a reset empties the lock bar and restarts the bump clock")
+	fake.queue_free()
+	wave.queue_free()
+	await process_frame
+
+
+## Seed 7 bump: the knob that blinks and its direction at the moment the blink starts.
+func _warn_of(wave: Control) -> Array:
+	_set_known_wave(wave)
+	wave.step(wave.JITTER_INTERVAL - wave.BLINK_TIME + 0.1)
+	return [wave.jitter_knob, wave.jitter_dir]
+
+
+func _test_wave_jitter() -> void:
+	var wave: Control = _new_wave()
+	await process_frame
+	var fake := FakeAudio.new()
+	root.add_child(fake)
+	_set_known_wave(wave)
+	wave.step(3.3)
+	assert_eq([wave.is_warning(), wave.jitter_knob, wave.status_text == wave.WARN_TEXT], [false, -1, false], "before the last 0.6 s nothing blinks")
+	wave.step(0.2)
+	var knob: int = wave.jitter_knob
+	var dir: int = wave.jitter_dir
+	assert_eq([wave.is_warning(), knob >= 0 and knob < 3, dir, wave.status_text], [true, true, 1, wave.WARN_TEXT], "0.6 s before the bump one knob blinks (a knob on step 0 can only go up) and the status warns")
+	assert_eq([wave.values[0], wave.values[1], wave.values[2], fake.played.size()], [0, 0, 0, 0], "the blink moves nothing and makes no sound")
+	wave.step(0.45)
+	assert_eq([wave.jitter_knob, wave.values[knob], wave.is_warning()], [knob, 0, true], "the knob keeps blinking until the bump")
+	wave.step(0.2)
+	assert_eq([wave.values[knob], wave.is_warning(), wave.jitter_knob, wave.jitter_left > 3.0, fake.played], [1, false, -1, true, ["glitch"]], "then that knob moves one step with a glitch and the next bump is about 4 s away")
+	var others := 0
+	for other in 3:
+		if other != knob and wave.values[other] != 0:
+			others += 1
+	assert_eq(others, 0, "a bump moves one knob only")
+	# Same seed and time, same bump.
+	var first: Array = _warn_of(wave)
+	var second: Array = _warn_of(wave)
+	assert_eq([first, second == first], [first, true], "the same seed gives the same knob and direction")
+	# A bump is only a nudge: it never stops the puzzle (no failure, no ending).
+	_set_known_wave(wave)
+	wave.step(20.0)
+	assert_eq([wave.locked, wave.jitter_left > 0.0 and wave.jitter_left <= wave.JITTER_INTERVAL], [false, true], "twenty seconds of bumps never end or fail the puzzle")
+	# A bump during the lock bar empties it.
+	_set_known_wave(wave)
+	for k in 3:
+		wave.set_value(k, 3)
+	wave.step(0.5)
+	wave.jitter_left = 0.35
+	wave.step(0.5)
+	assert_eq([wave.locked, wave.lock_progress, wave.matched_count()], [false, 0.0, 2], "a bump that lands during the lock bar breaks it and empties it")
+	# Time only runs while the popup is open.
+	fake.queue_free()
+	wave.queue_free()
+	await process_frame
+	var play: Node2D = await _new_play()
+	var antenna: Node2D = play.room.get_node("Antenna")
+	antenna._ensure_popup()
+	var puzzle: Control = antenna.puzzle
+	puzzle.reset(7)
+	var closed_before: float = puzzle.jitter_left
+	puzzle._process(1.0)
+	assert_eq([antenna.popup.is_open, puzzle.jitter_left], [false, closed_before], "while the popup is closed the puzzle's clock does not run")
+	antenna.popup.open("آزمایش")
+	puzzle._process(1.0)
+	assert_true(puzzle.jitter_left < closed_before - 0.9, "while the popup is open the clock runs")
+	antenna.popup.close()
+	puzzle._process(1.0)
+	assert_true(puzzle.jitter_left > closed_before - 0.5, "closing the popup stops the clock (and the unsolved close starts a fresh puzzle)")
+	await _free_play(play)
+
+
+func _test_style() -> void:
+	# The shared style: fonts, spacing and the helpers.
+	assert_eq([STYLE_SCRIPT.fa(12), STYLE_SCRIPT.fa(0), STYLE_SCRIPT.fa(305)], ["۱۲", "۰", "۳۰۵"], "the style writes numbers in Persian digits")
+	var made: Label = STYLE_SCRIPT.make_label("X", 8, Color.WHITE)
+	assert_eq([made.get_theme_font_size("font_size"), made.text_direction == Control.TEXT_DIRECTION_RTL, made.mouse_filter == Control.MOUSE_FILTER_IGNORE], [12, true, true], "a style label is never smaller than 12, explicit RTL, and ignores the mouse")
+	made.free()
+	assert_eq([STYLE_SCRIPT.status_rect(Vector2(496, 220)), STYLE_SCRIPT.MARGIN], [Rect2(0, 200, 496, 20), 16.0], "the status line is the bottom 20 px of the content area, the margin is 16")
+	var work: Rect2 = STYLE_SCRIPT.work_rect(Vector2(496, 220))
+	assert_true(work.position.x == 16.0 and work.end.x == 480.0 and work.end.y <= 200.0, "the free area keeps the margin and stays above the status line")
+	var fonts: Array = [STYLE_SCRIPT.FONT_TITLE, STYLE_SCRIPT.FONT_STATUS, STYLE_SCRIPT.FONT_BODY, STYLE_SCRIPT.FONT_HINT, STYLE_SCRIPT.FONT_SOLVED]
+	var small := 0
+	for size_value in fonts:
+		if size_value < STYLE_SCRIPT.FONT_MIN:
+			small += 1
+	assert_eq([small, STYLE_SCRIPT.FONT_MIN], [0, 12], "every font size of the style is at least 12")
+	# The popup layout.
+	var popup: CanvasLayer = _new_popup()
+	root.add_child(popup)
+	await process_frame
+	popup.step_text = "۱/۳"
+	popup.hint_text = "راهنمای آزمایشی"
+	assert_eq(popup.open("عنوان"), true, "the styled popup opens")
+	var title: Label = popup.find_child("TitleLabel", true, false)
+	var step_label: Label = popup.find_child("StepLabel", true, false)
+	var hint: Label = popup.find_child("HintLabel", true, false)
+	var rule: Control = popup.find_child("TitleRule", true, false)
+	var content: Control = popup.content
+	var banner: Label = popup.find_child("SolvedLabel", true, false)
+	assert_eq([title.text, step_label.text, step_label.visible, hint.text], ["عنوان", "۱/۳", true, "راهنمای آزمایشی"], "the title bar shows the title and the step number, the bottom shows the hint")
+	assert_eq(popup.FRAME_SIZE, Vector2(520, 300), "the popup frame keeps its size")
+	var frame_h: float = popup.FRAME_SIZE.y
+	var bar_ok: bool = title.offset_bottom <= rule.offset_top and rule.offset_top < content.offset_top
+	var bottom_ok: bool = frame_h + content.offset_bottom <= frame_h + hint.offset_top and hint.offset_bottom <= 0.0
+	assert_eq([bar_ok, bottom_ok], [true, true], "title bar, rule, content, hint line are stacked top to bottom without overlap")
+	var margins: Array = [rule.offset_left, -rule.offset_right, hint.offset_left, -hint.offset_right, step_label.offset_left]
+	var wrong_margin := 0
+	for m in margins:
+		if m != STYLE_SCRIPT.MARGIN:
+			wrong_margin += 1
+	assert_eq(wrong_margin, 0, "the rule, the hint and the step number keep the 16 px margin")
+	assert_true(step_label.offset_right <= title.offset_left and -title.offset_right >= STYLE_SCRIPT.MARGIN, "the step number and the title do not overlap")
+	var small_labels := 0
+	for l in popup.find_children("*", "Label", true, false):
+		if (l as Label).get_theme_font_size("font_size") < 12:
+			small_labels += 1
+	assert_eq(small_labels, 0, "no label of the popup is smaller than 12")
+	popup.hint_text = ""
+	popup.step_text = ""
+	assert_eq([hint.text, step_label.visible], [popup.HINT_TEXT, false], "an empty hint shows the default and an empty step number hides the label")
+	assert_eq(banner.visible, false, "the solved banner is hidden until a puzzle is solved")
+	popup.solve()
+	assert_eq([banner.visible, banner.text, banner.offset_left, -banner.offset_right], [true, popup.SOLVED_TEXT, STYLE_SCRIPT.MARGIN, STYLE_SCRIPT.MARGIN], "the solved banner shows the same text inside the margins")
+	popup.step(1.0)
+	assert_eq([popup.is_open, popup.is_solved, banner.visible], [false, true, false], "the popup flow (solve, confirm, close) is unchanged")
+	popup.queue_free()
+	await process_frame
+	# Each puzzle popup gets its step number and its hint from its panel.
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var transmitter: Node2D = room.get_node("Transmitter")
+	var antenna: Node2D = room.get_node("Antenna")
+	var message: Node2D = room.get_node("Message")
+	for panel in [transmitter, antenna, message]:
+		panel._ensure_popup()
+	assert_eq([transmitter.popup.step_text, antenna.popup.step_text, message.popup.step_text], ["۱/۳", "۲/۳", "۳/۳"], "the three popups count the steps ۱/۳, ۲/۳, ۳/۳")
+	assert_eq([transmitter.popup.hint_text, antenna.popup.hint_text, message.popup.hint_text], [transmitter.wires.popup_hint, antenna.puzzle.popup_hint, message.popup.HINT_TEXT], "the cable and antenna popups show their puzzle's hint, the message popup keeps the default")
+	var status_lines := 0
+	for pair in [[transmitter.wires, "StatusLabel"], [antenna.puzzle, "StatusLabel"]]:
+		var found: Array = (pair[0] as Control).find_children(pair[1], "Label", true, false)
+		if found.size() == 1 and (found[0] as Label).anchor_top == 1.0 and (found[0] as Label).offset_top == -STYLE_SCRIPT.STATUS_HEIGHT:
+			status_lines += 1
+	assert_eq(status_lines, 2, "the cable and antenna puzzles each have exactly one status line at the fixed place")
+	var hints_in_puzzles := 0
+	for puzzle_node in [transmitter.wires, antenna.puzzle]:
+		if (puzzle_node as Control).find_child("HintLabel", true, false) != null:
+			hints_in_puzzles += 1
+	assert_eq(hints_in_puzzles, 0, "the hint line belongs to the popup: the puzzles have none of their own")
+	await _free_play(play)
+
+
+func _test_cc5_source() -> void:
+	var style_src: String = FileAccess.get_file_as_string(STYLE_SCRIPT_PATH)
+	assert_eq([style_src.contains("class_name "), style_src.contains("\nvar "), style_src.contains("res://assets/"), style_src.count("static func ") >= 7], [false, false, false, true], "the style is constants and static helpers only: no class_name, no variables, no picture file")
+	var users := 0
+	for script_name in ["popup", "wires", "wave"]:
+		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s_command_center.gd" % script_name)
+		if text.contains("style_command_center.gd"):
+			users += 1
+	assert_eq(users, 3, "the popup, the cable puzzle and the antenna puzzle use the shared style")
+	var wave_src: String = FileAccess.get_file_as_string(WAVE_SCRIPT_PATH)
+	var wires_src: String = FileAccess.get_file_as_string(WIRES_SCRIPT_PATH)
+	var on_top: Array = []
+	for pair in [[wave_src, "const LOCK_TIME"], [wave_src, "const JITTER_INTERVAL"], [wave_src, "const BLINK_TIME"], [wires_src, "const MOUSE_SLOP"], [wires_src, "const SPARK_TIME"]]:
+		var src: String = pair[0]
+		var at: int = src.find(pair[1])
+		on_top.append(at >= 0 and at < src.find("\nfunc "))
+	assert_eq(on_top, [true, true, true, true, true], "the lock time, the bump times and the mouse tolerance are constants at the top of the files")
+	var untouched := 0
+	for script_name in ["compose", "nav_display"]:
+		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s_command_center.gd" % script_name)
+		if text.contains("style_command_center"):
+			untouched += 1
+	assert_eq(untouched, 0, "the message puzzle and the display do not use the style yet (that comes later)")
+
 
 func _test_mission() -> void:
 	var m: Node = MISSION_SCRIPT.new()

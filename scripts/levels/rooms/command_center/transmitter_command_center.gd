@@ -21,6 +21,7 @@ const POPUP_TITLE := "ترمیم فرستنده"
 const DONE_TEXT := "فرستنده درست شده"
 const SOLVED_LABEL := "فرستنده سالمه"
 const SOLVED_MESSAGE := "فرستنده درست شد! حالا آنتن رو تنظیم کن."
+const STEP_TEXT := "۱/۳"
 
 ## The cable puzzle (built with the popup, on first use).
 var wires: Control = null
@@ -29,6 +30,7 @@ var wires: Control = null
 func _init() -> void:
 	interact_label = POPUP_TITLE
 	popup_title = POPUP_TITLE
+	step_text = STEP_TEXT
 	done_text = DONE_TEXT
 	solved_label = SOLVED_LABEL
 	solved_message = SOLVED_MESSAGE

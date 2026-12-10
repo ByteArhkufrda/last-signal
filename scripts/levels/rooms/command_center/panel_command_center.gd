@@ -23,6 +23,9 @@ extends Node2D
 ## Closing the popup without solving gives a fresh puzzle next time; solving
 ## is final.
 ##
+## Popup look (cc5): the panel gives the popup its step number (`step_text`,
+## "۱/۳" .. "۳/۳") and, when the puzzle has a `popup_hint`, that hint line.
+##
 ## Sound (cc4, sfx_command_center.gd): a locked panel says error, an opened
 ## popup calls puzzle_panel_opened and a closed one puzzle_panel_closed. The
 ## chime for a solved puzzle comes from the room's wiring, not from here.
@@ -76,6 +79,8 @@ var solved_message: String = ""
 ## Name of the sibling puzzle that must be solved first ("" = none).
 var requires: String = ""
 var popup_title: String = ""
+## Step number the popup shows in its title bar (for example "۱/۳").
+var step_text: String = ""
 var locked_text: String = ""
 var done_text: String = ""
 var solved_label: String = ""
@@ -242,7 +247,11 @@ func _ensure_popup() -> void:
 		return
 	popup = POPUP_SCENE.instantiate()
 	add_child(popup)
+	popup.step_text = step_text
 	puzzle = _make_puzzle()
+	var hint: Variant = puzzle.get("popup_hint")
+	if hint is String and hint != "":
+		popup.hint_text = hint
 	popup.content.add_child(puzzle)
 	puzzle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	puzzle.reset()

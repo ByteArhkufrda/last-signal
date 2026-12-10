@@ -19,12 +19,29 @@ extends Control
 ## handle_direction(); Enter arrives here as ui_accept (this control holds
 ## the focus). Mouse: press a cable, drag it to a socket and let go, or
 ## click the cable and then the socket.
+##
+## One input mode at a time (cc5): keyboard or mouse. A keyboard action
+## (a direction or Enter) switches to the keyboard mode and remembers where
+## the mouse was. The mouse mode starts only with a click or with a real
+## move, at least MOUSE_SLOP px away from that remembered place; a mouse
+## that stands still (Godot may still send it a motion event now and then)
+## or only trembles does nothing. The end of the cable and the white ring
+## always come from the same place (cable_end()): the socket cursor in the
+## keyboard mode; in the mouse mode the socket under the mouse, or the mouse
+## itself when it is on none.
+##
+## Look (cc5): the cable sags a little and glows, the plugs and the sockets
+## sit in clear housings, a plugged socket glows in its colour, and a short
+## spark flies at the socket on a right connection. The one status line
+## comes from style_command_center.gd; the hint line is the popup's
+## (`popup_hint`).
 
 signal connected(plug: int, port: int)
 signal rejected(plug: int, port: int)
 signal completed
 
 const SFX: GDScript = preload("res://scripts/levels/rooms/command_center/sfx_command_center.gd")
+const STYLE: GDScript = preload("res://scripts/levels/rooms/command_center/style_command_center.gd")
 
 const WIRE_COUNT := 5
 ## Colour of each wire id (0..4) and the number of sides of its marker.
@@ -37,32 +54,40 @@ const WIRE_SIDES := [3, 4, 5, 6, 8]
 ## sockets are simply shifted one row (that always avoids every match).
 const SHUFFLE_TRIES := 100
 const REJECT_FLASH_TIME := 0.6
+const SPARK_TIME := 0.4
 ## A press and release closer than this (px) is a click, not a drag.
 const CLICK_SLOP := 6.0
+## The mouse must move this far (px) from where it was at the last keyboard
+## action before the mouse takes over from the keyboard.
+const MOUSE_SLOP := 6.0
+const MODE_KEYBOARD := 0
+const MODE_MOUSE := 1
 const WRONG_TEXT := "رنگش نمی‌خوره! یکی دیگه رو امتحان کن"
 const DONE_TEXT := "همه‌ی کابل‌ها وصل شد"
-const HINT_TEXT := "هر کابل رو به درگاه هم‌رنگش وصل کن\nموس: بکش و رها کن — کیبورد: W / S انتخاب، Enter برداشتن و وصل، A لغو"
-const PERSIAN_DIGITS := "۰۱۲۳۴۵۶۷۸۹"
+## The one hint line (shown by the popup, not by this control).
+const HINT_TEXT := "W / S انتخاب — Enter برداشتن و وصل — A لغو — موس: بکش و رها کن — Esc بستن"
 
 # Drawing (pixels inside the popup's content area).
-const PLUG_X := 70.0
-const PORT_MARGIN := 70.0
-const ROW_TOP := 22.0
-const ROW_STEP := 32.0
+const PLUG_X := 76.0
+const PORT_MARGIN := 76.0
+const ROW_TOP := 26.0
+const ROW_STEP := 34.0
 const MARKER_RADIUS := 10.0
-const HIT_RADIUS := 14.0
-const HOUSING_PAD := Vector2(26, 18)
+const HIT_RADIUS := 15.0
+const HOUSING_PAD := Vector2(30, 20)
+## One socket (or plug) plate inside a housing.
+const PLATE_SIZE := Vector2(44, 26)
 const CABLE_WIDTH := 4.0
-const CABLE_POINTS := 14
+const CABLE_POINTS := 24
+## How far a cable sags (px) at most, and as a share of its length.
+const SAG_MAX := 18.0
+const SAG_RATIO := 0.12
 const CURSOR_PAD := 5.0
-const STATUS_FONT_SIZE := 13
-const HINT_FONT_SIZE := 11
-const HOUSING_COLOR := Color(0.1, 0.14, 0.2)
+const HOUSING_COLOR := Color(0.07, 0.1, 0.15)
 const HOUSING_BORDER_COLOR := Color(0.3, 0.4, 0.5, 0.8)
-const CURSOR_COLOR := Color(0.85, 0.97, 1.0)
+const PLATE_COLOR := Color(0.12, 0.16, 0.22)
+const CURSOR_COLOR := Color(0.95, 0.99, 1.0)
 const REJECT_COLOR := Color(1.0, 0.2, 0.2)
-const STATUS_COLOR := Color(0.85, 0.95, 1.0)
-const HINT_COLOR := Color(0.65, 0.72, 0.8)
 
 ## Wire id (0..4) of the cable on each left row / of the socket on each
 ## right row.
@@ -78,38 +103,30 @@ var port_cursor: int = 0
 var locked: bool = false
 var reject_left: float = 0.0
 var reject_port: int = -1
+## The short spark at the socket of the last right connection.
+var spark_left: float = 0.0
+var spark_port: int = -1
 var status_text: String = ""
+## MODE_KEYBOARD or MODE_MOUSE: who moves the cable and the ring now.
+var input_mode: int = MODE_KEYBOARD
+## The hint line the popup shows for this puzzle (panel_command_center.gd).
+var popup_hint: String = HINT_TEXT
 
 var _pointer: Vector2 = Vector2.ZERO
-var _use_pointer: bool = false
+var _pointer_known: bool = false
+## Where the mouse was at the last keyboard action (the mouse mode starts
+## only when it moves MOUSE_SLOP away from here).
+var _anchor: Vector2 = Vector2.ZERO
+var _anchor_known: bool = false
 var _pressing: bool = false
 var _press_pos: Vector2 = Vector2.ZERO
 var _status_label: Label = null
-var _hint_label: Label = null
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
-	_status_label = _make_label("StatusLabel", STATUS_FONT_SIZE, STATUS_COLOR, HORIZONTAL_ALIGNMENT_CENTER)
-	add_child(_status_label)
-	_status_label.anchor_right = 1.0
-	_status_label.anchor_top = 0.0
-	_status_label.anchor_bottom = 0.0
-	_status_label.offset_left = 0.0
-	_status_label.offset_right = 0.0
-	_status_label.offset_top = ROW_TOP + ROW_STEP * (WIRE_COUNT - 1) + MARKER_RADIUS + 6.0
-	_status_label.offset_bottom = _status_label.offset_top + 20.0
-	_hint_label = _make_label("HintLabel", HINT_FONT_SIZE, HINT_COLOR, HORIZONTAL_ALIGNMENT_CENTER)
-	_hint_label.text = HINT_TEXT
-	add_child(_hint_label)
-	_hint_label.anchor_top = 1.0
-	_hint_label.anchor_right = 1.0
-	_hint_label.anchor_bottom = 1.0
-	_hint_label.offset_left = 0.0
-	_hint_label.offset_top = -32.0
-	_hint_label.offset_right = 0.0
-	_hint_label.offset_bottom = 0.0
+	_status_label = STYLE.add_status_line(self)
 	_refresh_status("")
 
 
@@ -137,9 +154,13 @@ func shuffle(seed_value: int = 0) -> void:
 	locked = false
 	reject_left = 0.0
 	reject_port = -1
+	spark_left = 0.0
+	spark_port = -1
 	plug_cursor = 0
 	port_cursor = 0
-	_use_pointer = false
+	input_mode = MODE_KEYBOARD
+	_anchor = _pointer
+	_anchor_known = _pointer_known
 	_pressing = false
 	_refresh_status("")
 	queue_redraw()
@@ -230,6 +251,8 @@ func try_connect(plug: int, port: int) -> bool:
 		queue_redraw()
 		return false
 	links[plug] = port
+	spark_port = port
+	spark_left = SPARK_TIME
 	var free: Array[int] = free_plugs()
 	plug_cursor = free[0] if not free.is_empty() else plug
 	if links.size() == WIRE_COUNT:
@@ -250,7 +273,7 @@ func try_connect(plug: int, port: int) -> bool:
 func activate() -> void:
 	if locked:
 		return
-	_use_pointer = false
+	_enter_keyboard()
 	if holding < 0:
 		pick(plug_cursor)
 	else:
@@ -261,9 +284,9 @@ func activate() -> void:
 func handle_direction(direction: Vector2i) -> void:
 	if locked:
 		return
+	_enter_keyboard()
 	if direction == Vector2i.UP or direction == Vector2i.DOWN:
 		var dir: int = -1 if direction == Vector2i.UP else 1
-		_use_pointer = false
 		if holding >= 0:
 			port_cursor = _step_free(free_ports(), port_cursor, dir)
 		else:
@@ -275,12 +298,76 @@ func handle_direction(direction: Vector2i) -> void:
 		drop()
 
 
-## Advances the red flash (called from _process; tests call it directly).
+## Advances the red flash and the spark (called from _process; tests call
+## it directly).
 func step(delta: float) -> void:
 	if reject_left > 0.0:
 		reject_left = maxf(0.0, reject_left - delta)
 		if reject_left == 0.0:
 			reject_port = -1
+		queue_redraw()
+	if spark_left > 0.0:
+		spark_left = maxf(0.0, spark_left - delta)
+		if spark_left == 0.0:
+			spark_port = -1
+		queue_redraw()
+
+
+## Where the end of the cable in the hand is, and where the white ring is
+## while a cable is in the hand: ONE place for both. Keyboard mode: the
+## socket under the socket cursor. Mouse mode: the socket under the mouse,
+## or the mouse itself when it is on none.
+func cable_end() -> Vector2:
+	if input_mode == MODE_KEYBOARD:
+		return port_pos(port_cursor)
+	var snap: int = port_at(_pointer)
+	return port_pos(snap) if snap >= 0 else _pointer
+
+
+## True when the white ring is drawn (not after the last cable is in; in
+## the mouse mode with an empty hand only over a cable under the mouse).
+func ring_visible() -> bool:
+	if locked:
+		return false
+	if holding >= 0 or input_mode == MODE_KEYBOARD:
+		return true
+	return plug_at(_pointer) >= 0
+
+
+## Centre of the white ring: the cable end while a cable is in the hand,
+## else the cable under the cursor (keyboard) or under the mouse (mouse).
+func ring_pos() -> Vector2:
+	if holding >= 0:
+		return cable_end()
+	if input_mode == MODE_KEYBOARD:
+		return plug_pos(plug_cursor)
+	var hover: int = plug_at(_pointer)
+	return plug_pos(hover) if hover >= 0 else _pointer
+
+
+## A keyboard action: the keyboard takes over, and the mouse position is
+## remembered so a mouse that stays put (or only trembles) does not take it
+## back. When the mouse had the hand, the cursor starts where the mouse was.
+func _enter_keyboard() -> void:
+	if input_mode == MODE_MOUSE and _pointer_known:
+		if holding >= 0:
+			var under_port: int = port_at(_pointer)
+			if under_port >= 0:
+				port_cursor = under_port
+		else:
+			var under_plug: int = plug_at(_pointer)
+			if under_plug >= 0:
+				plug_cursor = under_plug
+	input_mode = MODE_KEYBOARD
+	_anchor = _pointer
+	_anchor_known = _pointer_known
+	queue_redraw()
+
+
+## A click or a real move: the mouse takes over.
+func _enter_mouse() -> void:
+	if input_mode != MODE_MOUSE:
+		input_mode = MODE_MOUSE
 		queue_redraw()
 
 
@@ -337,10 +424,7 @@ func _step_free(free: Array[int], current: int, dir: int) -> int:
 
 
 func _fa(value: int) -> String:
-	var out := ""
-	for ch in str(value):
-		out += PERSIAN_DIGITS[int(ch)]
-	return out
+	return STYLE.fa(value)
 
 
 func _refresh_status(extra: String) -> void:
@@ -387,18 +471,34 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	var motion := event as InputEventMouseMotion
 	if motion != null:
-		_pointer = motion.position
-		if holding >= 0:
-			_use_pointer = true
-			queue_redraw()
+		_on_motion(motion.position)
 		return
 	if event.is_action_pressed("ui_accept") and not event.is_echo():
 		activate()
 		accept_event()
 
 
+## A mouse move. In the keyboard mode it only counts when the mouse is at
+## least MOUSE_SLOP away from where it was at the last keyboard action.
+func _on_motion(position_now: Vector2) -> void:
+	_pointer = position_now
+	_pointer_known = true
+	if input_mode == MODE_KEYBOARD:
+		if not _anchor_known:
+			# Nothing to compare with yet: this is the reference.
+			_anchor = position_now
+			_anchor_known = true
+			return
+		if position_now.distance_to(_anchor) < MOUSE_SLOP:
+			return
+		_enter_mouse()
+	queue_redraw()
+
+
 func _on_left_button(button: InputEventMouseButton) -> void:
 	_pointer = button.position
+	_pointer_known = true
+	_enter_mouse()
 	if locked:
 		return
 	if button.pressed:
@@ -417,7 +517,6 @@ func _on_left_button(button: InputEventMouseButton) -> void:
 			return
 		var hit: int = plug_at(button.position)
 		if hit >= 0 and pick(hit):
-			_use_pointer = true
 			accept_event()
 		return
 	if not _pressing:
@@ -439,39 +538,61 @@ func _draw() -> void:
 	var span: float = ROW_STEP * float(WIRE_COUNT - 1)
 	for x in [PLUG_X, size.x - PORT_MARGIN]:
 		var box := Rect2(Vector2(x - HOUSING_PAD.x, ROW_TOP - HOUSING_PAD.y), Vector2(HOUSING_PAD.x * 2.0, span + HOUSING_PAD.y * 2.0))
-		draw_rect(box, HOUSING_COLOR)
-		draw_rect(box, HOUSING_BORDER_COLOR, false, 1.0)
+		STYLE.rounded_frame(self, box, HOUSING_COLOR, HOUSING_BORDER_COLOR, 6, 2)
+	var used: Array = links.values()
+	for row in WIRE_COUNT:
+		var plug_rect := Rect2(plug_pos(row) - PLATE_SIZE * 0.5, PLATE_SIZE)
+		STYLE.rounded_frame(self, plug_rect, PLATE_COLOR, STYLE.LINE, 4, 1)
+		var port_rect := Rect2(port_pos(row) - PLATE_SIZE * 0.5, PLATE_SIZE)
+		var port_tint: Color = WIRE_COLORS[port_colors[row]]
+		if used.has(row):
+			# A plugged socket glows in the colour of its cable.
+			STYLE.glow_dot(self, port_pos(row), MARKER_RADIUS + 3.0, Color(port_tint.r, port_tint.g, port_tint.b, 0.55))
+			STYLE.rounded_frame(self, port_rect, PLATE_COLOR, port_tint, 4, 2)
+		else:
+			STYLE.rounded_frame(self, port_rect, PLATE_COLOR, STYLE.LINE, 4, 1)
 	for plug in links:
 		var done_port: int = links[plug]
 		_draw_cable(plug_pos(plug), port_pos(done_port), WIRE_COLORS[plug_colors[plug]], 1.0)
 	if holding >= 0:
-		var hand: Vector2 = _pointer if _use_pointer else port_pos(port_cursor)
-		_draw_cable(plug_pos(holding), hand, WIRE_COLORS[plug_colors[holding]], 0.7)
-	var used: Array = links.values()
+		_draw_cable(plug_pos(holding), cable_end(), WIRE_COLORS[plug_colors[holding]], 0.8)
 	for row in WIRE_COUNT:
 		var plug_color: Color = WIRE_COLORS[plug_colors[row]]
 		_draw_marker(plug_pos(row), WIRE_SIDES[plug_colors[row]], plug_color, true)
 		var port_color: Color = WIRE_COLORS[port_colors[row]]
 		_draw_marker(port_pos(row), WIRE_SIDES[port_colors[row]], port_color, used.has(row))
+	if spark_left > 0.0 and spark_port >= 0:
+		_draw_spark(port_pos(spark_port), 1.0 - spark_left / SPARK_TIME)
 	if reject_left > 0.0 and reject_port >= 0:
 		var c: Vector2 = port_pos(reject_port)
 		var r: float = MARKER_RADIUS + 3.0
 		draw_line(c + Vector2(-r, -r), c + Vector2(r, r), REJECT_COLOR, 3.0)
 		draw_line(c + Vector2(-r, r), c + Vector2(r, -r), REJECT_COLOR, 3.0)
-	if not locked:
-		var at: Vector2 = plug_pos(plug_cursor) if holding < 0 else port_pos(port_cursor)
-		draw_arc(at, MARKER_RADIUS + CURSOR_PAD, 0.0, TAU, 28, CURSOR_COLOR, 2.0)
+	if ring_visible():
+		draw_arc(ring_pos(), MARKER_RADIUS + CURSOR_PAD, 0.0, TAU, 28, CURSOR_COLOR, 2.0)
 
 
-## An S-shaped cable from `a` to `b`.
+## A cable from `a` to `b` that sags a little (a parabola hanging down), with
+## a soft glow.
 func _draw_cable(a: Vector2, b: Vector2, color: Color, alpha: float) -> void:
+	var sag: float = minf(SAG_MAX, a.distance_to(b) * SAG_RATIO)
 	var points := PackedVector2Array()
 	for i in CABLE_POINTS + 1:
 		var t: float = float(i) / float(CABLE_POINTS)
-		var s: float = smoothstep(0.0, 1.0, t)
-		points.append(Vector2(lerpf(a.x, b.x, t), lerpf(a.y, b.y, s)))
-	var tint := Color(color.r, color.g, color.b, alpha)
-	draw_polyline(points, tint, CABLE_WIDTH, true)
+		points.append(Vector2(lerpf(a.x, b.x, t), lerpf(a.y, b.y, t) + sag * 4.0 * t * (1.0 - t)))
+	STYLE.glow_line(self, points, Color(color.r, color.g, color.b, alpha), CABLE_WIDTH)
+
+
+## The spark of a right connection: short rays that fly out and fade
+## (`progress` 0.0 .. 1.0 over SPARK_TIME).
+func _draw_spark(center: Vector2, progress: float) -> void:
+	var fade: float = 1.0 - progress
+	var inner: float = MARKER_RADIUS + 2.0 + progress * 6.0
+	var outer: float = inner + 6.0 * fade + 2.0
+	for i in 8:
+		var angle: float = TAU * float(i) / 8.0 + 0.2
+		var dir := Vector2(cos(angle), sin(angle))
+		draw_line(center + dir * inner, center + dir * outer, Color(1.0, 1.0, 0.85, fade), 2.0)
 
 
 ## A regular polygon marker, filled or only outlined.
@@ -485,15 +606,3 @@ func _draw_marker(center: Vector2, sides: int, color: Color, filled: bool) -> vo
 	else:
 		points.append(points[0])
 		draw_polyline(points, color, 2.0)
-
-
-func _make_label(label_name: String, font_size: int, color: Color, align: HorizontalAlignment) -> Label:
-	var label := Label.new()
-	label.name = label_name
-	label.text_direction = Control.TEXT_DIRECTION_RTL
-	label.horizontal_alignment = align
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	return label

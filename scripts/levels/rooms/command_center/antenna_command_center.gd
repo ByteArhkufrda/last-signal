@@ -2,7 +2,8 @@ extends "res://scripts/levels/rooms/command_center/panel_command_center.gd"
 ## Last Signal — command_center antenna panel (puzzle 2, cc2).
 ##
 ## E next to it opens the popup with the wave puzzle (wave_command_center.gd:
-## two sliders, frequency and amplitude, and a signal strength bar).
+## an oscilloscope with three knobs, frequency, amplitude and phase, a signal
+## strength bar and a lock bar).
 ## The transmitter has to be repaired first: until the node "Transmitter"
 ## is solved the panel only says so (panel_command_center.gd keeps that
 ## order in open_puzzle()).
@@ -21,6 +22,7 @@ const SOLVED_LABEL := "آنتن تنظیمه"
 const LOCKED_TEXT := "بدون فرستنده فایده نداره. اول فرستنده رو درست کن."
 const SOLVED_MESSAGE := "آنتن تنظیم شد! حالا پیام رو بفرست."
 const REQUIRES := "Transmitter"
+const STEP_TEXT := "۲/۳"
 const FX_RING_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/fx_ring_command_center.tscn")
 const BROADCAST_TIME := 3.0
 const RING_INTERVAL := 0.6
@@ -45,6 +47,7 @@ var _ring_clock: float = 0.0
 func _init() -> void:
 	interact_label = POPUP_TITLE
 	popup_title = POPUP_TITLE
+	step_text = STEP_TEXT
 	done_text = DONE_TEXT
 	solved_label = SOLVED_LABEL
 	locked_text = LOCKED_TEXT

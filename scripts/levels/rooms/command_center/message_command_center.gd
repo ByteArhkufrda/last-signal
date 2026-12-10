@@ -19,11 +19,13 @@ const SOLVED_LABEL := "پیام فرستاده شد"
 const LOCKED_TEXT := "فرستنده هنوز آماده نیست. اول آنتن رو تنظیم کن."
 const SOLVED_MESSAGE := "پیام اضطراری ارسال شد!"
 const REQUIRES := "Antenna"
+const STEP_TEXT := "۳/۳"
 
 
 func _init() -> void:
 	interact_label = "ارسال پیام اضطراری"
 	popup_title = POPUP_TITLE
+	step_text = STEP_TEXT
 	done_text = DONE_TEXT
 	solved_label = SOLVED_LABEL
 	locked_text = LOCKED_TEXT

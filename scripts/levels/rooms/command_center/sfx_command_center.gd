@@ -14,7 +14,8 @@ extends RefCounted
 ##
 ## Where the room's sounds come from:
 ##   cables      pick up click, right socket blip, wrong socket error
-##   antenna     every step click, both sliders on the target beep_s
+##   antenna     every step click, the lock bar full beep_s, every
+##               interference jolt glitch
 ##   message     moving the cursor click, right ending blip, wrong ending
 ##               error, holding send beep_s every HOLD_BEEP_TIME, letting go
 ##               early click

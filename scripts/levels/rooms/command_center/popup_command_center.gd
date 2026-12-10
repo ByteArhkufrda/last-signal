@@ -4,6 +4,11 @@ extends CanvasLayer
 ## unchanged. Only the frame is bigger (520x300): the third puzzle puts
 ## three message rows and the send button in it.
 ##
+## Look (cc5, style_command_center.gd): a title bar (the title in the middle,
+## the step number "۱/۳" at the left, a thin rule under it), the content
+## area, and one short hint line at the bottom. The panel sets the step
+## number (`step_text`) and the hint (`hint_text`); the frame never grows.
+##
 ## The player stands next to a panel and presses E; a full-screen layer
 ## opens over the game, a puzzle is solved inside it, and it closes again
 ## (solved, or Esc) back to the same game view. This file is only the
@@ -21,6 +26,8 @@ extends CanvasLayer
 ##   signals: solved, closed, direction_pressed(Vector2i), progress_reset
 ##   keep_progress         false: closing without solving resets `progress`
 ##                         (and calls _on_progress_reset); true: keeps it
+##   step_text             step number shown in the title bar ("" = none)
+##   hint_text             the one hint line at the bottom ("" = the default)
 ##   progress              free Dictionary a puzzle may keep its state in
 ##   content               empty Control inside the frame for the puzzle
 ##   Virtual hooks (for a puzzle script that extends this one):
@@ -68,6 +75,7 @@ const DIRECTION_ACTIONS := {
 	"move_left": Vector2i.LEFT, "move_right": Vector2i.RIGHT,
 	"move_up": Vector2i.UP, "move_down": Vector2i.DOWN,
 }
+const STYLE: GDScript = preload("res://scripts/levels/rooms/command_center/style_command_center.gd")
 const DEFAULT_TITLE := "معما"
 const HINT_TEXT := "بستن: Esc"
 const SOLVED_TEXT := "حل شد!"
@@ -75,13 +83,38 @@ const FRAME_SIZE := Vector2(520, 300)
 const DIM_COLOR := Color(0, 0, 0, 0.72)
 const FRAME_BG_COLOR := Color(0.07, 0.09, 0.13, 0.97)
 const FRAME_BORDER_COLOR := Color(0.3, 0.9, 1.0, 0.85)
+const FRAME_GLOW_COLOR := Color(0.3, 0.9, 1.0, 0.22)
+const FRAME_GLOW_SIZE := 8
 const TITLE_COLOR := Color(0.85, 0.95, 1.0)
+const STEP_COLOR := Color(1.0, 0.75, 0.3)
+const RULE_COLOR := Color(0.3, 0.9, 1.0, 0.4)
 const HINT_COLOR := Color(0.6, 0.68, 0.75)
 const SOLVED_COLOR := Color(0.35, 1.0, 0.5)
+const SOLVED_BG_COLOR := Color(0.04, 0.16, 0.08, 0.92)
+## Font sizes: the same numbers as style_command_center.gd (at least 12).
 const TITLE_FONT_SIZE := 20
+const STEP_FONT_SIZE := 14
 const HINT_FONT_SIZE := 12
 const SOLVED_FONT_SIZE := 34
+## Title bar: the step number takes STEP_WIDTH at the left; the title keeps
+## the same room on the right, so it stays in the middle.
+const STEP_WIDTH := 64.0
+const RULE_Y := 40.0
+const SOLVED_BAND_HEIGHT := 84.0
 const CONTENT_MARGIN := Vector4(12, 46, 12, 34)  # left, top, right, bottom
+
+## Step number in the title bar, for example "۱/۳" ("" hides it). The panel
+## sets it.
+var step_text: String = "":
+	set(value):
+		step_text = value
+		_show_step()
+## The hint line at the bottom. "" (or never set) shows HINT_TEXT. The panel
+## sets it from its puzzle.
+var hint_text: String = HINT_TEXT:
+	set(value):
+		hint_text = value
+		_show_hint()
 
 ## false: closing without solving resets `progress`; true: keeps it.
 @export var keep_progress: bool = false
@@ -100,6 +133,7 @@ var content: Control = null
 
 var _root: Control = null
 var _title_label: Label = null
+var _step_label: Label = null
 var _hint_label: Label = null
 var _confirm_label: Label = null
 var _confirming: bool = false
@@ -277,14 +311,16 @@ func _build_ui() -> void:
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# Frame, centered.
+	# Frame, centered: rounded, with a soft glow.
 	var frame := Panel.new()
 	frame.name = "Frame"
 	var style := StyleBoxFlat.new()
 	style.bg_color = FRAME_BG_COLOR
 	style.border_color = FRAME_BORDER_COLOR
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(4)
+	style.set_corner_radius_all(STYLE.FRAME_RADIUS)
+	style.shadow_color = FRAME_GLOW_COLOR
+	style.shadow_size = FRAME_GLOW_SIZE
 	frame.add_theme_stylebox_override("panel", style)
 	_root.add_child(frame)
 	frame.anchor_left = 0.5
@@ -297,14 +333,31 @@ func _build_ui() -> void:
 	frame.offset_bottom = FRAME_SIZE.y / 2.0
 	frame.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	frame.grow_vertical = Control.GROW_DIRECTION_BOTH
-	# Title (top).
+	# Title bar: the title in the middle, the step number at the left.
 	_title_label = _make_label("TitleLabel", TITLE_FONT_SIZE, TITLE_COLOR)
 	frame.add_child(_title_label)
 	_title_label.anchor_right = 1.0
-	_title_label.offset_left = 10.0
-	_title_label.offset_top = 8.0
-	_title_label.offset_right = -10.0
-	_title_label.offset_bottom = 38.0
+	_title_label.offset_left = STYLE.MARGIN + STEP_WIDTH
+	_title_label.offset_top = 4.0
+	_title_label.offset_right = -(STYLE.MARGIN + STEP_WIDTH)
+	_title_label.offset_bottom = STYLE.TITLE_BAR_HEIGHT
+	_step_label = _make_label("StepLabel", STEP_FONT_SIZE, STEP_COLOR)
+	_step_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	frame.add_child(_step_label)
+	_step_label.offset_left = STYLE.MARGIN
+	_step_label.offset_top = 4.0
+	_step_label.offset_right = STYLE.MARGIN + STEP_WIDTH
+	_step_label.offset_bottom = STYLE.TITLE_BAR_HEIGHT
+	var rule := ColorRect.new()
+	rule.name = "TitleRule"
+	rule.color = RULE_COLOR
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(rule)
+	rule.anchor_right = 1.0
+	rule.offset_left = STYLE.MARGIN
+	rule.offset_right = -STYLE.MARGIN
+	rule.offset_top = RULE_Y
+	rule.offset_bottom = RULE_Y + 1.0
 	# Content area for the puzzle.
 	content = Control.new()
 	content.name = "Content"
@@ -316,28 +369,50 @@ func _build_ui() -> void:
 	content.offset_top = CONTENT_MARGIN.y
 	content.offset_right = -CONTENT_MARGIN.z
 	content.offset_bottom = -CONTENT_MARGIN.w
-	# Hint (bottom): how to leave.
+	# The one hint line (bottom): how to play and how to leave.
 	_hint_label = _make_label("HintLabel", HINT_FONT_SIZE, HINT_COLOR)
-	_hint_label.text = HINT_TEXT
 	frame.add_child(_hint_label)
 	_hint_label.anchor_top = 1.0
 	_hint_label.anchor_right = 1.0
 	_hint_label.anchor_bottom = 1.0
-	_hint_label.offset_left = 10.0
-	_hint_label.offset_top = -28.0
-	_hint_label.offset_right = -10.0
+	_hint_label.offset_left = STYLE.MARGIN
+	_hint_label.offset_top = -(STYLE.HINT_HEIGHT + 6.0)
+	_hint_label.offset_right = -STYLE.MARGIN
 	_hint_label.offset_bottom = -6.0
-	# Solved confirmation (over everything in the frame).
+	# Solved confirmation: a banner across the middle of the frame.
 	_confirm_label = _make_label("SolvedLabel", SOLVED_FONT_SIZE, SOLVED_COLOR)
 	_confirm_label.text = SOLVED_TEXT
 	_confirm_label.visible = false
+	var banner := StyleBoxFlat.new()
+	banner.bg_color = SOLVED_BG_COLOR
+	banner.border_color = SOLVED_COLOR
+	banner.set_border_width_all(2)
+	banner.set_corner_radius_all(STYLE.FRAME_RADIUS)
+	_confirm_label.add_theme_stylebox_override("normal", banner)
 	frame.add_child(_confirm_label)
+	_confirm_label.anchor_left = 0.0
 	_confirm_label.anchor_right = 1.0
-	_confirm_label.anchor_bottom = 1.0
-	_confirm_label.offset_left = 0.0
-	_confirm_label.offset_top = 0.0
-	_confirm_label.offset_right = 0.0
-	_confirm_label.offset_bottom = 0.0
+	_confirm_label.anchor_top = 0.5
+	_confirm_label.anchor_bottom = 0.5
+	_confirm_label.offset_left = STYLE.MARGIN
+	_confirm_label.offset_right = -STYLE.MARGIN
+	_confirm_label.offset_top = -SOLVED_BAND_HEIGHT * 0.5
+	_confirm_label.offset_bottom = SOLVED_BAND_HEIGHT * 0.5
+	_show_step()
+	_show_hint()
+
+
+func _show_step() -> void:
+	if _step_label == null:
+		return
+	_step_label.text = step_text
+	_step_label.visible = step_text != ""
+
+
+func _show_hint() -> void:
+	if _hint_label == null:
+		return
+	_hint_label.text = hint_text if hint_text != "" else HINT_TEXT
 
 
 ## A centered label with an explicit right-to-left text direction.
