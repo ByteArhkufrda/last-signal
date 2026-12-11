@@ -29,7 +29,9 @@ extends SceneTree
 ## module stays on its own (no other room, no global class_name); (4f) the
 ## research archive, its logs reader and its three looks (cc7); (4g-4k) the
 ## code shown the same everywhere, fixed places, the three facts, solvable
-## messages and the minimap dots (cc8).
+## messages and the minimap dots (cc8); (4l) the burnt cable of puzzle 1: it
+## burns once after the first full set, the spare plug has to be plugged in
+## before the puzzle is solved, input is locked for 0.4 s (cc9).
 ##
 ## The assertions are written so that their number is fixed: loops only
 ## gather a count, which one assertion then checks.
@@ -200,6 +202,9 @@ func _run() -> void:
 	await _test_cc4_source()
 	await _test_wires_input_mode()
 	await _test_wires_look()
+	await _test_burnt_cable()
+	await _test_burn_sounds()
+	await _test_burn_source()
 	await _test_wave_knobs()
 	await _test_wave_lock()
 	await _test_wave_jitter()
@@ -446,7 +451,25 @@ func _layout_text(wires: Control) -> String:
 	return str(wires.plug_colors) + "|" + str(wires.port_colors)
 
 
+## Plugs every cable into its matching socket, lets the burnt cable burn (cc9)
+## and plugs the spare one in: the puzzle is solved afterwards.
 func _solve_all(wires: Control) -> void:
+	for plug in wires.WIRE_COUNT:
+		wires.try_connect(plug, wires.matching_port(plug))
+	_burn_through(wires)
+	wires.try_connect(wires.burn_plug, wires.matching_port(wires.burn_plug))
+
+
+## Waits for the burn and for the end of its 0.4 s input lock.
+func _burn_through(wires: Control) -> void:
+	if wires.burn_state == wires.BURN_WAIT:
+		wires.step(wires.BURN_DELAY)
+	if wires.burn_left > 0.0:
+		wires.step(wires.BURN_LOCK_TIME)
+
+
+## Plugs all five cables in with try_connect and stops before the burn.
+func _fill_five(wires: Control) -> void:
 	for plug in wires.WIRE_COUNT:
 		wires.try_connect(plug, wires.matching_port(plug))
 
@@ -650,7 +673,12 @@ func _test_wires_keyboard() -> void:
 		wires.handle_direction(Vector2i.RIGHT)
 		_cursor_to_port(wires, wires.matching_port(plug))
 		wires.handle_direction(Vector2i.RIGHT)
-	assert_eq([wires.is_solved(), wires.locked, done.size()], [true, true, 1], "the whole puzzle can be solved with the keyboard alone")
+	assert_eq([wires.is_solved(), wires.locked, done.size(), wires.burn_state], [false, false, 0, wires.BURN_WAIT], "five cables plugged by keyboard wait for the burn: not solved yet (cc9)")
+	_burn_through(wires)
+	wires.handle_direction(Vector2i.RIGHT)
+	_cursor_to_port(wires, wires.matching_port(wires.burn_plug))
+	wires.handle_direction(Vector2i.RIGHT)
+	assert_eq([wires.is_solved(), wires.locked, done.size()], [true, true, 1], "the whole puzzle can be solved with the keyboard alone, the spare cable included")
 	wires.queue_free()
 	await process_frame
 
@@ -1894,10 +1922,10 @@ func _test_sound_setup() -> void:
 	assert_eq([audio != null, _count_in_subtree("audio", play), audio.is_ambient_playing()], [true, 1, false], "the standalone room has one AudioManager in group audio and its hum is silent at the start")
 	assert_eq([audio.get_index() < play.get_node("HUD").get_index(), audio.get_index() < play.mission.get_index(), audio.get_index() < play.wiring.get_index()], [true, true, true], "the AudioManager comes before the HUD, the mission and the wiring")
 	var known := 0
-	for sound_name in ["click", "blip", "error", "beep_s", "glitch", "pulse", "chime"]:
+	for sound_name in ["click", "blip", "error", "beep_s", "glitch", "pulse", "chime", "spark"]:
 		if audio.has_sound(sound_name):
 			known += 1
-	assert_eq(known, 7, "every sound the room uses is one the AudioManager already has")
+	assert_eq(known, 8, "every sound the room uses is one the AudioManager already has")
 	var first_panel: Node2D = play.room.get_node("Transmitter")
 	first_panel.interact()
 	var hum_open: bool = audio.is_ambient_playing()
@@ -1940,9 +1968,10 @@ func _test_sound_events() -> void:
 	wires.try_connect(1, wires.matching_port(1))
 	assert_eq(fake.played, ["click", "error", "click", "blip"], "a cable lifted clicks, a wrong socket errors, a right one blips")
 	_solve_all(wires)
-	assert_eq([_count_of(fake.played, "click"), _count_of(fake.played, "blip"), _count_of(fake.played, "error"), fake.played.size()], [2, 5, 1, 8], "every right socket blips once and nothing else sounds")
+	assert_eq([_count_of(fake.played, "click"), _count_of(fake.played, "blip"), _count_of(fake.played, "error"), fake.played.size()], [2, 6, 1, 10], "five right sockets and the spare blip, the burn sparks once and nothing else sounds (cc9)")
+	assert_eq(_count_of(fake.played, "spark"), 1, "the burnt cable sparks exactly once")
 	transmitter.popup.step(1.0)
-	assert_eq([_count_of(fake.played, "chime"), fake.played.size(), fake.closed], [1, 9, 1], "the solved cables chime exactly once and the popup tells the hum it closed")
+	assert_eq([_count_of(fake.played, "chime"), fake.played.size(), fake.closed], [1, 11, 1], "the solved cables chime exactly once and the popup tells the hum it closed")
 
 	# Puzzle 2: the antenna.
 	fake.played.clear()
@@ -2041,7 +2070,7 @@ func _test_cc4_source() -> void:
 	for script_name in ["wires", "wave", "compose", "panel", "nav_display", "antenna", "archive", "logs_reader"]:
 		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s_command_center.gd" % script_name)
 		sounds[script_name] = text.count("SFX.play(") + text.count("SFX.panel_")
-	assert_eq(sounds, {"wires": 3, "wave": 3, "compose": 7, "panel": 3, "nav_display": 1, "antenna": 1, "archive": 0, "logs_reader": 2}, "each script plays its sounds through the helper at the places the room needs")
+	assert_eq(sounds, {"wires": 4, "wave": 3, "compose": 7, "panel": 3, "nav_display": 1, "antenna": 1, "archive": 0, "logs_reader": 2}, "each script plays its sounds through the helper at the places the room needs")
 	var extra := 0
 	for script_name in ["player", "wiring"]:
 		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s_command_center.gd" % script_name)
@@ -2138,6 +2167,208 @@ func _test_wires_look() -> void:
 	assert_eq([wires.popup_hint, wires.popup_hint != ""], [wires.HINT_TEXT, true], "the puzzle gives the popup its one hint line")
 	var statuses: Array = wires.find_children("StatusLabel", "Label", true, false)
 	assert_eq([statuses.size(), (statuses[0] as Label).text], [1, wires.status_text], "the puzzle has one status line and it shows the status")
+	wires.queue_free()
+	await process_frame
+
+
+## ---- Part 4l (cc9): the burnt cable of puzzle 1 -----------------------
+## Seeds used to see that the burnt cable differs from seed to seed.
+const BURN_SEEDS := 20
+
+
+## A puzzle with all five cables in and the burn done: the lock still runs.
+func _burnt_wires(seed_value: int) -> Control:
+	var wires: Control = _new_wires()
+	wires.reset(seed_value)
+	_fill_five(wires)
+	wires.step(wires.BURN_DELAY)
+	return wires
+
+
+func _test_burnt_cable() -> void:
+	var wires: Control = _new_wires()
+	await process_frame
+	wires.reset(7)
+	var burned: Array = []
+	var done: Array = []
+	wires.burned.connect(func(plug: int, port: int) -> void: burned.append([plug, port]))
+	wires.completed.connect(func() -> void: done.append(1))
+	assert_eq([wires.burn_state, wires.burn_left, wires.burn_port, wires.burn_plug >= 0 and wires.burn_plug < wires.WIRE_COUNT], [wires.BURN_IDLE, 0.0, -1, true], "a fresh puzzle has not burnt and has chosen one of the five cables")
+	# Four cables: nothing burns, however long we wait.
+	for plug in 4:
+		wires.try_connect(plug, wires.matching_port(plug))
+	wires.step(5.0)
+	assert_eq([wires.burn_state, burned.size(), wires.links.size(), wires.is_solved()], [wires.BURN_IDLE, 0, 4, false], "four cables never burn anything")
+	# The fifth starts the wait: still not solved, no lock, the normal count.
+	wires.try_connect(4, wires.matching_port(4))
+	assert_eq([wires.burn_state, wires.is_solved(), wires.locked, done.size(), wires.status_text], [wires.BURN_WAIT, false, false, 0, "۵ از ۵ کابل وصل شد"], "five cables are not the end: the puzzle waits and is not solved or locked")
+	var plug_of_burn: int = wires.burn_plug
+	var color_of_burn: int = wires.plug_colors[plug_of_burn]
+	wires.step(0.5)
+	assert_eq([wires.burn_state, wires.links.size(), burned.size()], [wires.BURN_WAIT, 5, 0], "half a second after the fifth cable nothing has burnt yet")
+	wires.step(0.2)
+	var port_of_burn: int = wires.matching_port(plug_of_burn)
+	assert_eq([wires.burn_state, burned, wires.burn_port, wires.links.has(plug_of_burn), wires.links.size()], [wires.BURN_DONE, [[plug_of_burn, port_of_burn]], port_of_burn, false, 4], "0.6 s after the fifth cable one cable burns and leaves its socket empty")
+	assert_eq([wires.port_colors[wires.burn_port], color_of_burn, _ints(wires.free_plugs()), _ints(wires.free_ports())], [color_of_burn, color_of_burn, [plug_of_burn], [port_of_burn]], "the spare plug has the colour of the burnt cable and is free again, the socket is free")
+	assert_eq([wires.is_solved(), wires.locked, done.size(), wires.status_text, wires.spare_pending()], [false, false, 0, wires.BURN_TEXT, true], "after the burn the puzzle is not solved and says one cable burnt and a spare is to be plugged in")
+	assert_eq([wires.plug_cursor, wires.port_cursor, wires.holding], [plug_of_burn, port_of_burn, -1], "the cursors wait on the spare plug and the burnt socket")
+	assert_eq([wires.burn_left, wires.BURN_LOCK_TIME, wires.BURN_DELAY], [0.4, 0.4, 0.6], "the burn lasts 0.4 s and came 0.6 s after the fifth cable")
+	assert_eq(wires.status_text, "یکی از کابل‌ها سوخت! کابل یدکی رو وصل کن.", "the status line says it in plain Persian")
+	# The 0.4 s input lock: nothing is taken, nothing moves.
+	var cursor_before: Array = [wires.plug_cursor, wires.port_cursor]
+	assert_eq([wires.input_blocked(), wires.pick(plug_of_burn), wires.try_connect(plug_of_burn, port_of_burn), wires.ring_visible()], [true, false, false, false], "during the burn pick and try_connect are refused and no ring shows")
+	wires.activate()
+	wires.handle_direction(Vector2i.RIGHT)
+	wires.handle_direction(Vector2i.UP)
+	_mouse_button(wires, wires.plug_pos(plug_of_burn), true)
+	_mouse_button(wires, wires.plug_pos(plug_of_burn), false)
+	assert_eq([wires.holding, wires.links.size(), [wires.plug_cursor, wires.port_cursor]], [-1, 4, cursor_before], "during the burn the keys and the mouse do nothing")
+	wires.step(0.3)
+	assert_eq([wires.input_blocked(), wires.pick(plug_of_burn)], [true, false], "0.3 s into the burn the input is still locked")
+	wires.step(0.2)
+	assert_eq([wires.burn_left, wires.input_blocked()], [0.0, false], "after 0.4 s the lock is over")
+	# Not solved by waiting; the burn happens once only.
+	wires.step(10.0)
+	assert_eq([burned.size(), wires.is_solved(), wires.links.size()], [1, false, 4], "waiting never burns a second cable and never solves the puzzle")
+	# The spare: lift and plug it in with the keyboard (the cursor is already on it).
+	wires.handle_direction(Vector2i.RIGHT)
+	assert_eq([wires.holding, wires.port_cursor], [plug_of_burn, port_of_burn], "right lifts the spare plug and the socket cursor is on the burnt socket")
+	wires.handle_direction(Vector2i.RIGHT)
+	assert_eq([wires.is_solved(), wires.locked, done.size(), wires.status_text, wires.links.size()], [true, true, 1, wires.DONE_TEXT, 5], "plugging the spare in solves the puzzle, once, and says it is done")
+	wires.step(10.0)
+	assert_eq([burned.size(), done.size()], [1, 1], "a solved puzzle burns and completes nothing more")
+	# reset arms the burn again.
+	wires.reset(7)
+	assert_eq([wires.burn_state, wires.burn_left, wires.burn_wait_left, wires.burn_port, wires.locked, wires.is_solved(), wires.links.size()], [wires.BURN_IDLE, 0.0, 0.0, -1, false, false, 0], "reset makes the burn ready again")
+	_fill_five(wires)
+	wires.step(wires.BURN_DELAY)
+	assert_eq([burned.size(), wires.burn_plug, wires.links.size()], [2, plug_of_burn, 4], "the same seed burns the same cable again after a reset")
+	wires.queue_free()
+	await process_frame
+
+	# A fixed seed fixes the burnt cable; seeds differ.
+	var first_plugs: Array = []
+	var second_plugs: Array = []
+	var fixed_bad := 0
+	var distinct := {}
+	var out_of_range := 0
+	var wrong_colour := 0
+	for seed_value in range(1, BURN_SEEDS + 1):
+		var a: Control = _burnt_wires(seed_value)
+		var b: Control = _burnt_wires(seed_value)
+		first_plugs.append(a.burn_plug)
+		second_plugs.append(b.burn_plug)
+		if a.burn_plug != b.burn_plug or a.plug_colors[a.burn_plug] != b.plug_colors[b.burn_plug] or a.burn_port != b.burn_port:
+			fixed_bad += 1
+		if a.burn_plug < 0 or a.burn_plug >= a.WIRE_COUNT or a.burn_state != a.BURN_DONE or a.burn_port < 0:
+			out_of_range += 1
+		elif a.port_colors[a.burn_port] != a.plug_colors[a.burn_plug]:
+			wrong_colour += 1
+		distinct[a.burn_plug] = true
+		a.queue_free()
+		b.queue_free()
+	assert_eq([fixed_bad, first_plugs == second_plugs], [0, true], "%d seeds: the same seed burns the same colour twice" % BURN_SEEDS)
+	assert_eq([out_of_range, wrong_colour], [0, 0], "%d seeds: the burnt cable is always one of the five and its socket matches" % BURN_SEEDS)
+	assert_true(distinct.size() >= 3, "different seeds burn different cables")
+	await process_frame
+
+	# Layouts of a seed did not change: the burn is drawn after everything else.
+	var plain: Control = _new_wires()
+	await process_frame
+	plain.reset(11)
+	var layout_a: String = _layout_text(plain)
+	plain.reset(11)
+	assert_eq([_layout_text(plain) == layout_a, plain.is_valid_layout()], [true, true], "a seed still gives one layout")
+	plain.queue_free()
+
+	# The spare with the mouse: click the plug, click the socket.
+	var m: Control = _burnt_wires(9)
+	await process_frame
+	var spare: int = m.burn_plug
+	var socket: int = m.burn_port
+	_mouse_button(m, m.plug_pos(spare), true)
+	_mouse_button(m, m.plug_pos(spare), false)
+	assert_eq([m.holding, m.links.size()], [-1, 4], "a click during the 0.4 s lock does not lift the spare")
+	m.step(m.BURN_LOCK_TIME)
+	_mouse_button(m, m.plug_pos(spare), true)
+	_mouse_button(m, m.plug_pos(spare), false)
+	assert_eq([m.holding, m.input_mode], [spare, m.MODE_MOUSE], "after the lock a click lifts the spare plug")
+	_mouse_button(m, m.port_pos(socket), true)
+	_mouse_button(m, m.port_pos(socket), false)
+	assert_eq([m.links.get(spare, -1), m.is_solved(), m.locked], [socket, true, true], "a click on the burnt socket plugs the spare in and solves the puzzle")
+	m.queue_free()
+	# The spare with a drag.
+	var d: Control = _burnt_wires(9)
+	await process_frame
+	d.step(d.BURN_LOCK_TIME)
+	_mouse_button(d, d.plug_pos(d.burn_plug), true)
+	_mouse_move(d, d.port_pos(d.burn_port) + Vector2(-30, 0))
+	_mouse_button(d, d.port_pos(d.burn_port), false)
+	assert_eq([d.is_solved(), d.links.size()], [true, 5], "dragging the spare onto the burnt socket solves the puzzle")
+	d.queue_free()
+	await process_frame
+
+	# A cable that was plugged in cannot be taken out: only the spare is free.
+	var k: Control = _burnt_wires(5)
+	await process_frame
+	k.step(k.BURN_LOCK_TIME)
+	var other: int = (k.burn_plug + 1) % k.WIRE_COUNT
+	assert_eq([k.pick(other), k.pick(k.burn_plug), k.holding], [false, true, k.burn_plug], "only the spare plug can be lifted after the burn")
+	assert_eq([k.try_connect(k.burn_plug, k.burn_port), k.is_solved()], [true, true], "the spare goes into the burnt socket")
+	k.queue_free()
+	await process_frame
+
+
+func _test_burn_sounds() -> void:
+	var fake := FakeAudio.new()
+	root.add_child(fake)
+	var wires: Control = _new_wires()
+	await process_frame
+	wires.reset(7)
+	_fill_five(wires)
+	assert_eq(fake.played, ["blip", "blip", "blip", "blip", "blip"], "five right sockets blip and the wait is silent")
+	wires.step(wires.BURN_DELAY)
+	assert_eq(fake.played.slice(5), ["spark"], "the burn plays the AudioManager's spark, once")
+	wires.step(wires.BURN_LOCK_TIME)
+	wires.step(5.0)
+	assert_eq(_count_of(fake.played, "spark"), 1, "the spark is not repeated")
+	fake.played.clear()
+	wires.pick(wires.burn_plug)
+	wires.try_connect(wires.burn_plug, wires.burn_port)
+	assert_eq(fake.played, ["click", "blip"], "lifting the spare clicks and plugging it in blips like any other cable")
+	assert_eq([SFX.SOUND_SPARK, SFX.SOUND_BLIP], ["spark", "blip"], "the helper names the two sounds")
+	# During the lock nothing sounds.
+	fake.played.clear()
+	wires.reset(7)
+	_fill_five(wires)
+	wires.step(wires.BURN_DELAY)
+	fake.played.clear()
+	wires.pick(wires.burn_plug)
+	wires.try_connect(wires.burn_plug, wires.burn_port)
+	assert_eq(fake.played, [], "input during the 0.4 s lock makes no sound")
+	wires.queue_free()
+	fake.queue_free()
+	await process_frame
+
+
+func _test_burn_source() -> void:
+	var src: String = FileAccess.get_file_as_string(WIRES_SCRIPT_PATH)
+	var first_func: int = src.find("\nfunc ")
+	var on_top: Array = []
+	for const_name in ["const BURN_DELAY", "const BURN_LOCK_TIME", "const BURN_TEXT", "const BURN_IDLE", "const BURN_CABLE_COLOR", "const POP_DISTANCE"]:
+		var at: int = src.find(const_name)
+		on_top.append(at >= 0 and at < first_func)
+	assert_eq(on_top, [true, true, true, true, true, true], "the burn's times, text and look are constants at the top of the file")
+	assert_eq([src.count("SFX.play("), src.count("SFX.SOUND_SPARK"), src.contains("class_name ")], [4, 1, false], "the puzzle plays four sounds through the helper, one of them the spark")
+	var drawn := 0
+	for needle in ["func _draw_burnt", "draw_circle(socket + SCORCH_OFFSET"]:
+		if src.contains(needle):
+			drawn += 1
+	assert_eq(drawn, 2, "the burn and its mark are drawn in code")
+	var wires: Control = _new_wires()
+	await process_frame
+	var labels: Array = wires.find_children("*", "Label", true, false)
+	assert_eq(labels.size(), 1, "the burn adds no second label: the one status line says it")
 	wires.queue_free()
 	await process_frame
 

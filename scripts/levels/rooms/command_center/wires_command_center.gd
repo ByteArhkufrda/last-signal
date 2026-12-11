@@ -30,6 +30,17 @@ extends Control
 ## keyboard mode; in the mouse mode the socket under the mouse, or the mouse
 ## itself when it is on none.
 ##
+## The burnt cable (cc9): the first time all five cables are in, the puzzle
+## waits BURN_DELAY and then one cable (`burn_plug`, drawn from the seed in
+## shuffle(), so one seed always burns the same one) burns: a spark flies,
+## the cable turns black, its plug jumps out of the socket and the socket
+## stays empty with a small burn mark. The plug of the same colour is back
+## at the start of the cable (the spare). The puzzle is solved only when the
+## spare is plugged into that socket: is_solved() and `completed` wait for
+## it. No penalty. It happens once per opening (reset() makes it ready
+## again). For BURN_LOCK_TIME after the burn all input is ignored, keyboard
+## and mouse alike; the input mode and its MOUSE_SLOP are as before.
+##
 ## Look (cc5): the cable sags a little and glows, the plugs and the sockets
 ## sit in clear housings, a plugged socket glows in its colour, and a short
 ## spark flies at the socket on a right connection. The one status line
@@ -38,6 +49,8 @@ extends Control
 
 signal connected(plug: int, port: int)
 signal rejected(plug: int, port: int)
+## A cable burnt: its row on the left and its socket row on the right (cc9).
+signal burned(plug: int, port: int)
 signal completed
 
 const SFX: GDScript = preload("res://scripts/levels/rooms/command_center/sfx_command_center.gd")
@@ -55,6 +68,16 @@ const WIRE_SIDES := [3, 4, 5, 6, 8]
 const SHUFFLE_TRIES := 100
 const REJECT_FLASH_TIME := 0.6
 const SPARK_TIME := 0.4
+## Seconds from the first time all five cables are in to the burn (cc9).
+const BURN_DELAY := 0.6
+## Seconds the burn lasts: the black cable, the plug that jumps out and the
+## time all input is ignored (cc9).
+const BURN_LOCK_TIME := 0.4
+## Where the burn is in its steps (cc9): waiting for the first full set of
+## cables, counting down BURN_DELAY, burnt (the spare is to be plugged in).
+const BURN_IDLE := 0
+const BURN_WAIT := 1
+const BURN_DONE := 2
 ## A press and release closer than this (px) is a click, not a drag.
 const CLICK_SLOP := 6.0
 ## The mouse must move this far (px) from where it was at the last keyboard
@@ -64,6 +87,7 @@ const MODE_KEYBOARD := 0
 const MODE_MOUSE := 1
 const WRONG_TEXT := "رنگش نمی‌خوره! یکی دیگه رو امتحان کن"
 const DONE_TEXT := "همه‌ی کابل‌ها وصل شد"
+const BURN_TEXT := "یکی از کابل‌ها سوخت! کابل یدکی رو وصل کن."
 ## The one hint line (shown by the popup, not by this control).
 const HINT_TEXT := "W / S انتخاب — Enter برداشتن و وصل — A لغو — موس: بکش و رها کن — Esc بستن"
 
@@ -88,6 +112,18 @@ const HOUSING_BORDER_COLOR := Color(0.3, 0.4, 0.5, 0.8)
 const PLATE_COLOR := Color(0.12, 0.16, 0.22)
 const CURSOR_COLOR := Color(0.95, 0.99, 1.0)
 const REJECT_COLOR := Color(1.0, 0.2, 0.2)
+## The burnt cable and its mark (cc9).
+const BURN_CABLE_COLOR := Color(0.04, 0.04, 0.05)
+const BURN_EDGE_COLOR := Color(0.45, 0.22, 0.08)
+const BURN_SPARK_COLOR := Color(1.0, 0.72, 0.25)
+const SCORCH_COLOR := Color(0.02, 0.02, 0.03, 0.85)
+const SCORCH_OFFSET := Vector2(13.0, -9.0)
+const SCORCH_RADIUS := 5.0
+## How far (px) the plug jumps out of its socket, and how far the cut end of
+## the burnt cable hangs from it.
+const POP_DISTANCE := 34.0
+const STUB_LENGTH := 26.0
+const BURN_SPARK_RAYS := 12
 
 ## Wire id (0..4) of the cable on each left row / of the socket on each
 ## right row.
@@ -106,6 +142,16 @@ var reject_port: int = -1
 ## The short spark at the socket of the last right connection.
 var spark_left: float = 0.0
 var spark_port: int = -1
+## The cable that will burn (a row on the left, drawn from the seed in
+## shuffle()) and the socket row it burnt in (-1 until it burns) (cc9).
+var burn_plug: int = 0
+var burn_port: int = -1
+## BURN_IDLE, BURN_WAIT or BURN_DONE.
+var burn_state: int = BURN_IDLE
+## Seconds left before the burn, and seconds left of the burn itself (the
+## input lock).
+var burn_wait_left: float = 0.0
+var burn_left: float = 0.0
 var status_text: String = ""
 ## MODE_KEYBOARD or MODE_MOUSE: who moves the cable and the ring now.
 var input_mode: int = MODE_KEYBOARD
@@ -149,6 +195,12 @@ func shuffle(seed_value: int = 0) -> void:
 		tries += 1
 	if _rows_agree():
 		port_colors = _rotated(plug_colors, 1)
+	# After every other draw, so the layouts of a seed are what they were.
+	burn_plug = rng.randi_range(0, WIRE_COUNT - 1)
+	burn_port = -1
+	burn_state = BURN_IDLE
+	burn_wait_left = 0.0
+	burn_left = 0.0
 	links.clear()
 	holding = -1
 	locked = false
@@ -175,7 +227,7 @@ func reset(seed_value: int = 0) -> void:
 ## same colour on both sides: every cable has exactly one matching socket,
 ## so the puzzle can always be solved.
 func is_valid_layout() -> bool:
-	return _is_permutation(plug_colors) and _is_permutation(port_colors) and not _rows_agree()
+	return _is_permutation(plug_colors) and _is_permutation(port_colors) and not _rows_agree() and burn_plug >= 0 and burn_plug < WIRE_COUNT
 
 
 ## Socket row that matches the cable on `plug` (-1 for a bad row).
@@ -188,8 +240,16 @@ func matching_port(plug: int) -> int:
 	return -1
 
 
+## Solved only after the burn: all five cables are in again, the spare one
+## included (cc9).
 func is_solved() -> bool:
-	return links.size() == WIRE_COUNT
+	return burn_state == BURN_DONE and links.size() == WIRE_COUNT
+
+
+## True while all input is ignored: the puzzle is solved, or a cable has
+## just burnt (cc9).
+func input_blocked() -> bool:
+	return locked or burn_left > 0.0
 
 
 ## Cable rows that are still free (not plugged in), top to bottom.
@@ -213,7 +273,7 @@ func free_ports() -> Array[int]:
 
 ## Takes the cable on `plug` in the hand. False when ignored.
 func pick(plug: int) -> bool:
-	if locked or plug < 0 or plug >= WIRE_COUNT or links.has(plug):
+	if input_blocked() or plug < 0 or plug >= WIRE_COUNT or links.has(plug):
 		return false
 	holding = plug
 	plug_cursor = plug
@@ -236,7 +296,7 @@ func drop() -> void:
 ## afterwards either way.
 func try_connect(plug: int, port: int) -> bool:
 	holding = -1
-	if locked or plug < 0 or plug >= WIRE_COUNT or port < 0 or port >= WIRE_COUNT:
+	if input_blocked() or plug < 0 or plug >= WIRE_COUNT or port < 0 or port >= WIRE_COUNT:
 		queue_redraw()
 		return false
 	if links.has(plug) or links.values().has(port):
@@ -255,7 +315,13 @@ func try_connect(plug: int, port: int) -> bool:
 	spark_left = SPARK_TIME
 	var free: Array[int] = free_plugs()
 	plug_cursor = free[0] if not free.is_empty() else plug
-	if links.size() == WIRE_COUNT:
+	if links.size() == WIRE_COUNT and burn_state == BURN_IDLE:
+		# The first full set: one cable is going to burn (cc9).
+		burn_state = BURN_WAIT
+		burn_wait_left = BURN_DELAY
+		_refresh_status("")
+	elif links.size() == WIRE_COUNT:
+		# The spare is in: now it is solved.
 		locked = true
 		_refresh_status(DONE_TEXT)
 	else:
@@ -271,7 +337,7 @@ func try_connect(plug: int, port: int) -> bool:
 ## Enter / D: lift the cable under the cursor, or plug the one in the hand
 ## into the socket under the cursor.
 func activate() -> void:
-	if locked:
+	if input_blocked():
 		return
 	_enter_keyboard()
 	if holding < 0:
@@ -282,7 +348,7 @@ func activate() -> void:
 
 ## Keyboard: up/down move the cursor, right activates, left puts back.
 func handle_direction(direction: Vector2i) -> void:
-	if locked:
+	if input_blocked():
 		return
 	_enter_keyboard()
 	if direction == Vector2i.UP or direction == Vector2i.DOWN:
@@ -301,6 +367,14 @@ func handle_direction(direction: Vector2i) -> void:
 ## Advances the red flash and the spark (called from _process; tests call
 ## it directly).
 func step(delta: float) -> void:
+	if burn_wait_left > 0.0:
+		burn_wait_left = maxf(0.0, burn_wait_left - delta)
+		if burn_wait_left == 0.0:
+			_burn()
+		queue_redraw()
+	elif burn_left > 0.0:
+		burn_left = maxf(0.0, burn_left - delta)
+		queue_redraw()
 	if reject_left > 0.0:
 		reject_left = maxf(0.0, reject_left - delta)
 		if reject_left == 0.0:
@@ -311,6 +385,30 @@ func step(delta: float) -> void:
 		if spark_left == 0.0:
 			spark_port = -1
 		queue_redraw()
+
+
+## The burn (cc9): the cable `burn_plug` leaves its socket. The spare plug
+## is the plug of the same colour at the start of the cable, free again; the
+## cursors wait on it and on the empty socket.
+func _burn() -> void:
+	burn_state = BURN_DONE
+	burn_port = int(links.get(burn_plug, -1))
+	links.erase(burn_plug)
+	holding = -1
+	burn_left = BURN_LOCK_TIME
+	plug_cursor = burn_plug
+	port_cursor = burn_port if burn_port >= 0 else 0
+	spark_left = 0.0
+	spark_port = -1
+	_refresh_status(BURN_TEXT)
+	SFX.play(self, SFX.SOUND_SPARK)
+	burned.emit(burn_plug, burn_port)
+	queue_redraw()
+
+
+## True when the burnt cable's socket is still empty (the spare is not in).
+func spare_pending() -> bool:
+	return burn_state == BURN_DONE and not links.has(burn_plug)
 
 
 ## Where the end of the cable in the hand is, and where the white ring is
@@ -327,7 +425,7 @@ func cable_end() -> Vector2:
 ## True when the white ring is drawn (not after the last cable is in; in
 ## the mouse mode with an empty hand only over a cable under the mouse).
 func ring_visible() -> bool:
-	if locked:
+	if input_blocked():
 		return false
 	if holding >= 0 or input_mode == MODE_KEYBOARD:
 		return true
@@ -499,7 +597,7 @@ func _on_left_button(button: InputEventMouseButton) -> void:
 	_pointer = button.position
 	_pointer_known = true
 	_enter_mouse()
-	if locked:
+	if input_blocked():
 		return
 	if button.pressed:
 		_pressing = true
@@ -554,6 +652,8 @@ func _draw() -> void:
 	for plug in links:
 		var done_port: int = links[plug]
 		_draw_cable(plug_pos(plug), port_pos(done_port), WIRE_COLORS[plug_colors[plug]], 1.0)
+	if burn_state == BURN_DONE and burn_port >= 0:
+		_draw_burnt()
 	if holding >= 0:
 		_draw_cable(plug_pos(holding), cable_end(), WIRE_COLORS[plug_colors[holding]], 0.8)
 	for row in WIRE_COUNT:
@@ -570,6 +670,31 @@ func _draw() -> void:
 		draw_line(c + Vector2(-r, r), c + Vector2(r, -r), REJECT_COLOR, 3.0)
 	if ring_visible():
 		draw_arc(ring_pos(), MARKER_RADIUS + CURSOR_PAD, 0.0, TAU, 28, CURSOR_COLOR, 2.0)
+
+
+## The burn (cc9): for BURN_LOCK_TIME the old cable is black with sparks along
+## it and its plug jumps out of the socket; afterwards only the cut end of the
+## cable hangs from the empty socket. The small burn mark stays for good.
+func _draw_burnt() -> void:
+	var socket: Vector2 = port_pos(burn_port)
+	if burn_left > 0.0:
+		var progress: float = 1.0 - burn_left / BURN_LOCK_TIME
+		_draw_cable(plug_pos(burn_plug), socket, BURN_CABLE_COLOR, 1.0)
+		for i in BURN_SPARK_RAYS:
+			var angle: float = TAU * float(i) / float(BURN_SPARK_RAYS) + progress * 3.0
+			var dir := Vector2(cos(angle), sin(angle))
+			var near: float = MARKER_RADIUS + 1.0 + progress * 8.0
+			draw_line(socket + dir * near, socket + dir * (near + 8.0 * (1.0 - progress) + 2.0), Color(BURN_SPARK_COLOR.r, BURN_SPARK_COLOR.g, BURN_SPARK_COLOR.b, 1.0 - progress), 2.0)
+		var jump := Vector2(POP_DISTANCE * progress, -POP_DISTANCE * 1.4 * progress + POP_DISTANCE * 1.2 * progress * progress)
+		var color: Color = WIRE_COLORS[port_colors[burn_port]]
+		_draw_marker(socket + jump, WIRE_SIDES[port_colors[burn_port]], Color(color.r, color.g, color.b, 1.0 - progress), true)
+	else:
+		var tip: Vector2 = socket + Vector2(-STUB_LENGTH, 10.0)
+		var stub := PackedVector2Array([socket + Vector2(-PLATE_SIZE.x * 0.5, 0.0), socket + Vector2(-PLATE_SIZE.x * 0.5 - STUB_LENGTH * 0.5, 7.0), tip])
+		draw_polyline(stub, BURN_EDGE_COLOR, CABLE_WIDTH + 2.0)
+		draw_polyline(stub, BURN_CABLE_COLOR, CABLE_WIDTH)
+	draw_circle(socket + SCORCH_OFFSET, SCORCH_RADIUS, SCORCH_COLOR)
+	draw_circle(socket + SCORCH_OFFSET + Vector2(-4.0, 3.0), SCORCH_RADIUS * 0.6, SCORCH_COLOR)
 
 
 ## A cable from `a` to `b` that sags a little (a parabola hanging down), with

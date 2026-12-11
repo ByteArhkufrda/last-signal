@@ -13,7 +13,9 @@ extends RefCounted
 ##   SFX.play(self, "click")
 ##
 ## Where the room's sounds come from:
-##   cables      pick up click, right socket blip, wrong socket error
+##   cables      pick up click, right socket blip, wrong socket error,
+##               the burnt cable spark (the spare plug's blip is the
+##               ordinary right-socket blip) (cc9)
 ##   antenna     every step click, the lock bar full beep_s, every
 ##               interference jolt glitch
 ##   message     moving the cursor click, right ending blip, wrong ending
@@ -32,6 +34,7 @@ const SOUND_ERROR := "error"
 const SOUND_BEEP := "beep_s"
 const SOUND_GLITCH := "glitch"
 const SOUND_PULSE := "pulse"
+const SOUND_SPARK := "spark"
 
 
 ## The AudioManager of the scene, or null when there is none.
