@@ -4,7 +4,9 @@
 ## missions. (cc2) This room has no towers: its three puzzles ARE the
 ## mission, so the third solved puzzle (the emergency message) completes it
 ## at once (stage 3, is_complete, objective_completed("puzzles") and then
-## mission_completed). current_text() speaks about the emergency message.
+## mission_completed). current_text() speaks about the emergency message and,
+## after it is sent, about the research archive (cc7: the objective line
+## counts the logs read; the mission is complete either way).
 ## The board only works in the standalone launcher (the mission needs the
 ## room's Player as a sibling); in the reassembled level the corridor owns
 ## the single mission.
@@ -21,6 +23,9 @@ signal mission_completed
 
 const TOTAL_PUZZLES := 3
 const TOTAL_TOWERS := 3
+## (cc7) The research archive has three logs; reading them is the last
+## thing the objective line asks for.
+const TOTAL_LOGS := 3
 
 const DestinyBoard := preload("res://scripts/levels/rooms/command_center/destiny_board_command_center.gd")
 ## The destiny board's title (the board itself holds no room strings).
@@ -36,6 +41,10 @@ const OBJECTIVES := [
 var puzzles_solved: int = 0
 var towers_active: int = 0
 var is_complete: bool = false
+## How many of the archive's logs the player has seen (cc7). The mission
+## itself is already complete when the message goes out; this only changes
+## what the objective line says afterwards.
+var logs_read: int = 0
 
 ## 0 = puzzles, 1 = towers, 2 = transmit, 3 = done.
 var _stage: int = 0
@@ -140,7 +149,9 @@ func _on_puzzle_node_solved(puzzle: Node) -> void:
 func current_text() -> String:
 	if _stage == 0:
 		return "هدف: ارسال پیام اضطراری (%d/3)" % puzzles_solved
-	return "پیام اضطراری ارسال شد!"
+	if logs_read >= TOTAL_LOGS:
+		return "همه‌ی لاگ‌ها رو خوندی."
+	return "پیام ارسال شد. آرشیو تحقیقاتی رو بخون (%d/3)" % logs_read
 
 
 ## Current stage (0 = puzzles, 3 = done; 1 and 2 are not used here).
@@ -152,6 +163,12 @@ func current_stage() -> int:
 func on_puzzle_solved() -> void:
 	puzzles_solved += 1
 	_check_advance()
+
+
+## (cc7) The archive says how many logs have been seen so far. Only ever
+## goes up, and never past TOTAL_LOGS.
+func on_log_seen(count: int) -> void:
+	logs_read = clampi(maxi(logs_read, count), 0, TOTAL_LOGS)
 
 
 func on_tower_activated() -> void:

@@ -26,7 +26,8 @@ extends SceneTree
 ## transmitter -> antenna -> message; (4b) the looks, the three states, the
 ## prompt behind a popup and the send effect (cc3); (4c) the sounds (cc4); (5) the destiny board and
 ## get_objectives(); (6) the reassembled mode builds none of it; (7) the
-## module stays on its own (no other room, no global class_name).
+## module stays on its own (no other room, no global class_name); (4f) the
+## research archive, its logs reader and its three looks (cc7).
 ##
 ## The assertions are written so that their number is fixed: loops only
 ## gather a count, which one assertion then checks.
@@ -46,6 +47,9 @@ const WAVE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center
 const COMPOSE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/compose_command_center.gd")
 const NAV_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/nav_display_command_center.gd")
 const MESSAGE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/message_command_center.gd")
+const READER_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/logs_reader_command_center.gd")
+const READER_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/logs_reader_command_center.gd"
+const ARCHIVE_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/archive_command_center.gd"
 const MISSION_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/mission_command_center.gd")
 const WAVE_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/wave_command_center.gd"
 const STYLE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/style_command_center.gd")
@@ -69,6 +73,8 @@ const NEW_SCRIPTS := [
 	"res://scripts/levels/rooms/command_center/look_command_center.gd",
 	"res://scripts/levels/rooms/command_center/sfx_command_center.gd",
 	"res://scripts/levels/rooms/command_center/style_command_center.gd",
+	"res://scripts/levels/rooms/command_center/archive_command_center.gd",
+	"res://scripts/levels/rooms/command_center/logs_reader_command_center.gd",
 ]
 const SHARED_SCRIPTS := [
 	"res://scripts/levels/level_01_reassembled.gd",
@@ -79,7 +85,7 @@ const NEW_NAMES := [
 	"popup_command_center", "wires_command_center", "transmitter_command_center", "destiny_board_command_center",
 	"panel_command_center", "antenna_command_center", "message_command_center", "nav_display_command_center",
 	"wave_command_center", "compose_command_center", "look_command_center",
-	"sfx_command_center", "style_command_center",
+	"sfx_command_center", "style_command_center", "archive_command_center", "logs_reader_command_center",
 ]
 ## Words the technician's message must never use (office, technical or
 ## robot talk), checked in the note and in every sentence of the puzzle.
@@ -192,6 +198,10 @@ func _run() -> void:
 	await _test_wave_jitter()
 	await _test_style()
 	await _test_cc5_source()
+	await _test_reader()
+	await _test_archive()
+	await _test_archive_look()
+	await _test_cc7_source()
 	await _test_mission()
 	await _test_board()
 	await _test_reassembled()
@@ -291,7 +301,7 @@ func _test_layout() -> void:
 	assert_true(panel.position.distance_to(SPAWN) >= 60.0, "the panel is not on top of the spawn point")
 	assert_true(_door_distance(panel.position) >= MIN_APART, "the panel keeps %d px from both door centres" % int(MIN_APART))
 	assert_eq([panel.is_in_group("interactable"), panel.is_in_group("puzzles")], [true, true], "the panel is an interactable and a puzzle")
-	assert_eq([_count_in_subtree("interactable", room), _count_in_subtree("puzzles", room)], [4, 3], "the room holds four interactables (three puzzles and the display) and three puzzles")
+	assert_eq([_count_in_subtree("interactable", room), _count_in_subtree("puzzles", room)], [5, 3], "the room holds five interactables (three puzzles, the display and the archive) and three puzzles")
 	assert_eq(room.get_node("ShipWalls").get_child_count(), MapData.wall_segments().size(), "the walls are untouched (one shape per wall segment)")
 	assert_eq(play.get_node_or_null("HUD") != null, true, "the launcher adds the room's own HUD")
 	await _free_play(play)
@@ -355,10 +365,10 @@ func _test_reach() -> void:
 	assert_true(seen.has(_cell_of(grid, SPAWN)) and cells.has(_cell_of(grid, SPAWN)), "the spawn is a walkable cell")
 	assert_eq(seen.has(_cell_of(grid, panel_spot)), true, "the transmitter panel is reachable from the spawn")
 	var reachable := 0
-	for offset in [room.TRANSMITTER_OFFSET, room.ANTENNA_OFFSET, room.MESSAGE_OFFSET, room.NAV_OFFSET]:
+	for offset in [room.TRANSMITTER_OFFSET, room.ANTENNA_OFFSET, room.MESSAGE_OFFSET, room.NAV_OFFSET, room.ARCHIVE_OFFSET]:
 		if seen.has(_cell_of(grid, SPAWN + offset)):
 			reachable += 1
-	assert_eq(reachable, 4, "all four objects are reachable from the spawn")
+	assert_eq(reachable, 5, "all five objects are reachable from the spawn")
 	assert_eq([seen.has(_cell_of(grid, WEST_DOOR_IN)), seen.has(_cell_of(grid, SOUTH_DOOR_IN))], [true, true], "both doors can be reached from the spawn")
 	assert_true(seen.size() * 100 >= cells.size() * 99, "the walkable floor is one connected area")
 	room.queue_free()
@@ -369,12 +379,12 @@ func _test_reach() -> void:
 func _test_spots() -> void:
 	var play: Node2D = await _new_play()
 	var room: Node2D = play.room
-	var nodes: Array = [room.get_node_or_null("Transmitter"), room.get_node_or_null("Antenna"), room.get_node_or_null("Message"), room.get_node_or_null("NavDisplay")]
-	assert_eq(_any_null(nodes), false, "the standalone room builds the transmitter, the antenna, the message console and the display")
+	var nodes: Array = [room.get_node_or_null("Transmitter"), room.get_node_or_null("Antenna"), room.get_node_or_null("Message"), room.get_node_or_null("NavDisplay"), room.get_node_or_null("Archive")]
+	assert_eq(_any_null(nodes), false, "the standalone room builds the transmitter, the antenna, the message console, the display and the archive")
 	if _any_null(nodes):
 		await _free_play(play)
 		return
-	var offsets: Array = [room.TRANSMITTER_OFFSET, room.ANTENNA_OFFSET, room.MESSAGE_OFFSET, room.NAV_OFFSET]
+	var offsets: Array = [room.TRANSMITTER_OFFSET, room.ANTENNA_OFFSET, room.MESSAGE_OFFSET, room.NAV_OFFSET, room.ARCHIVE_OFFSET]
 	var at_offset := 0
 	var inside := 0
 	var min_wall := INF
@@ -396,8 +406,8 @@ func _test_spots() -> void:
 		min_spawn = minf(min_spawn, pos.distance_to(SPAWN))
 		for j in range(i + 1, nodes.size()):
 			min_apart = minf(min_apart, pos.distance_to((nodes[j] as Node2D).position))
-	assert_eq(at_offset, 4, "every object stands at its offset from the spawn")
-	assert_eq([inside, in_bbox], [4, 4], "every object is inside the floor polygon (not in a hole) and the room's box")
+	assert_eq(at_offset, 5, "every object stands at its offset from the spawn")
+	assert_eq([inside, in_bbox], [5, 5], "every object is inside the floor polygon (not in a hole) and the room's box")
 	assert_true(min_wall >= SAFE_WALL, "every object keeps %d px from every wall" % int(SAFE_WALL))
 	assert_true(min_door >= MIN_APART, "every object keeps %d px from both door centres" % int(MIN_APART))
 	assert_true(min_spawn >= 60.0, "no object is on top of the spawn point")
@@ -1206,13 +1216,13 @@ func _test_cc2_source() -> void:
 			rtl_gaps += 1
 	assert_eq(rtl_gaps, 0, "in the panel base, the popup, the style and the puzzles each Label made in code is set to explicit RTL")
 	var base_users := 0
-	for script_path in ["antenna_command_center", "message_command_center", "nav_display_command_center"]:
+	for script_path in ["antenna_command_center", "message_command_center", "nav_display_command_center", "archive_command_center"]:
 		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s.gd" % script_path)
 		if text.contains("extends \"res://scripts/levels/rooms/command_center/panel_command_center.gd\""):
 			base_users += 1
-	assert_eq(base_users, 3, "the antenna panel, the message console and the display extend the module's own panel base")
+	assert_eq(base_users, 4, "the antenna panel, the message console, the display and the archive extend the module's own panel base")
 	var scene_gaps := 0
-	for scene_name in ["antenna", "message", "nav_display"]:
+	for scene_name in ["antenna", "message", "nav_display", "archive"]:
 		var scene_text: String = FileAccess.get_file_as_string("res://scenes/levels/rooms/command_center/%s_command_center.tscn" % scene_name)
 		if not scene_text.contains("res://scripts/levels/rooms/command_center/%s_command_center.gd" % scene_name):
 			scene_gaps += 1
@@ -1546,7 +1556,7 @@ func _test_chain() -> void:
 	assert_eq([message.is_solved, paused, play.wiring.puzzles_solved(), mission.puzzles_solved, room.message_sent], [true, false, 3, 3, true], "the third puzzle is counted and the room knows the message went out")
 	assert_eq([mission.is_complete, mission.current_stage(), completed.size(), sent.size(), objectives], [true, 3, 1, 1, ["puzzles"]], "the mission completes once, the room sends signal_sent once")
 	assert_eq(events, ["solved", "signal_sent"], "the console says solved first and signal_sent after it")
-	assert_eq([mission.current_text(), hud.objective_label.text, hud.message_label.text], ["پیام اضطراری ارسال شد!", "پیام اضطراری ارسال شد!", message.solved_message], "the HUD says the message was sent")
+	assert_eq([mission.current_text(), hud.objective_label.text, hud.message_label.text], [OBJECTIVE_SENT % 0, OBJECTIVE_SENT % 0, message.solved_message], "the HUD says the message was sent and asks for the archive (0/3)")
 	assert_eq(message.solved_message, "پیام ارسال شد! حالا فقط باید منتظر بمونیم.", "the success text is hopeful and plain: it hints at nothing")
 	assert_eq([hud.puzzles_label.text.contains("3/3"), message.get_node("Light").color, message.interact_label], [true, message.LIGHT_ON_COLOR, message.SOLVED_LABEL], "the HUD counts three puzzles and the console changes")
 	var ticks: Array = []
@@ -2015,10 +2025,10 @@ func _test_sound_without_audio() -> void:
 func _test_cc4_source() -> void:
 	var sfx_src: String = FileAccess.get_file_as_string(SFX_SCRIPT_PATH)
 	var sounds: Dictionary = {}
-	for script_name in ["wires", "wave", "compose", "panel", "nav_display", "antenna"]:
+	for script_name in ["wires", "wave", "compose", "panel", "nav_display", "antenna", "archive", "logs_reader"]:
 		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s_command_center.gd" % script_name)
 		sounds[script_name] = text.count("SFX.play(") + text.count("SFX.panel_")
-	assert_eq(sounds, {"wires": 3, "wave": 3, "compose": 7, "panel": 3, "nav_display": 1, "antenna": 1}, "each script plays its sounds through the helper at the places the room needs")
+	assert_eq(sounds, {"wires": 3, "wave": 3, "compose": 7, "panel": 3, "nav_display": 1, "antenna": 1, "archive": 0, "logs_reader": 2}, "each script plays its sounds through the helper at the places the room needs")
 	var extra := 0
 	for script_name in ["player", "wiring"]:
 		var text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/%s_command_center.gd" % script_name)
@@ -2379,12 +2389,250 @@ func _test_mission() -> void:
 	assert_eq(m.current_text(), "هدف: ارسال پیام اضطراری (2/3)", "the objective line counts the puzzles")
 	m.on_puzzle_solved()
 	assert_eq([m.puzzles_solved, m.is_complete, m.current_stage(), done.size(), ids], [3, true, 3, 1, ["puzzles"]], "the third solved puzzle completes the mission at once")
-	assert_eq(m.current_text(), "پیام اضطراری ارسال شد!", "the objective line says the message was sent")
+	assert_eq(m.current_text(), OBJECTIVE_SENT % 0, "the objective line says the message was sent and asks for the archive")
+	m.on_log_seen(1)
+	m.on_log_seen(1)
+	assert_eq([m.logs_read, m.current_text(), m.is_complete, done.size()], [1, OBJECTIVE_SENT % 1, true, 1], "a seen log raises the counter (never twice for the same count) and completes nothing again")
+	m.on_log_seen(0)
+	m.on_log_seen(9)
+	assert_eq([m.logs_read, m.current_text(), done.size(), ids], [3, OBJECTIVE_ALL_READ, 1, ["puzzles"]], "the counter never goes down or past three; all read changes only the objective line")
 	m.on_puzzle_solved()
 	m.on_tower_activated()
 	assert_eq([done.size(), ids.size(), m.try_transmit(), m.is_complete], [1, 1, false, true], "nothing completes twice and the old transmit console does nothing here")
 	m.queue_free()
 	await process_frame
+
+
+## ---- Part 4f (cc7): the research archive and its logs reader --------------
+## The team's three logs, word for word (title, text), and the warning line
+## under the third.
+const LOG_TITLES := ["ORION – Research Log 003 · Day 07 – Unusual Readings", "ORION – Research Log 004 · Day 09 – The Response", "ORION – Research Log 005 · Day 10 – Final Observation"]
+const LOG_TEXTS := ["ناهنجاری فقط یک منبع انرژی ثابت نیست؛ ساختار انرژی‌اش در حال تغییر است. در یکی از آزمایش‌ها ارتباطات سفینه چند ثانیه دچار اختلال شد. یکی از اعضای تیم متوجه شد سیگنال‌های ناهنجاری شباهت عجیبی به الگوهای ارتباطی دارند. احتمال می‌دهم با پدیده‌ای پیچیده‌تر از یک ناهنجاری طبیعی روبه‌رو باشیم.", "هر بار که سفینه یک پالس اسکن می‌فرستاد، ناهنجاری هم واکنشی مشابه نشان می‌داد. انگار به حضور ما واکنش نشان می‌داد. هوش مصنوعی سفینه چند هشدار درباره‌ی افزایش سطح انرژی صادر کرده است. دستور داده‌ام فاصله‌ی سفینه از ناهنجاری حفظ شود، ولی بخشی از تیم می‌خواهد نزدیک‌تر شویم.", "در آخرین آزمایش، نمایشگرهای بخش فرماندهی داده‌های نامفهوم نشان دادند و ارتباطات برای لحظاتی قطع شد. ناهنجاری یک پالس انرژی شدید به سمت سفینه فرستاد که مستقیم به یکی از اعضای تیم خورد. بعد از آن رفتارش به‌شدت تغییر کرد و اسکن‌های پزشکی تغییرات غیرعادی در فعالیت مغزی‌اش نشان دادند. او دیگر مثل قبل رفتار نمی‌کند."]
+const LOG_WARNING := "[WARNING: ENERGY LEVEL CRITICAL] [LIFE SUPPORT SYSTEM FAILURE] [SIGNAL LOST] [RECORDING TERMINATED]"
+const OBJECTIVE_SENT := "پیام ارسال شد. آرشیو تحقیقاتی رو بخون (%d/3)"
+const OBJECTIVE_ALL_READ := "همه‌ی لاگ‌ها رو خوندی."
+
+
+func _new_reader() -> Control:
+	var reader: Control = READER_SCRIPT.new()
+	root.add_child(reader)
+	reader.size = WIRES_SIZE
+	return reader
+
+
+## The reader alone: the three logs, flipping, "seen", the warning line.
+func _test_reader() -> void:
+	var reader: Control = _new_reader()
+	var titles: Array = []
+	var texts: Array = []
+	var warnings: Array = []
+	for entry in reader.LOGS:
+		titles.append(entry["title"])
+		texts.append(entry["text"])
+		warnings.append(entry["warning"])
+	assert_eq([titles, texts], [LOG_TITLES, LOG_TEXTS], "the three logs have the team's titles and texts, word for word")
+	assert_eq([warnings, reader.LOG_COUNT], [["", "", LOG_WARNING], 3], "only the third log has the warning line")
+	var seen_events: Array = []
+	var read_events: Array = []
+	var index_events: Array = []
+	var completed_events: Array = []
+	reader.log_seen.connect(func(count: int) -> void: seen_events.append(count))
+	reader.all_read.connect(func() -> void: read_events.append(1))
+	reader.index_changed.connect(func(at: int) -> void: index_events.append(at))
+	reader.completed.connect(func() -> void: completed_events.append(1))
+	assert_eq([reader.index, reader.seen_count(), reader.is_all_read(), reader.step_label(), reader.status_text, reader.warning_visible], [0, 0, false, "۱/۳", "لاگ‌های دیده‌شده: ۰ از ۳", false], "a fresh reader stands on log 1 with nothing seen")
+	assert_eq([reader.show_current(), reader.show_current(), reader.seen_count(), seen_events, reader.status_text], [true, false, 1, [1], "لاگ‌های دیده‌شده: ۱ از ۳"], "a log counts as seen the first time it is shown, not again")
+	assert_eq([reader.go(-1), reader.go(0), reader.index], [false, false, 0], "going back from the first log does nothing")
+	assert_eq([reader.go(1), reader.index, reader.step_label(), reader.current_title(), seen_events, index_events], [true, 1, "۲/۳", LOG_TITLES[1], [1, 2], [1]], "next shows log 2, counts it and says the view moved")
+	reader.handle_direction(Vector2i.LEFT)
+	reader.handle_direction(Vector2i.UP)
+	reader.handle_direction(Vector2i.DOWN)
+	assert_eq([reader.index, seen_events], [0, [1, 2]], "left goes back (a seen log is not counted again), up and down do nothing")
+	reader.handle_direction(Vector2i.RIGHT)
+	assert_eq([reader.index, reader.warning_visible, reader.is_all_read()], [1, false, false], "right goes forward; log 2 has no warning line")
+	reader.handle_direction(Vector2i.RIGHT)
+	assert_eq([reader.index, reader.go(1), reader.index, reader.warning_visible, reader.current_warning()], [2, false, 2, true, LOG_WARNING], "the last log has no next one and shows its warning line")
+	assert_eq([reader.seen_count(), seen_events, read_events.size(), reader.is_all_read(), reader.status_text, reader.status_color], [3, [1, 2, 3], 1, true, OBJECTIVE_ALL_READ, STYLE_SCRIPT.GREEN], "all three seen: said once, the status line turns green and says so")
+	reader.go(-1)
+	reader.go(1)
+	assert_eq([seen_events.size(), read_events.size(), completed_events.size()], [3, 1, 0], "flipping again counts nothing twice and the reader never completes by itself")
+	var body: Label = reader.find_child("BodyLabel", true, false)
+	var warning_label: Label = reader.find_child("WarningLabel", true, false)
+	var title_label: Label = reader.find_child("TitleLabel", true, false)
+	var status_label: Label = reader.find_child("StatusLabel", true, false)
+	assert_eq([title_label.text, body.text, warning_label.text, warning_label.visible, status_label.text], [LOG_TITLES[2], LOG_TEXTS[2], LOG_WARNING, true, OBJECTIVE_ALL_READ], "the labels show the log on screen")
+	reader.go(-1)
+	assert_eq([warning_label.visible, warning_label.text, body.text], [false, "", LOG_TEXTS[1]], "the warning line hides again on the other logs")
+	reader.reset()
+	assert_eq([reader.index, reader.seen_count(), reader.is_all_read(), index_events.back()], [0, 3, true, 0], "a reset goes back to log 1 and keeps what was seen")
+	reader.reset(true)
+	assert_eq([reader.index, reader.seen_count(), reader.is_all_read(), reader.status_text], [0, 0, false, "لاگ‌های دیده‌شده: ۰ از ۳"], "a full reset forgets what was seen")
+	reader.show_current()
+	reader.go(1)
+	reader.go(1)
+	assert_eq([seen_events.size(), read_events.size()], [6, 2], "after a full reset the logs count again")
+	# Mouse: the two arrows.
+	reader.reset(true)
+	assert_eq([reader.prev_rect().intersects(reader.next_rect()), reader.screen_rect().intersects(reader.prev_rect()), Rect2(Vector2.ZERO, reader.size).encloses(reader.prev_rect()), Rect2(Vector2.ZERO, reader.size).encloses(reader.next_rect())], [false, false, true, true], "the arrows are apart, under the screen and inside the area")
+	_mouse_button(reader, reader.next_rect().get_center(), true)
+	_mouse_button(reader, reader.next_rect().get_center(), false)
+	assert_eq(reader.index, 1, "a click on the right arrow shows the next log")
+	_mouse_button(reader, reader.prev_rect().get_center(), true)
+	assert_eq(reader.index, 0, "a click on the left arrow shows the previous log")
+	_mouse_button(reader, Vector2(2, 2), true)
+	_mouse_button(reader, reader.prev_rect().get_center(), true)
+	assert_eq(reader.index, 0, "a click elsewhere or on a dead arrow does nothing")
+	# Look: the text fits, the fonts keep the minimum, one status line.
+	var fits := 0
+	var too_small := 0
+	for i in reader.LOG_COUNT:
+		reader.index = i
+		reader._refresh()
+		if reader.body_line_count() <= reader.MAX_LINES:
+			fits += 1
+	for l in reader.find_children("*", "Label", true, false):
+		if (l as Label).get_theme_font_size("font_size") < STYLE_SCRIPT.FONT_MIN:
+			too_small += 1
+	assert_eq([fits, too_small], [3, 0], "each log takes at most six lines and every font is at least 12")
+	var labels: Array = reader.find_children("*", "Label", true, false)
+	var rtl := 0
+	var ltr := 0
+	for l in labels:
+		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			rtl += 1
+		elif (l as Label).text_direction == Control.TEXT_DIRECTION_LTR:
+			ltr += 1
+	assert_eq([labels.size(), rtl, ltr], [4, 2, 2], "four labels: the Persian log and status line are explicit RTL, the two English lines explicit LTR")
+	assert_eq([status_label.anchor_top == 1.0, status_label.offset_top == -STYLE_SCRIPT.STATUS_HEIGHT, reader.find_children("StatusLabel", "Label", true, false).size()], [true, true, 1], "one status line at the fixed place")
+	reader.queue_free()
+	await process_frame
+
+
+## The archive terminal in the room: locked until the message is sent, the
+## counter in the HUD, the three states, the whole chain.
+func _test_archive() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var hud: CanvasLayer = play.get_node("HUD")
+	var mission: Node = play.mission
+	var transmitter: Node2D = room.get_node("Transmitter")
+	var antenna: Node2D = room.get_node("Antenna")
+	var message: Node2D = room.get_node("Message")
+	var archive: Node2D = room.get_node("Archive")
+	var fake: Node = _mock_audio(play)
+	var completed: Array = []
+	var objectives: Array = []
+	var seen_events: Array = []
+	var read_events: Array = []
+	mission.mission_completed.connect(func() -> void: completed.append(1))
+	mission.objective_completed.connect(func(id: String) -> void: objectives.append(id))
+	archive.log_seen.connect(func(count: int) -> void: seen_events.append(count))
+	archive.logs_read.connect(func() -> void: read_events.append(1))
+	var ready_on: Color = archive.LIGHT_READY_COLOR
+	var ready_off: Color = archive.LIGHT_BLINK_OFF_COLOR
+	assert_eq([archive.name, archive.position, archive.is_in_group("interactable"), archive.is_in_group("puzzles"), archive.requires, archive.is_read, archive.has_signal("logs_read")], ["Archive", SPAWN + room.ARCHIVE_OFFSET, true, false, "Message", false, true], "the archive is an interactable but not a puzzle, it waits for the message and has the signal logs_read")
+	assert_eq([archive.get_state(), archive.get_node("Light").color, archive.get_node("Look").kind], [archive.STATE_LOCKED, archive.LIGHT_OFF_COLOR, "archive"], "at the start the archive is locked: a steady red light")
+	# Locked until the message is sent: E only says so.
+	archive.interact()
+	assert_eq([archive.popup == null, archive.message, hud.message_label.text, fake.played, fake.opened], [true, "پایگاه داده قفله. اول پیام اضطراری رو بفرست.", archive.LOCKED_TEXT, ["error"], 0], "E at the locked archive says the database is locked, plays the error sound and opens nothing")
+	_solve_transmitter(transmitter)
+	_solve_antenna(antenna)
+	archive.interact()
+	assert_eq([archive.popup == null, archive.get_state(), mission.current_text()], [true, archive.STATE_LOCKED, "هدف: ارسال پیام اضطراری (2/3)"], "the transmitter and the antenna do not open the archive; the objective is still the message")
+	# The message goes out: the archive wakes up.
+	_solve_message(message)
+	assert_eq([mission.is_complete, completed, objectives, mission.puzzles_solved, mission.logs_read], [true, [1], ["puzzles"], 3, 0], "the third puzzle completes the mission once, as before")
+	assert_eq([archive.get_state(), mission.current_text(), hud.objective_label.text], [archive.STATE_READY, OBJECTIVE_SENT % 0, OBJECTIVE_SENT % 0], "after the message the archive is ready and the HUD asks for the logs (0/3)")
+	assert_eq(_light_colors([archive], [archive.get_node("Light")]), [ready_on, ready_off], "the ready archive blinks amber")
+	# Reading.
+	fake.played.clear()
+	var opened_before: int = fake.opened
+	archive.interact()
+	var reader: Control = archive.puzzle
+	var popup: CanvasLayer = archive.popup
+	assert_eq([popup.is_open, popup.current_title, popup.step_text, popup.hint_text, reader.index, seen_events, fake.opened], [true, "آرشیو تحقیقاتی", "۱/۳", reader.HINT_TEXT, 0, [1], opened_before + 1], "E opens the popup on log 1 (seen), the title bar says ۱/۳")
+	assert_eq([hud.objective_label.text, mission.logs_read, fake.played], [OBJECTIVE_SENT % 1, 1, []], "the HUD counts the first log; opening makes no sound")
+	popup.direction_pressed.emit(Vector2i.RIGHT)
+	assert_eq([reader.index, popup.step_text, seen_events, hud.objective_label.text, fake.played], [1, "۲/۳", [1, 2], OBJECTIVE_SENT % 2, ["click"]], "right shows log 2: the title bar follows, the counter goes up, a click")
+	popup.direction_pressed.emit(Vector2i.LEFT)
+	popup.direction_pressed.emit(Vector2i.LEFT)
+	assert_eq([reader.index, popup.step_text, seen_events, mission.logs_read, fake.played], [0, "۱/۳", [1, 2], 2, ["click", "click"]], "left goes back (a seen log counts nothing new); at the first log it is silent")
+	popup.direction_pressed.emit(Vector2i.RIGHT)
+	popup.direction_pressed.emit(Vector2i.RIGHT)
+	assert_eq([reader.index, popup.step_text, fake.played], [2, "۳/۳", ["click", "click", "click", "click", "glitch"]], "log 3 shows its warning line with one glitch")
+	assert_eq([archive.is_read, read_events.size(), seen_events, archive.logs_seen(), mission.logs_read, reader.status_text], [true, 1, [1, 2, 3], 3, 3, OBJECTIVE_ALL_READ], "all three seen: logs_read once, the counter is 3, the status line says so")
+	assert_eq([hud.objective_label.text, mission.current_text(), popup.is_open, popup.is_confirming(), archive.is_solved], [OBJECTIVE_ALL_READ, OBJECTIVE_ALL_READ, true, false, false], "the HUD says all logs are read; the popup stays open and the archive is no solved puzzle")
+	archive.refresh()
+	assert_eq([archive.get_state(), archive.get_node("Light").color, archive.get_node("Look").state, archive.interact_label], [archive.STATE_SOLVED, archive.LIGHT_ON_COLOR, archive.STATE_SOLVED, archive.SOLVED_LABEL], "the light is a steady green")
+	assert_eq([mission.puzzles_solved, mission.is_complete, completed.size(), objectives, mission.get_objectives().size(), hud.puzzles_label.text.contains("3/3")], [3, true, 1, ["puzzles"], 3, true], "the archive changes no count: three puzzles, one completion, three board rows")
+	var rows_done := 0
+	for row in mission.get_objectives():
+		if row["done"]:
+			rows_done += 1
+	assert_eq([rows_done, _count_in_subtree("puzzles", room)], [3, 3], "the board still ticks its three rows and the room still has three puzzles")
+	# Closing and reading again.
+	popup.close()
+	assert_eq([popup.is_open, reader.index, reader.seen_count(), archive.is_read, paused], [false, 0, 3, true, false], "closing goes back to log 1 and keeps what was read")
+	fake.played.clear()
+	archive.interact()
+	assert_eq([popup.is_open, reader.index, seen_events.size(), read_events.size(), fake.opened, fake.played], [true, 0, 3, 1, opened_before + 2, []], "E opens it again for re-reading; nothing is counted twice")
+	_mouse_button(reader, reader.next_rect().get_center(), true)
+	assert_eq([reader.index, popup.step_text, fake.played], [1, "۲/۳", ["click"]], "a click on the right arrow in the real popup shows the next log")
+	popup.close()
+	assert_eq(hud.objective_label.text, OBJECTIVE_ALL_READ, "the HUD keeps saying all logs are read")
+	fake.queue_free()
+	await _free_play(play)
+
+
+## The archive's three looks: locked, ready, all read.
+func _test_archive_look() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var message: Node2D = room.get_node("Message")
+	var archive: Node2D = room.get_node("Archive")
+	var look: Node2D = archive.get_node("Look")
+	var light: Polygon2D = archive.get_node("Light")
+	var panels: Array = [archive]
+	var lights: Array = [light]
+	var ready_on: Color = archive.LIGHT_READY_COLOR
+	var ready_off: Color = archive.LIGHT_BLINK_OFF_COLOR
+	assert_eq([look.kind, archive.interact_label, archive.find_children("*", "Sprite2D", true, false).size(), look.ARCHIVE_RECT.size, look.ARCHIVE_BAY_YS.size()], ["archive", "آرشیو تحقیقاتی", 0, Vector2(28, 34), 3], "the archive is a small server rack drawn in code (28 x 34, three bays)")
+	assert_true(look.ARCHIVE_RECT.encloses(look.LIGHT_RECTS["archive"]), "the status light sits on the rack")
+	assert_eq([archive.get_state(), look.state, light.color], [archive.STATE_LOCKED, look.STATE_LOCKED, archive.LIGHT_OFF_COLOR], "locked: dim, a steady red light")
+	assert_true(look.shade(Color.WHITE).r < 0.5, "a locked archive is drawn dim")
+	message.is_solved = true
+	assert_eq(_light_colors(panels, lights), [ready_on, ready_off], "ready: the light blinks amber")
+	_set_blink(panels, 0.0)
+	assert_eq([archive.get_state(), look.state, look.is_lit(), look.shade(Color.WHITE)], [archive.STATE_READY, look.STATE_READY, true, Color.WHITE], "ready: normal brightness and an amber glow in the lit half")
+	archive.is_read = true
+	_set_blink(panels, 0.75)
+	assert_eq([archive.get_state(), look.state, light.color, look.glow_color], [archive.STATE_SOLVED, look.STATE_SOLVED, archive.LIGHT_ON_COLOR, archive.LIGHT_ON_COLOR], "all logs read: a steady green light and a green glow")
+	var held := 0
+	archive.set_process(false)
+	for st in 3:
+		look.show_state(st, Color(1.0, 0.75, 0.25, 1.0), 0.5)
+		await process_frame
+		if look.state == st:
+			held += 1
+	archive.set_process(true)
+	assert_eq(held, 3, "the archive is drawn in each of the three states")
+	await _free_play(play)
+
+
+func _test_cc7_source() -> void:
+	var reader_src: String = FileAccess.get_file_as_string(READER_SCRIPT_PATH)
+	var archive_src: String = FileAccess.get_file_as_string(ARCHIVE_SCRIPT_PATH)
+	var scene_text: String = FileAccess.get_file_as_string("res://scenes/levels/rooms/command_center/archive_command_center.tscn")
+	assert_eq([archive_src.contains("extends \"res://scripts/levels/rooms/command_center/panel_command_center.gd\""), scene_text.contains("res://scripts/levels/rooms/command_center/archive_command_center.gd"), scene_text.contains("\"interactable\""), scene_text.contains("\"puzzles\""), scene_text.contains("Sprite2D") or scene_text.contains("res://assets/")], [true, true, true, false, false], "the archive extends the module's panel base, its scene points at its script, is an interactable, no puzzle, no sprite")
+	assert_eq([reader_src.contains("style_command_center.gd"), reader_src.contains("res://assets/"), reader_src.contains("class_name "), archive_src.contains("class_name ")], [true, false, false, false], "the reader uses the shared style; neither file uses a picture or a class_name")
+	var on_top: Array = []
+	for const_name in ["const LOGS", "const MAX_LINES", "const BODY_FONT_SIZE"]:
+		var at: int = reader_src.find(const_name)
+		on_top.append(at >= 0 and at < reader_src.find("\nfunc "))
+	assert_eq(on_top, [true, true, true], "the logs and the sizes are constants at the top of the reader")
+	assert_eq([READER_SCRIPT.TITLE_FONT_SIZE >= 12, READER_SCRIPT.BODY_FONT_SIZE >= 12, READER_SCRIPT.WARNING_FONT_SIZE >= 12], [true, true, true], "the reader's fonts are at least 12")
+	var wiring_src: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/wiring_command_center.gd")
+	assert_eq([wiring_src.contains("log_seen"), wiring_src.contains("on_log_seen")], [true, true], "the wiring passes the archive's count on to the mission")
 
 
 ## ---- Part 5: the destiny board ----------------------------------------
@@ -2484,9 +2732,9 @@ func _test_reassembled() -> void:
 	root.add_child(room)
 	await process_frame
 	var absent: Array = []
-	for node_name in ["Transmitter", "Antenna", "Message", "NavDisplay"]:
+	for node_name in ["Transmitter", "Antenna", "Message", "NavDisplay", "Archive"]:
 		absent.append(room.get_node_or_null(node_name) == null)
-	assert_eq([room.standalone, absent], [false, [true, true, true, true]], "in the reassembled level the room builds no puzzle objects and no display")
+	assert_eq([room.standalone, absent], [false, [true, true, true, true, true]], "in the reassembled level the room builds no puzzle objects, no display and no archive")
 	assert_eq(get_nodes_in_group("puzzles").size(), 0, "no puzzle node leaks into the group")
 	room.queue_free()
 	await process_frame

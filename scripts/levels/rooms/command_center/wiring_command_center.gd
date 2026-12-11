@@ -99,6 +99,8 @@ func _wire_interactables() -> void:
 			node.interacted.connect(_on_interacted)
 		if node.has_signal("collected"):
 			node.collected.connect(_on_item_collected)
+		if node.has_signal("log_seen"):
+			node.log_seen.connect(_on_log_seen)
 	for node in _root.get_tree().get_nodes_in_group("hidden"):
 		if not _root.is_ancestor_of(node):
 			continue
@@ -142,6 +144,15 @@ func _on_puzzle_solved(puzzle: Node) -> void:
 			var display: String = tower.tower_name if tower != null else tower_name
 			hud.show_message("پازل حل شد! برق %s وصل شد." % display)
 	_update_stage_hint()
+
+
+## (cc7) The research archive: a log was seen. The mission counts them and
+## the HUD's objective line follows; nothing else changes.
+func _on_log_seen(count: int) -> void:
+	_mission.on_log_seen(count)
+	var hud: CanvasLayer = _get_hud()
+	if hud != null:
+		hud.set_objective(_mission.current_text())
 
 
 func _on_tower_activated(tower: Node) -> void:

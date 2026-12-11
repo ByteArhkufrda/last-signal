@@ -28,6 +28,7 @@ const TRANSMITTER_SCENE: PackedScene = preload("res://scenes/levels/rooms/comman
 const ANTENNA_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/antenna_command_center.tscn")
 const MESSAGE_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/message_command_center.tscn")
 const NAV_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/nav_display_command_center.tscn")
+const ARCHIVE_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/archive_command_center.tscn")
 const MAP_SCALE := 3.0
 const WORLD_SIZE := Vector2(1280, 720) * MAP_SCALE
 const ROOM_KEY := "command_center"
@@ -46,11 +47,14 @@ const SPAWN := Vector2(830, 242) * MAP_SCALE
 ## - the antenna panel (puzzle 2) stands north of the middle;
 ## - the message console (puzzle 3) stands south-east of the middle, on the
 ##   way to the south door;
-## - the navigation display (the story object) stands in the east part.
+## - the navigation display (the story object) stands in the east part;
+## - the research archive (cc7, not a puzzle) stands in the south-west, away
+##   from everything else; it opens after the message is sent.
 const TRANSMITTER_OFFSET := Vector2(-250, -110)
 const ANTENNA_OFFSET := Vector2(60, -200)
 const MESSAGE_OFFSET := Vector2(150, 120)
 const NAV_OFFSET := Vector2(290, -50)
+const ARCHIVE_OFFSET := Vector2(-110, 110)
 
 ## Emitted when the emergency message has been sent (the message puzzle is
 ## solved): the end of the room's mission.
@@ -72,6 +76,7 @@ func _ready() -> void:
 		_build_antenna()
 		_build_message()
 		_build_nav_display()
+		_build_archive()
 
 
 func spawn_world() -> Vector2:
@@ -153,6 +158,16 @@ func _build_nav_display() -> void:
 	display.name = "NavDisplay"
 	display.position = SPAWN + NAV_OFFSET
 	add_child(display)
+
+
+## Standalone only: the research archive (cc7). A terminal with three logs;
+## it stays locked until the message console is solved. It is an
+## interactable but not a puzzle: the mission still counts three puzzles.
+func _build_archive() -> void:
+	var archive: Node2D = ARCHIVE_SCENE.instantiate()
+	archive.name = "Archive"
+	archive.position = SPAWN + ARCHIVE_OFFSET
+	add_child(archive)
 
 
 ## The message is out: the antenna sends rings for a few seconds (standalone

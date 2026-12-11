@@ -2,15 +2,17 @@ extends Node2D
 ## Last Signal — command_center object look (cc3).
 ##
 ## What the four objects of the room look like: drawn with _draw only (no
-## picture files). One node, four `kind`s:
+## picture files). One node, five `kind`s:
 ##   "transmitter" a panel with a small screen and five round ports in the
 ##                 colours of the cable puzzle (cables plugged when solved),
 ##   "antenna"     a console with a mast and a dish,
 ##   "message"     a small screen with a few keys, the send key in amber,
-##   "nav"         the navigation display: a bezel, a dark screen, cold lines.
-## The three puzzle objects show their `state`: STATE_LOCKED (dim),
+##   "nav"         the navigation display: a bezel, a dark screen, cold lines,
+##   "archive"     (cc7) a small server rack: three drive bays with a light
+##                 each and a vent, the research archive.
+## The puzzle objects and the archive show their `state`: STATE_LOCKED (dim),
 ## STATE_READY (normal, amber glow that blinks) or STATE_SOLVED (bright,
-## green glow). The panel base (panel_command_center.gd) calls show_state()
+## green glow; for the archive "solved" means "all logs read"). The panel base (panel_command_center.gd) calls show_state()
 ## with the state, the glow colour and the pulse; the nav display has no
 ## state and only flickers now and then.
 ##
@@ -23,6 +25,7 @@ const KIND_TRANSMITTER := "transmitter"
 const KIND_ANTENNA := "antenna"
 const KIND_MESSAGE := "message"
 const KIND_NAV := "nav"
+const KIND_ARCHIVE := "archive"
 const STATE_LOCKED := 0
 const STATE_READY := 1
 const STATE_SOLVED := 2
@@ -65,7 +68,14 @@ const LIGHT_RECTS := {
 	"transmitter": Rect2(10, -10, 5, 5),
 	"antenna": Rect2(9, 0.5, 5, 5),
 	"message": Rect2(10, -10, 5, 5),
+	"archive": Rect2(8, -16, 5, 5),
 }
+# Archive (server rack) geometry.
+const ARCHIVE_RECT := Rect2(-14, -18, 28, 34)
+const ARCHIVE_SHADOW_RECT := Rect2(-16, 16, 32, 6)
+const ARCHIVE_BAY_YS := [-9.0, -1.0, 7.0]
+const ARCHIVE_BAY_SIZE := Vector2(18, 6)
+const ARCHIVE_VENT_COUNT := 3
 # Navigation display geometry.
 const NAV_RECT := Rect2(-30, -20, 60, 40)
 const NAV_LINE_COUNT := 4
@@ -114,6 +124,9 @@ func shade(color: Color) -> Color:
 func _draw() -> void:
 	if kind == KIND_NAV:
 		_draw_nav()
+		return
+	if kind == KIND_ARCHIVE:
+		_draw_archive()
 		return
 	draw_rect(SHADOW_RECT, SHADOW_COLOR)
 	if is_lit():
@@ -205,6 +218,31 @@ func _draw_message() -> void:
 	if state == STATE_READY and not is_lit():
 		send_color = READY_OFF_COLOR
 	draw_rect(SEND_KEY_RECT, shade(send_color))
+
+
+## A small server rack: a tall body, three drive bays that each have a
+## light (dark when locked, blinking amber when ready, green once every log
+## is read) and a vent at the bottom.
+func _draw_archive() -> void:
+	draw_rect(ARCHIVE_SHADOW_RECT, SHADOW_COLOR)
+	if is_lit():
+		var glow := glow_color
+		glow.a = 0.1 + 0.25 * pulse
+		draw_circle(GLOW_CENTER, GLOW_RADIUS, glow)
+	_draw_body(ARCHIVE_RECT)
+	var lamp: Color = BODY_EDGE_COLOR
+	if state == STATE_SOLVED:
+		lamp = SOLVED_COLOR
+	elif state == STATE_READY:
+		lamp = READY_COLOR if is_lit() else READY_OFF_COLOR
+	for i in ARCHIVE_BAY_YS.size():
+		var bay := Rect2(Vector2(-11.0, ARCHIVE_BAY_YS[i]), ARCHIVE_BAY_SIZE)
+		draw_rect(bay, shade(SCREEN_COLOR))
+		draw_rect(bay, shade(BODY_EDGE_COLOR), false, 1.0)
+		draw_circle(Vector2(8.5, ARCHIVE_BAY_YS[i] + 3.0), 1.5, shade(lamp))
+	for i in ARCHIVE_VENT_COUNT:
+		var y: float = 11.0 + 1.5 * float(i)
+		draw_line(Vector2(-9, y), Vector2(9, y), shade(BODY_DARK_COLOR), 1.0)
 
 
 ## The navigation display: a bezel, a dark screen, cold lines that end in a
