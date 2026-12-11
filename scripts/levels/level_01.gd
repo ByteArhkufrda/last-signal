@@ -20,8 +20,9 @@ extends Node2D
 ## - Lab block (2026-12-01): seventeen Research Lab areas rearranged
 ##   as rigid units and scaled 0.45 into the laboratory
 ##   (آزمایشگاه تحقیقاتی); see _build_lab().
-## The level contains no puzzles or robots: only the player, the
-## walls, the automatic doors, and the medbay clinic and lab blocks.
+## The level contains no puzzles: only the player, the guide robot
+## NPC near the spawn, the walls, the automatic doors, and the
+## medbay clinic and lab blocks.
 
 const MapData := preload("res://scripts/levels/ship_map_data.gd")
 const MedbayData := preload("res://scripts/levels/medbay_clinic_data.gd")
@@ -35,6 +36,8 @@ const LabPuzzlesMissionScript := preload("res://scripts/systems/lab_puzzles_miss
 const WALL_SHEET_TEXTURE: Texture2D = preload("res://assets/sprites/medbay/wall_sheet.png")
 const WALL_LAB_SHEET_TEXTURE: Texture2D = preload("res://assets/sprites/lab/wall_sheet.png")
 const DOOR_SCENE: PackedScene = preload("res://scenes/interaction/door.tscn")
+const GUIDE_ROBOT_SCENE: PackedScene = preload(
+	"res://scenes/characters/guide_robot.tscn")
 const FX_RING_SCENE: PackedScene = preload("res://scenes/effects/fx_ring.tscn")
 ## The map keeps the traced shape but is MAP_SCALE times larger.
 const MAP_SCALE := 3.0
@@ -85,6 +88,7 @@ func _ready() -> void:
 	_build_medbay()
 	_build_lab()
 	_build_doors()
+	_spawn_guide_robot()
 	_apply_camera_limits()
 	# NEW GAME, missions 1-2: the mission controller spawns only when
 	# MedbayMission.new_game_enabled is true (set by the main menu's
@@ -408,6 +412,17 @@ func _build_doors() -> void:
 		door.rotation_degrees = float(door_data["rot"])
 		add_child(door)
 		index += 1
+
+
+## Guide robot NPC (2026-12-11): hovers in the central corridor just
+## west of the player spawn, visible on the first screen (east would
+## hide under the minimap). Talking to
+## it (E) opens its space-themed dialogue box; see guide_robot.gd.
+func _spawn_guide_robot() -> void:
+	var robot: StaticBody2D = GUIDE_ROBOT_SCENE.instantiate()
+	robot.name = "GuideRobot"
+	robot.position = SPAWN + Vector2(-110, -6)
+	add_child(robot)
 
 
 func _area_name_at(pos: Vector2) -> String:
