@@ -55,7 +55,51 @@ func _initialize() -> void:
 		guard += 1
 	assert(robot.is_choosing(), "did not return to question list")
 
+	# Free-text typed question: offline rule-based answer.
 	robot._choose(5)
+	assert(robot.is_asking(), "ask mode did not open")
+	await _save_shot("/tmp/guide_robot_ask.png")
+	robot._submit_question("دوز مسکن چقدره؟")
+	assert(robot._lines[0].contains("۲۵۰"), "typed answer wrong: " + robot._lines[0])
+	print("typed answer: ", robot._lines[0])
+	guard = 0
+	while not robot.is_choosing() and guard < 40:
+		robot._advance()
+		for i in 5:
+			await process_frame
+		guard += 1
+	assert(robot.is_choosing(), "did not return after typed answer")
+
+	# Live map knowledge: where am I / nearest thing / enemies.
+	var where: String = robot._answer_for("کجام؟")
+	print("where: ", where)
+	assert(where.contains("راهروی مرکزی"), "where answer wrong")
+	# Fake a live item east of the player; the robot must find it on
+	# the map and report area + direction + distance.
+	var fake := Node2D.new()
+	fake.name = "FakeCell"
+	fake.set_meta("x", 1)
+	fake.add_to_group("interactable")
+	fake.global_position = player.global_position + Vector2(120, 0)
+	fake.set_script(load("res://scripts/interaction/pickup.gd"))
+	var spr := Sprite2D.new()
+	spr.name = "Sprite2D"
+	fake.add_child(spr)
+	main.add_child(fake)
+	fake.global_position = player.global_position + Vector2(120, 0)
+	var near: String = robot._answer_for("نزدیک‌ترین چیز به من کجاست؟")
+	print("nearest: ", near)
+	assert(near.contains("قدم") and near.contains("شرق"),
+		"nearest answer wrong: " + near)
+	var cell: String = robot._answer_for("سلول انرژی کجاست؟")
+	print("cell: ", cell)
+	assert(cell.contains("سلول"), "cell answer wrong: " + cell)
+	fake.queue_free()
+	var foes: String = robot._answer_for("دشمن کجاست؟")
+	print("enemies: ", foes)
+	assert(foes.length() > 10, "enemy answer empty")
+
+	robot._choose(6)
 	guard = 0
 	while robot.is_dialogue_open() and guard < 40:
 		robot._advance()

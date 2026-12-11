@@ -72,6 +72,10 @@ const CHOICES := [
 		"lines": [],
 	},
 	{
+		"label": "خودم سؤال می‌پرسم ✎",
+		"lines": [],
+	},
+	{
 		"label": "خداحافظ",
 		"lines": [
 			"خداحافظ! من همین‌جا توی راهروی مرکزی می‌مونم. هر وقت سؤالی داشتی برگرد پیشم.",
@@ -79,11 +83,63 @@ const CHOICES := [
 	},
 ]
 
+## Offline rule-based answer engine (user choice 2026-12-11): the
+## player types a free question, keywords are matched against these
+## rules (highest score wins) and the robot answers in Persian.
+## No network, no API key, works fully offline.
+const RULES := [
+	{"keys": ["دوز", "میلی گرم", "میلی‌گرم", "مسکن", "ضدالتهاب", "تثبیت"],
+		"answer": "دوزها این‌هاست: مسکن ۲۵۰ میلی‌گرم، ضدالتهاب ۱۵۰ میلی‌گرم و تثبیت‌کننده‌ی عصبی ۵۰ میلی‌گرم. ترتیب ریختن هم مسکن، بعد ضدالتهاب و آخر تثبیت‌کننده‌ست."},
+	{"keys": ["دارو", "نسخه", "کابینت", "ویال", "سردرد", "تاری"],
+		"answer": "دارو رو از روی نسخه‌ی نیمه‌پاک بساز: سه ویال به ترتیب مسکن، ضدالتهاب، تثبیت‌کننده‌ی عصبی. دوز مسکن روی تابلوی دوزه، ضدالتهاب روی برچسب قفسه و تثبیت‌کننده توی لاگ دکتر. نزدیک کابینت داروها با S نمای اول‌شخص باز می‌شه."},
+	{"keys": ["شیر", "فشار", "بار", "کرایو", "انبار"],
+		"answer": "شیرهای فشار رو از کم به زیاد باز کن: اول شیر عقب ۱٫۲ بار، بعد شیر انبار ۲٫۸ بار و آخر شیر کرایو ۴٫۱ بار. ترتیب اشتباه جهش فشار می‌ده و باید از اول شروع کنی."},
+	{"keys": ["نور", "لیزر", "آینه", "فیلتر"],
+		"answer": "معمای نور: با آینه‌ها لیزر رو از فیلترها به ترتیب بنفش، سبز، قرمز به حسگر برسون. ترتیب رنگ‌ها مهمه."},
+	{"keys": ["چیپ", "ریتم", "قلب", "خاکستری"],
+		"answer": "چیپ‌ها رو به ترتیب بنفش، سبز، قرمز توی ردیاب بذار. ریتمشون: بنفش سه ضربه‌ی کوتاه، سبز یک ضربه‌ی بلند، قرمز دو ضربه‌ی متوسط. چیپ خاکستری تقلبیه، استفاده‌ش نکن."},
+	{"keys": ["گاوصندوق", "نمونه صفر", "نمونه‌ی صفر", "در آزمایشگاه"],
+		"answer": "درِ گاوصندوق با ریتم قلب باز می‌شه: سه ضربه‌ی کوتاه، یک ضربه‌ی بلند، دو ضربه‌ی متوسط. پشتش نمونه‌ی صفره."},
+	{"keys": ["آزمایشگاه", "معما"],
+		"answer": "آزمایشگاه سه معمای زنجیره‌ای داره: اول نور و فیلترها (بنفش، سبز، قرمز)، بعد چیپ‌ها و ریتم قلب، آخر درِ گاوصندوق با همون ریتم."},
+	{"keys": ["کنترل", "کلید", "حرکت", "wasd", "راه رفتن"],
+		"answer": "حرکت با WASD یا جهت‌نماها، تعامل با E، پالس رادار با Q، نقشه با M و تابلوی سرنوشت با B. منوی توقف هم Esc هست."},
+	{"keys": ["رادار", "پالس", "پنهان"],
+		"answer": "با Q پالس رادار بفرست؛ اشیای پنهان رو آشکار می‌کنه و جای دشمن‌ها رو روی نقشه نشون می‌ده، ولی باتری مصرف می‌کنه."},
+	{"keys": ["نقشه", "مینی مپ", "مینی‌مپ", "گم شدم", "کجام"],
+		"answer": "با M نقشه رو باز کن؛ جای خودت، دکل و دشمن‌ها روش معلومه. قدم فعلی‌ت هم توی تابلوی سرنوشت با کلید B نوشته شده."},
+	{"keys": ["سرنوشت", "هدف", "قدم بعدی", "چیکار کنم", "چه کار کنم", "ماموریت", "مأموریت"],
+		"answer": "مسیرت اینه: اول دارو رو توی بخش پزشکی بساز، بعد شیرهای فشار رو از کم به زیاد باز کن، بعد معماهای آزمایشگاه. قدم فعلی‌ت توی تابلوی سرنوشت (B) هست."},
+	{"keys": ["دشمن", "نگهبان", "ربات امنیتی", "دنبالم"],
+		"answer": "ربات‌های نگهبان تحت کنترل هوش مصنوعی مرکزی‌ان؛ اگه ببیننت دنبالت می‌کنن. با پالس رادار (Q) جاشون رو روی نقشه ببین و از دیدشون دور بمون."},
+	{"keys": ["باتری", "سلول انرژی", "شارژ"],
+		"answer": "پالس رادار باتری مصرف می‌کنه. سلول انرژی و باتری توی سفینه پیدا می‌شه؛ برشون دار تا شارژت برگرده."},
+	{"keys": ["بخش", "اتاق", "کجا", "سفینه"],
+		"answer": "بخش‌های سفینه: راهروی مرکزی، بخش پزشکی و لابی کلینیک، آزمایشگاه، اتاق فرمان، مخابرات، اتاق موتور و کابین خلبان. نقشه با M همه رو نشون می‌ده."},
+	{"keys": ["داستان", "orion", "اوریون", "زمین", "حادثه"],
+		"answer": "سفینه‌ی ORION با یک ناهنجاری برخورد کرده و تو با سردرد و فراموشی توی بخش پزشکی بیدار شدی. هدفت زنده موندن و فعال‌کردن ارتباطات برای درخواست کمک از زمینه."},
+	{"keys": ["هوش مصنوعی مرکزی", "پیام نامفهوم"],
+		"answer": "هوش مصنوعی مرکزی بعد از حادثه پیام‌های نامفهوم می‌فرسته و ربات‌های نگهبان رو کنترل می‌کنه. من از اون جدام و طرف توام."},
+	{"keys": ["گیر کردم", "کمک", "نمی دونم", "نمی‌دونم"],
+		"answer": "اول تابلوی سرنوشت (B) رو ببین، بعد نقشه (M). یادداشت‌های نزدیک معما رو با E بخون؛ سرنخ هر معما همون نزدیکی نوشته شده."},
+	{"keys": ["تو کی هستی", "اسمت", "ربات راهنما"],
+		"answer": "من ربات راهنمای سفینه‌ام؛ همین‌جا توی راهروی مرکزی می‌مونم و هر وقت سؤالی داشتی جواب می‌دم."},
+	{"keys": ["سلام", "درود"],
+		"answer": "سلام! بپرس، جواب می‌دم. درباره‌ی دارو، شیرهای فشار، آزمایشگاه یا کنترل‌ها هر چی خواستی بپرس."},
+	{"keys": ["ممنون", "مرسی", "تشکر"],
+		"answer": "خواهش می‌کنم! موفق باشی؛ هر وقت گیر کردی برگرد پیشم."},
+	{"keys": ["خداحافظ", "بای"],
+		"answer": "خداحافظ! من همین‌جا می‌مونم؛ هر وقت خواستی برگرد."},
+]
+
+const FALLBACK_ANSWER := "این رو نمی‌دونم. درباره‌ی دارو و دوزها، شیرهای فشار، معماهای آزمایشگاه، کنترل‌ها یا قدم بعدی ازم بپرس؛ یا از فهرست سؤال‌ها انتخاب کن."
+
 @export var interact_label: String = "صحبت با ربات راهنما"
 
 var _talked_before := false
 var _open := false
 var _choosing := false
+var _asking := false
 var _after_lines := "choices" # "choices" or "close"
 var _lines: Array[String] = []
 var _line_index := 0
@@ -101,6 +157,8 @@ var _name_label: Label
 var _text_label: Label
 var _hint_label: Label
 var _choices_box: VBoxContainer
+var _input_row: HBoxContainer
+var _line_edit: LineEdit
 
 
 func _ready() -> void:
@@ -164,7 +222,9 @@ func _current_line() -> String:
 
 func _show_line() -> void:
 	_choosing = false
+	_asking = false
 	_choices_box.visible = false
+	_input_row.visible = false
 	_panel.offset_top = -112.0
 	_chars_shown = 0.0
 	_text_label.text = _current_line()
@@ -210,17 +270,22 @@ func is_choosing() -> bool:
 ## Question list: the player picks what to ask, the robot answers.
 func _show_choices() -> void:
 	_choosing = true
-	_panel.offset_top = -284.0
+	_asking = false
+	_panel.offset_top = -312.0
 	_text_label.text = "چی رو می‌خوای بدونی؟ ازم بپرس:"
 	_text_label.visible_characters = -1
+	_input_row.visible = false
 	_choices_box.visible = true
-	_hint_label.text = "روی سؤال کلیک کن یا کلید ۱ تا ۶ رو بزن"
+	_hint_label.text = "روی سؤال کلیک کن یا کلید ۱ تا ۷ رو بزن"
 
 
 func _choose(index: int) -> void:
 	if not is_choosing() or index < 0 or index >= CHOICES.size():
 		return
 	_play_blip()
+	if index == 5:
+		_show_ask()
+		return
 	var choice: Dictionary = CHOICES[index]
 	if index == CHOICES.size() - 1:
 		_after_lines = "close"
@@ -237,9 +302,231 @@ func _choose(index: int) -> void:
 	_show_line()
 
 
+func is_asking() -> bool:
+	return _open and _asking
+
+
+## Free-text question mode: type, press Enter, get a rule-based answer.
+func _show_ask() -> void:
+	_choosing = false
+	_asking = true
+	_panel.offset_top = -150.0
+	_choices_box.visible = false
+	_text_label.text = "سؤالت رو تایپ کن، جواب می‌دم:"
+	_text_label.visible_characters = -1
+	_hint_label.text = "Enter: بپرس"
+	_input_row.visible = true
+	_line_edit.text = ""
+	_line_edit.grab_focus()
+
+
+func _submit_question(question: String) -> void:
+	var q := question.strip_edges()
+	if q.is_empty():
+		return
+	_play_blip()
+	_lines = [_answer_for(q)]
+	_after_lines = "choices"
+	_line_index = 0
+	_opened_msec = Time.get_ticks_msec()
+	_show_line()
+
+
+## Normalize Persian text for keyword matching: Arabic letter forms,
+## ZWNJ, punctuation and Latin case all collapse to one shape.
+static func _normalize(text: String) -> String:
+	var t := text.to_lower()
+	t = t.replace("ي", "ی").replace("ك", "ک").replace("ة", "ه")
+	t = t.replace("‌", " ").replace("ـ", "")
+	for p in ["؟", "?", "!", ".", "،", ",", ":", "؛", ";", "«", "»", "\"", "'"]:
+		t = t.replace(p, " ")
+	return t
+
+
+## Highest-scoring rule wins; longer (phrase) keywords score more.
+func _answer_for(question: String) -> String:
+	var dynamic := _dynamic_answer(_normalize(question))
+	if dynamic != "":
+		return dynamic
+	var q := _normalize(question)
+	var best_score := 0
+	var best := FALLBACK_ANSWER
+	for rule in RULES:
+		var score := 0
+		for key in rule["keys"]:
+			var k := _normalize(str(key))
+			if q.contains(k):
+				score += 1 + k.length() / 6
+		if score > best_score:
+			best_score = score
+			best = str(rule["answer"])
+	return best
+
+
+## ---- Live map knowledge (offline, reads the actual scene) ----
+## The robot is wired to the level: it scans interactables, enemies,
+## areas and mission state at question time, so answers always match
+## where things really are right now.
+
+func _level() -> Node:
+	var p := get_parent()
+	return p if p != null and p.has_method("_area_name_at") else null
+
+
+func _area_of(pos: Vector2) -> String:
+	var level := _level()
+	if level != null:
+		return str(level.call("_area_name_at", pos))
+	return "راهروی مرکزی"
+
+
+static func _direction_name(delta: Vector2) -> String:
+	if delta.length() < 24.0:
+		return "همین کنار تو"
+	var names := ["شرق", "جنوب شرقی", "جنوب", "جنوب غربی",
+		"غرب", "شمال غربی", "شمال", "شمال شرقی"]
+	var idx := int(round(delta.angle() / (PI / 4.0))) % 8
+	return "سمت " + names[(idx + 8) % 8]
+
+
+static func _steps(dist: float) -> int:
+	return maxi(1, int(round(dist / 24.0)))
+
+
+static func _fa(n: int) -> String:
+	var digits := "۰۱۲۳۴۵۶۷۸۹"
+	var out := ""
+	for ch in str(n):
+		out += digits[int(ch)] if ch.is_valid_int() else ch
+	return out
+
+
+func _describe(node: Node2D, from: Vector2) -> String:
+	var label := str(node.get("interact_label"))
+	if label == "" or label == "<null>":
+		label = node.name
+	var delta := node.global_position - from
+	return "%s در %s، %s تو و حدود %s قدم فاصله داره" % [
+		label, _area_of(node.global_position),
+		_direction_name(delta), _fa(_steps(delta.length()))]
+
+
+func _dynamic_answer(q: String) -> String:
+	var player: Node2D = get_tree().get_first_node_in_group("player")
+	if player == null:
+		return ""
+	var here := player.global_position
+
+	# Where am I?
+	if q.contains("کجام") or q.contains("کجا هستم") or q.contains("اینجا کجاست"):
+		return "الان توی %s هستی. منم توی راهروی مرکزی‌ام، %s تو." % [
+			_area_of(here), _direction_name(global_position - here)]
+
+	# Inventory / battery.
+	if q.contains("موجودی") or q.contains("چی دارم") or q.contains("باتریم"):
+		var inv: Dictionary = player.get("inventory")
+		var parts: Array[String] = []
+		for item_id in inv:
+			parts.append("%s ×%d" % [str(item_id), int(inv[item_id])])
+		var bag := "، ".join(parts) if not parts.is_empty() else "فعلاً چیزی برنداشتی"
+		return "موجودی‌ت: %s. شارژ باتری‌ت هم %s درصده." % [
+			bag, _fa(int(player.get("battery")))]
+
+	# Enemies right now.
+	if q.contains("دشمن") or q.contains("نگهبان کجاست"):
+		var enemies := get_tree().get_nodes_in_group("enemies")
+		if enemies.is_empty():
+			return "الان هیچ ربات نگهبانی توی سفینه فعال نیست؛ خیالت راحت."
+		var nearest: Node2D = null
+		var best := INF
+		for e in enemies:
+			var d := (e as Node2D).global_position.distance_to(here)
+			if d < best:
+				best = d
+				nearest = e
+		return "نزدیک‌ترین ربات نگهبان در %s، %s تو و حدود %s قدم فاصله داره. با Q رادار بزن تا روی نقشه ببینیش." % [
+			_area_of(nearest.global_position),
+			_direction_name(nearest.global_position - here), _fa(_steps(best))]
+
+	# Mission progress.
+	if q.contains("پیشرفت") or q.contains("تا کجا") or q.contains("وضعیت ماموریت") \
+			or q.contains("وضعیت مأموریت"):
+		var level := _level()
+		if level == null:
+			return ""
+		var medbay: Node = level.get_node_or_null("MedbayMissions")
+		if medbay == null or not bool(medbay.get("_active")):
+			return "مأموریت‌ها هنوز شروع نشدن؛ از منوی اصلی بازی رو شروع کن."
+		var stage := int(medbay.get("stage"))
+		var clues: Dictionary = medbay.get("clues_found")
+		var found := 0
+		for k in clues:
+			if bool(clues[k]):
+				found += 1
+		var valves: Array = medbay.get("valves_opened")
+		if stage == 0:
+			return "مأموریت اول، ساخت دارو: تا حالا %s از ۳ سرنخ دوز رو پیدا کردی. دارو رو توی کابینت بخش پزشکی بساز." % _fa(found)
+		if stage == 1:
+			return "دارو رو خوردی؛ حالا مأموریت دومه: %s از ۳ شیر فشار رو باز کردی. ترتیب کم به زیاد یادت نره." % _fa(valves.size())
+		return "هر دو مأموریت پزشکی تموم شده؛ نوبت معماهای آزمایشگاهه: نور، چیپ‌ها، گاوصندوق."
+
+	# What is inside a named area?
+	var level := _level()
+	if level != null and (q.contains("چیه") or q.contains("چی هست") or q.contains("چی توشه")):
+		for area in level.get("AREAS"):
+			var area_name := str(area["name"])
+			if q.contains(_normalize(area_name)) or (
+					area_name.contains("آزمایشگاه") and q.contains("ازمایشگاه")) or (
+					area_name.contains("پزشکی") and q.contains("پزشکی")):
+				var rect: Rect2 = area["rect"]
+				var scaled := Rect2(rect.position * 3.0, rect.size * 3.0)
+				var inside: Array[String] = []
+				for node in get_tree().get_nodes_in_group("interactable"):
+					if node == self:
+						continue
+					var n2 := node as Node2D
+					if n2 != null and scaled.has_point(n2.global_position):
+						var label := str(n2.get("interact_label"))
+						if label != "" and label != "<null>" \
+								and not inside.has(label):
+							inside.append(label)
+				if inside.is_empty():
+					return "توی %s چیز قابل تعاملی پیدا نمی‌کنم." % area_name
+				return "توی %s این‌ها هست: %s." % [area_name, "، ".join(inside)]
+
+	# Where is a specific thing? / nearest thing?
+	var wants_place := q.contains("کجاست") or q.contains("کجا هست") \
+		or q.contains("نزدیک") or q.contains("پیدا کنم")
+	if wants_place:
+		var candidates: Array = []
+		for node in get_tree().get_nodes_in_group("interactable"):
+			if node != self and node is Node2D:
+				candidates.append(node)
+		if candidates.is_empty():
+			return "الان هیچ آیتم یا دستگاه قابل تعاملی توی سفینه فعال نیست؛ مأموریت‌ها که شروع بشن جاشون رو بهت می‌گم."
+		# Match by words of the question against labels/names.
+		var matched: Array = []
+		for node in candidates:
+			var hay := _normalize(str(node.get("interact_label")) + " " + node.name)
+			for word in q.split(" "):
+				if word.length() >= 3 and hay.contains(word):
+					matched.append(node)
+					break
+		var pool: Array = matched if not matched.is_empty() else candidates
+		pool.sort_custom(func(a: Node2D, b: Node2D) -> bool:
+			return a.global_position.distance_to(here) \
+				< b.global_position.distance_to(here))
+		var first: Node2D = pool[0]
+		if matched.is_empty() and not q.contains("نزدیک"):
+			return ""
+		return _describe(first, here) + "."
+	return ""
+
+
 func _close() -> void:
 	_open = false
 	_choosing = false
+	_asking = false
 	_talked_before = true
 	bang_label.visible = false
 	_panel.visible = false
@@ -248,7 +535,7 @@ func _close() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _open:
+	if not _open or _asking:
 		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
@@ -406,6 +693,40 @@ func _build_dialogue_ui() -> void:
 		button.add_theme_stylebox_override("pressed", hover)
 		button.pressed.connect(_choose.bind(i))
 		_choices_box.add_child(button)
+
+	# Free-text question row (offline rule-based answers).
+	_input_row = HBoxContainer.new()
+	_input_row.visible = false
+	_input_row.add_theme_constant_override("separation", 8)
+	column.add_child(_input_row)
+	_line_edit = LineEdit.new()
+	_line_edit.placeholder_text = "سؤالت رو اینجا تایپ کن…"
+	_line_edit.text_direction = Control.TEXT_DIRECTION_RTL
+	_line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_line_edit.add_theme_font_override("font", FONT_REGULAR)
+	_line_edit.add_theme_font_size_override("font_size", 14)
+	_line_edit.add_theme_color_override("font_color", Color(0.92, 0.97, 1.0))
+	var edit_style := StyleBoxFlat.new()
+	edit_style.bg_color = Color(0.04, 0.12, 0.24, 0.95)
+	edit_style.border_color = Color(0.25, 0.85, 1.0, 0.9)
+	edit_style.set_border_width_all(1)
+	edit_style.set_corner_radius_all(6)
+	edit_style.content_margin_right = 10.0
+	edit_style.content_margin_left = 10.0
+	edit_style.content_margin_top = 5.0
+	edit_style.content_margin_bottom = 5.0
+	_line_edit.add_theme_stylebox_override("normal", edit_style)
+	_line_edit.add_theme_stylebox_override("focus", edit_style)
+	_line_edit.text_submitted.connect(_submit_question)
+	_input_row.add_child(_line_edit)
+	var ask_button := Button.new()
+	ask_button.text = "بپرس"
+	ask_button.add_theme_font_override("font", FONT_BOLD)
+	ask_button.add_theme_font_size_override("font_size", 13)
+	ask_button.add_theme_color_override("font_color", Color(0.45, 0.9, 1.0))
+	ask_button.pressed.connect(
+		func() -> void: _submit_question(_line_edit.text))
+	_input_row.add_child(ask_button)
 
 	var close_button := Button.new()
 	close_button.text = "✕"
