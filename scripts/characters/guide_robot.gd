@@ -13,6 +13,13 @@ extends CharacterBody2D
 
 signal dialogue_finished
 
+## Puzzle knowledge is read live from the game's own puzzle spec
+## files — the same constants the panels and mission controllers
+## use. Change a dose, a pressure or the light order there and the
+## robot's answers change automatically; nothing is hard-coded here.
+const MEDBAY_PUZZLES := preload("res://scripts/systems/medbay_puzzles.gd")
+const LAB_PUZZLES := preload("res://scripts/systems/lab_puzzles.gd")
+
 const ROBOT_TEXTURE: Texture2D = preload(
 	"res://assets/sprites/atlas-candidates/props/6044_robot_companion.png")
 const FONT_REGULAR: Font = preload("res://assets/fonts/Vazirmatn-Regular.ttf")
@@ -418,6 +425,17 @@ func _area_of(pos: Vector2) -> String:
 	var level := _level()
 	if level != null:
 		return str(level.call("_area_name_at", pos))
+	# Standalone room launchers: the room node carries AREA_NAME.
+	var parent := get_parent()
+	if parent != null:
+		var room: Node = parent.get_node_or_null("Room")
+		if room == null:
+			for child in parent.get_children():
+				if child.get("AREA_NAME") != null:
+					room = child
+					break
+		if room != null and room.get("AREA_NAME") != null:
+			return str(room.get("AREA_NAME"))
 	return "راهروی مرکزی"
 
 
@@ -452,7 +470,81 @@ func _describe(node: Node2D, from: Vector2) -> String:
 		_direction_name(delta), _fa(_steps(delta.length()))]
 
 
+static func _fa_float(v: float) -> String:
+	var s := ("%.1f" % v).replace(".", "٫")
+	var out := ""
+	for ch in s:
+		out += _fa(int(ch)) if ch.is_valid_int() else ch
+	return out
+
+
+## Answers generated from the puzzle spec constants (auto-updating).
+func _puzzle_answer(q: String) -> String:
+	var medbay: Variant = MEDBAY_PUZZLES
+	var lab: Variant = LAB_PUZZLES
+	if medbay != null:
+		if q.contains("دوز") or q.contains("میلی") or q.contains("مسکن") \
+				or q.contains("ضدالتهاب") or q.contains("تثبیت"):
+			var parts: Array[String] = []
+			for c in medbay.get("COMPOUNDS"):
+				parts.append("%s %s میلی‌گرم" % [c["name"], _fa(int(c["dose"]))])
+			return "دوزها از روی نسخه: " + "، ".join(parts) \
+				+ ". ترتیب ریختن هم همینه که گفتم."
+		if q.contains("دارو") or q.contains("نسخه") or q.contains("سرنخ"):
+			var clues: Array[String] = []
+			for clue_id in medbay.get("CLUES"):
+				clues.append(str(medbay.get("CLUES")[clue_id]["title"]))
+			var order: Array[String] = []
+			for c in medbay.get("COMPOUNDS"):
+				order.append(str(c["name"]))
+			return "دارو رو به ترتیب %s بساز. سرنخ دوز هر کدوم اینجاست: %s. نزدیک کابینت داروها با S نمای اول‌شخص باز می‌شه." % [
+				"، ".join(order), "، ".join(clues)]
+		if q.contains("شیر") or q.contains("فشار"):
+			var parts2: Array[String] = []
+			for vid in medbay.call("valve_order"):
+				var v: Dictionary = medbay.get("VALVES")[vid]
+				parts2.append("%s (%s بار)" % [v["name"], _fa_float(float(v["pressure"]))])
+			return "شیرها رو از کم‌فشار به پرفشار باز کن: " \
+				+ "، بعد ".join(parts2) \
+				+ ". ترتیب اشتباه جهش فشار می‌ده و باید از اول شروع کنی."
+	if lab != null:
+		var colour_names: Array[String] = []
+		for letter in lab.get("LIGHT_ORDER"):
+			colour_names.append(str(lab.get("COLOURS")[letter]["name"]))
+		if q.contains("نور") or q.contains("لیزر") or q.contains("آینه") \
+				or q.contains("فیلتر"):
+			var mirrors: Array[String] = []
+			for i in lab.get("MIRROR_CELLS").size():
+				var cell: Vector2i = lab.get("MIRROR_CELLS")[i]
+				mirrors.append("آینه‌ی %s روی %s" % [
+					lab.get("MIRROR_NAMES")[i],
+					str(lab.get("MIRRORS_SOLVED")[cell])])
+			return "نور باید از فیلترها به ترتیب %s رد بشه تا به حسگر برسه. چیدمان درست آینه‌ها: %s." % [
+				"، ".join(colour_names), "، ".join(mirrors)]
+		if q.contains("چیپ") or q.contains("تراشه"):
+			var chips: Array[String] = []
+			for letter in lab.get("LIGHT_ORDER"):
+				chips.append("%s: %s" % [
+					lab.get("COLOURS")[letter]["name"],
+					lab.get("CHIP_LOGS")[letter]["beats"]])
+			return "چیپ‌ها رو به ترتیب %s توی ردیاب بذار. ریتم هر کدوم: %s. چیپ %s تقلبیه، استفاده‌ش نکن." % [
+				"، ".join(colour_names), "؛ ".join(chips),
+				lab.get("COLOURS")["X"]["name"]]
+		if q.contains("گاوصندوق") or q.contains("ریتم") or q.contains("ضربه"):
+			var words := {"S": "کوتاه", "L": "بلند", "M": "متوسط"}
+			var seq: Array[String] = []
+			for t in lab.get("TARGET"):
+				seq.append(words[t])
+			return "ریتم درِ گاوصندوق اینه: %s. همون ریتمی که از چیپ‌ها شنیدی رو روی در بزن؛ پشتش نمونه‌ی صفره." % "، ".join(seq)
+		if q.contains("آزمایشگاه") or q.contains("معما"):
+			return "آزمایشگاه سه معمای زنجیره‌ای داره: اول نور با ترتیب رنگ %s، بعد چیپ‌ها و ریتمشون، آخر درِ گاوصندوق با همون ریتم." % "، ".join(colour_names)
+	return ""
+
+
 func _dynamic_answer(q: String) -> String:
+	var puzzle := _puzzle_answer(q)
+	if puzzle != "":
+		return puzzle
 	var player: Node2D = get_tree().get_first_node_in_group("player")
 	if player == null:
 		return ""
@@ -493,9 +585,12 @@ func _dynamic_answer(q: String) -> String:
 	if q.contains("پیشرفت") or q.contains("تا کجا") or q.contains("وضعیت ماموریت") \
 			or q.contains("وضعیت مأموریت"):
 		var level := _level()
-		if level == null:
+		var host: Node = level if level != null else get_parent()
+		if host == null:
 			return ""
-		var medbay: Node = level.get_node_or_null("MedbayMissions")
+		var medbay: Node = host.get_node_or_null("MedbayMissions")
+		if medbay == null:
+			medbay = host.get_node_or_null("Mission")
 		if medbay == null or not bool(medbay.get("_active")):
 			return "مأموریت‌ها هنوز شروع نشدن؛ از منوی اصلی بازی رو شروع کن."
 		var stage := int(medbay.get("stage"))
