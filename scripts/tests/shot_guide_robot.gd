@@ -34,8 +34,29 @@ func _initialize() -> void:
 		await process_frame
 	await _save_shot("/tmp/guide_robot_dialogue.png")
 
-	# Advance through every line (guard is 250 ms after opening).
+	# Greeting -> question list -> ask Q1 -> answer -> back to list ->
+	# goodbye -> closed. (Advance guard is 250 ms after opening.)
 	var guard := 0
+	while not robot.is_choosing() and guard < 40:
+		robot._advance()
+		for i in 5:
+			await process_frame
+		guard += 1
+	assert(robot.is_choosing(), "question list did not open")
+	await _save_shot("/tmp/guide_robot_choices.png")
+
+	robot._choose(0)
+	assert(not robot.is_choosing(), "answer did not start")
+	guard = 0
+	while not robot.is_choosing() and guard < 40:
+		robot._advance()
+		for i in 5:
+			await process_frame
+		guard += 1
+	assert(robot.is_choosing(), "did not return to question list")
+
+	robot._choose(5)
+	guard = 0
 	while robot.is_dialogue_open() and guard < 40:
 		robot._advance()
 		for i in 5:

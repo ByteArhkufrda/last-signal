@@ -34,10 +34,57 @@ const REPEAT_LINES: Array[String] = [
 	"یادت باشه: E برای تعامل، Q برای پالس رادار، M برای نقشه و B برای تابلوی سرنوشت. من همین‌جا می‌مونم؛ هر وقت خواستی دوباره بپرس.",
 ]
 
+const GREETING_FIRST := "سلام! من ربات راهنمای سفینه‌ام. خوشحالم که بیدار شدی؛ سیستم‌های ORION هنوز کامل برنگشتن، ولی من اینجام که به سؤال‌هات جواب بدم."
+const GREETING_REPEAT := "باز هم سلام! بپرس، جواب می‌دم."
+
+## Player questions the robot answers. Choosing one plays its answer
+## lines, then returns to the question list (except the goodbye).
+const CHOICES := [
+	{
+		"label": "قدم بعدی من چیه؟",
+		"lines": [
+			"مسیرت اینه: اول توی بخش پزشکی داروت رو با دوز درست بساز، بعد شیرهای فشار رو از کم‌فشار به پرفشار باز کن تا درِ راهرو آزاد بشه، و آخر سر معماهای آزمایشگاه رو به ترتیب حل کن.",
+			"اگه وسط راه گم شدی، کلید M نقشه رو نشون می‌ده و B تابلوی سرنوشته؛ اونجا قدم فعلی‌ت نوشته شده.",
+		],
+	},
+	{
+		"label": "کنترل‌های بازی چیه؟",
+		"lines": [
+			"با WASD یا جهت‌نماها حرکت کن و با E با آدم‌ها و دستگاه‌ها تعامل کن. Q پالس راداره، M نقشه رو باز می‌کنه و B تابلوی سرنوشته.",
+		],
+	},
+	{
+		"label": "دارو و شیرهای فشار چطور حل می‌شن؟",
+		"lines": [
+			"برای دارو: نسخه‌ی نیمه‌پاک سه ترکیب رو به ترتیب گفته ولی دوزها پاک شدن. دوز مسکن روی تابلوی دوزه، ضدالتهاب روی برچسب قفسه و تثبیت‌کننده‌ی عصبی توی لاگ دکتر.",
+			"برای شیرها: فشارسنج هر سه شیر رو بخون و از کمترین فشار به بیشترین بازشون کن. ترتیب اشتباه یعنی جهش فشار و شروع دوباره‌ی همون شیر.",
+		],
+	},
+	{
+		"label": "معماهای آزمایشگاه چطور حل می‌شن؟",
+		"lines": [
+			"سه معما زنجیره‌ای‌ان: اول با آینه‌ها نور لیزر رو از فیلترها به ترتیب بنفش، سبز، قرمز به حسگر برسون.",
+			"بعد سه چیپ رنگی رو با همون ترتیب رنگ توی ردیاب بذار تا ریتم قلب رو بشنوی؛ چیپ خاکستری تقلبیه، گولش رو نخور. آخرش همون ریتم رو روی درِ گاوصندوق بزن.",
+		],
+	},
+	{
+		"label": "راهنمای کامل رو بگو",
+		"lines": [],
+	},
+	{
+		"label": "خداحافظ",
+		"lines": [
+			"خداحافظ! من همین‌جا توی راهروی مرکزی می‌مونم. هر وقت سؤالی داشتی برگرد پیشم.",
+		],
+	},
+]
+
 @export var interact_label: String = "صحبت با ربات راهنما"
 
 var _talked_before := false
 var _open := false
+var _choosing := false
+var _after_lines := "choices" # "choices" or "close"
 var _lines: Array[String] = []
 var _line_index := 0
 var _chars_shown := 0.0
@@ -53,6 +100,7 @@ var _panel: PanelContainer
 var _name_label: Label
 var _text_label: Label
 var _hint_label: Label
+var _choices_box: VBoxContainer
 
 
 func _ready() -> void:
@@ -92,7 +140,9 @@ func set_highlighted(highlighted: bool) -> void:
 func interact() -> void:
 	if _open:
 		return
-	_lines = REPEAT_LINES.duplicate() if _talked_before else FIRST_LINES.duplicate()
+	_lines = [GREETING_REPEAT if _talked_before else GREETING_FIRST]
+	_after_lines = "choices"
+	_choosing = false
 	_line_index = 0
 	_open = true
 	_opened_msec = Time.get_ticks_msec()
@@ -113,6 +163,9 @@ func _current_line() -> String:
 
 
 func _show_line() -> void:
+	_choosing = false
+	_choices_box.visible = false
+	_panel.offset_top = -112.0
 	_chars_shown = 0.0
 	_text_label.text = _current_line()
 	_text_label.visible_characters = 0
@@ -142,13 +195,51 @@ func _advance() -> void:
 	_line_index += 1
 	_play_blip()
 	if _line_index >= _lines.size():
-		_close()
+		if _after_lines == "choices":
+			_show_choices()
+		else:
+			_close()
 	else:
 		_show_line()
 
 
+func is_choosing() -> bool:
+	return _open and _choosing
+
+
+## Question list: the player picks what to ask, the robot answers.
+func _show_choices() -> void:
+	_choosing = true
+	_panel.offset_top = -284.0
+	_text_label.text = "چی رو می‌خوای بدونی؟ ازم بپرس:"
+	_text_label.visible_characters = -1
+	_choices_box.visible = true
+	_hint_label.text = "روی سؤال کلیک کن یا کلید ۱ تا ۶ رو بزن"
+
+
+func _choose(index: int) -> void:
+	if not is_choosing() or index < 0 or index >= CHOICES.size():
+		return
+	_play_blip()
+	var choice: Dictionary = CHOICES[index]
+	if index == CHOICES.size() - 1:
+		_after_lines = "close"
+	else:
+		_after_lines = "choices"
+	if index == 4:
+		_lines = FIRST_LINES.duplicate()
+	else:
+		_lines = []
+		for line in choice["lines"]:
+			_lines.append(str(line))
+	_line_index = 0
+	_opened_msec = Time.get_ticks_msec()
+	_show_line()
+
+
 func _close() -> void:
 	_open = false
+	_choosing = false
 	_talked_before = true
 	bang_label.visible = false
 	_panel.visible = false
@@ -161,13 +252,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT \
+				and not _choosing:
 			_advance()
 			get_viewport().set_input_as_handled()
 	elif event is InputEventKey:
 		var key := event as InputEventKey
-		if key.pressed and not key.echo and key.keycode in [
-				KEY_E, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
+		if not key.pressed or key.echo:
+			return
+		if _choosing:
+			var number := key.keycode - KEY_1
+			if number >= 0 and number < CHOICES.size():
+				_choose(number)
+				get_viewport().set_input_as_handled()
+		elif key.keycode in [KEY_E, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
 			_advance()
 			get_viewport().set_input_as_handled()
 
@@ -276,6 +374,38 @@ func _build_dialogue_ui() -> void:
 	_hint_label.add_theme_color_override("font_color", Color(0.55, 0.75, 0.9))
 	_hint_label.text_direction = Control.TEXT_DIRECTION_RTL
 	column.add_child(_hint_label)
+
+	# Question buttons, shown while the player picks what to ask.
+	_choices_box = VBoxContainer.new()
+	_choices_box.visible = false
+	_choices_box.add_theme_constant_override("separation", 4)
+	column.add_child(_choices_box)
+	for i in CHOICES.size():
+		var button := Button.new()
+		button.text = "%d. %s" % [i + 1, str(CHOICES[i]["label"])]
+		button.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		button.text_direction = Control.TEXT_DIRECTION_RTL
+		button.add_theme_font_override("font", FONT_REGULAR)
+		button.add_theme_font_size_override("font_size", 13)
+		button.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0))
+		button.add_theme_color_override("font_hover_color", Color.WHITE)
+		var normal := StyleBoxFlat.new()
+		normal.bg_color = Color(0.04, 0.12, 0.24, 0.9)
+		normal.border_color = Color(0.25, 0.7, 0.95, 0.7)
+		normal.set_border_width_all(1)
+		normal.set_corner_radius_all(6)
+		normal.content_margin_right = 10.0
+		normal.content_margin_left = 10.0
+		normal.content_margin_top = 3.0
+		normal.content_margin_bottom = 3.0
+		var hover := normal.duplicate() as StyleBoxFlat
+		hover.bg_color = Color(0.08, 0.25, 0.45, 0.95)
+		hover.border_color = Color(0.45, 0.9, 1.0, 1.0)
+		button.add_theme_stylebox_override("normal", normal)
+		button.add_theme_stylebox_override("hover", hover)
+		button.add_theme_stylebox_override("pressed", hover)
+		button.pressed.connect(_choose.bind(i))
+		_choices_box.add_child(button)
 
 	var close_button := Button.new()
 	close_button.text = "✕"
