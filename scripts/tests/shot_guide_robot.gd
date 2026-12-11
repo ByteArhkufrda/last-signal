@@ -108,6 +108,17 @@ func _initialize() -> void:
 		guard += 1
 	assert(not robot.is_dialogue_open(), "dialogue did not close")
 	assert(not player.input_frozen, "player still frozen after dialogue")
+
+	# Follow behaviour: move the player away; the robot must trail
+	# after them and settle at a polite distance, not on top of them.
+	player.global_position = robot.global_position + Vector2(420, 40)
+	for i in 240:
+		await physics_frame
+	var gap := robot.global_position.distance_to(player.global_position)
+	print("follow gap: ", gap)
+	assert(gap < 170.0, "robot did not follow, gap=" + str(gap))
+	assert(gap > 45.0, "robot crowded the player, gap=" + str(gap))
+	await _save_shot("/tmp/guide_robot_follow.png")
 	print("GUIDE ROBOT TEST PASS")
 	quit()
 

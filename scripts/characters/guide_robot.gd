@@ -1,8 +1,9 @@
-extends StaticBody2D
+extends CharacterBody2D
 ## Last Signal — Guide robot NPC (2026-12-11, user request).
 ##
-## A friendly guide robot standing near the player spawn in the central
-## corridor. It uses the standard interactable interface (group
+## A friendly guide robot that hovers near the player spawn in the
+## central corridor and then follows the player at a polite distance.
+## It uses the standard interactable interface (group
 ## "interactable", interact_label, interact(), set_highlighted(bool)):
 ## walk up to it, press E, and a space-themed dialogue box opens at the
 ## bottom of the screen. E / Space / Enter / click advances the lines
@@ -161,10 +162,50 @@ var _input_row: HBoxContainer
 var _line_edit: LineEdit
 
 
+## Follow behaviour: hover after the player, keeping a polite gap.
+## Starts moving beyond FOLLOW_START, settles inside FOLLOW_STOP
+## (hysteresis, so it never jitters), speed grows with distance.
+## If the player gets very far (doors, teleports), it quietly
+## reappears nearby instead of being left behind forever.
+const FOLLOW_START := 120.0
+const FOLLOW_STOP := 88.0
+const FOLLOW_MAX_SPEED := 215.0
+const CATCH_UP_DIST := 700.0
+
+var _following := false
+
+
 func _ready() -> void:
+	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	add_to_group("interactable")
 	add_to_group("guide_robot")
 	_build_dialogue_ui()
+
+
+func _physics_process(_delta: float) -> void:
+	if _open:
+		velocity = Vector2.ZERO
+		return
+	var player: Node2D = get_tree().get_first_node_in_group("player")
+	if player == null:
+		return
+	var delta := player.global_position - global_position
+	var dist := delta.length()
+	if dist > CATCH_UP_DIST:
+		global_position = player.global_position + Vector2(-95, 25)
+		velocity = Vector2.ZERO
+		return
+	if _following and dist < FOLLOW_STOP:
+		_following = false
+	elif not _following and dist > FOLLOW_START:
+		_following = true
+	if _following:
+		var speed := clampf((dist - FOLLOW_STOP) * 2.2, 55.0, FOLLOW_MAX_SPEED)
+		velocity = delta.normalized() * speed
+		sprite.flip_h = delta.x < 0.0
+	else:
+		velocity = velocity.move_toward(Vector2.ZERO, 600.0 * _delta)
+	move_and_slide()
 
 
 func _process(delta: float) -> void:

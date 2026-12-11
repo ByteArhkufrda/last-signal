@@ -419,7 +419,7 @@ func _build_doors() -> void:
 ## hide under the minimap). Talking to
 ## it (E) opens its space-themed dialogue box; see guide_robot.gd.
 func _spawn_guide_robot() -> void:
-	var robot: StaticBody2D = GUIDE_ROBOT_SCENE.instantiate()
+	var robot: CharacterBody2D = GUIDE_ROBOT_SCENE.instantiate()
 	robot.name = "GuideRobot"
 	robot.position = SPAWN + Vector2(-110, -6)
 	add_child(robot)
