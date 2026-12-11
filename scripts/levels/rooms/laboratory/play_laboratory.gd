@@ -10,6 +10,7 @@ extends Node2D
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/levels/rooms/laboratory/player_laboratory.tscn")
 const MISSION_SCRIPT: Script = preload("res://scripts/levels/rooms/laboratory/lab_puzzles_mission_laboratory.gd")
+const GUIDE_ROBOT_SCENE: PackedScene = preload("res://scenes/levels/rooms/laboratory/guide_robot_laboratory.tscn")
 const WIRING_SCRIPT: Script = preload("res://scripts/levels/rooms/laboratory/wiring_laboratory.gd")
 const AUDIO_SCRIPT: Script = preload("res://scripts/audio/audio_manager.gd")
 const HUD_SCENE: PackedScene = preload("res://scenes/ui/hud.tscn")
@@ -34,6 +35,10 @@ func _ready() -> void:
 	player.name = "Player"
 	add_child(player)
 	player.position = room.spawn_world()
+	var guide_robot: CharacterBody2D = GUIDE_ROBOT_SCENE.instantiate()
+	guide_robot.name = "GuideRobot"
+	guide_robot.position = room.spawn_world() + Vector2(-110, -6)
+	add_child(guide_robot)
 	# The play scene has neither HUD nor AudioManager: add both
 	# BEFORE the mission (the mission's panels call group "audio"
 	# and group "hud" on open). The AudioManager self-registers

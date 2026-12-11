@@ -18,6 +18,7 @@ extends Node2D
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/levels/rooms/medical_wing/player_medical_wing.tscn")
 const MISSION_SCRIPT: Script = preload("res://scripts/levels/rooms/medical_wing/medbay_mission_medical_wing.gd")
+const GUIDE_ROBOT_SCENE: PackedScene = preload("res://scenes/levels/rooms/medical_wing/guide_robot_medical_wing.tscn")
 const WIRING_SCRIPT: Script = preload("res://scripts/levels/rooms/medical_wing/wiring_medical_wing.gd")
 const AUDIO_SCRIPT: Script = preload("res://scripts/audio/audio_manager.gd")
 const HUD_SCENE: PackedScene = preload("res://scenes/ui/hud.tscn")
@@ -44,6 +45,10 @@ func _ready() -> void:
 	player.name = "Player"
 	add_child(player)
 	player.position = room.spawn_world()
+	var guide_robot: CharacterBody2D = GUIDE_ROBOT_SCENE.instantiate()
+	guide_robot.name = "GuideRobot"
+	guide_robot.position = room.spawn_world() + Vector2(-110, -6)
+	add_child(guide_robot)
 	# AudioManager + HUD BEFORE the mission: the mission's _ready
 	# locks the doors, builds the blur overlay and the panel, and
 	# defers the objective write to the HUD; the player also reads
