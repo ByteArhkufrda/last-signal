@@ -156,7 +156,7 @@ func _build_lab_walls() -> void:
 		var spr := Sprite2D.new()
 		spr.name = "Wall_%d_%d" % [cx, cy]
 		spr.texture = tex
-		spr.position = LabData.to_world(Vector2(cx * LabData.CELL + LabData.CELL / 2, cy * LabData.CELL / 2))
+		spr.position = LabData.to_world(Vector2(cx * LabData.CELL + LabData.CELL / 2, cy * LabData.CELL + LabData.CELL / 2))
 		spr.scale = Vector2.ONE * s
 		walls.add_child(spr)
 
