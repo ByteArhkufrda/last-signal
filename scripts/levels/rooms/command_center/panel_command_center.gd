@@ -30,6 +30,11 @@ extends Node2D
 ## popup calls puzzle_panel_opened and a closed one puzzle_panel_closed. The
 ## chime for a solved puzzle comes from the room's wiring, not from here.
 ##
+## Minimap (cc8): the minimap draws a task as a dot by two properties,
+## worked out from get_state() each time they are read (nothing runs every
+## frame for them): `is_active` (done: green) and `power_restored` (it is its
+## turn: amber); locked, both are false (grey).
+##
 ## Look (cc3): the object is drawn by the child "Look"
 ## (look_command_center.gd, kind = `look_kind`), and a puzzle panel shows one
 ## of three states, from get_state():
@@ -95,6 +100,14 @@ var pulse: float = 0.0
 var blink_time: float = 0.0
 
 var is_solved: bool = false
+## Minimap (cc8): true when the task is done (STATE_SOLVED).
+var is_active: bool:
+	get:
+		return get_state() == STATE_SOLVED
+## Minimap (cc8): true when it is this task's turn (STATE_READY).
+var power_restored: bool:
+	get:
+		return get_state() == STATE_READY
 var popup: CanvasLayer = null
 var puzzle: Control = null
 var bubble_left: float = 0.0
@@ -138,9 +151,15 @@ func _ready() -> void:
 
 func interact() -> void:
 	if is_solved:
-		_say(done_text)
+		_say(solved_text())
 		return
 	open_puzzle()
+
+
+## What E says once the puzzle is solved (cc8): `done_text`, unless the
+## object has a fact to give (the transmitter's name, the antenna's channel).
+func solved_text() -> String:
+	return done_text
 
 
 ## True when the puzzle that has to come first is solved (or none is

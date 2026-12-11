@@ -5,10 +5,15 @@ extends Control
 ## memory. He believes sending it is the only way out. At the top stands his
 ## own scrap of memory (a short note); under it three one-line sentences,
 ## each with a blank and a few ways to finish it:
-##   1  "سفینه ____."           three endings, one right: how the ship is
+##   1  "سفینه‌ی ____ آسیب دیده."          three ship names, one right: the
+##                              name written on the transmitter (`ship_name`)
 ##   2  "موقعیت ما: ____"       four coordinate codes, one right: the code the
 ##                              navigation display shows (`sector_code`)
-##   3  "لطفاً یه ____ بفرستید."  three endings, one right: a rescue team
+##   3  "لطفاً تیم نجات رو روی کانال ____ بفرستید."  three channel numbers,
+##                              one right: the antenna's channel (`channel`)
+## (cc8) The three facts come from the three objects of the room; the
+## player has to read them there. Each one has a fixed default (DEFAULT_NAME,
+## DEFAULT_CODE, DEFAULT_CHANNEL) for a room without that object.
 ## Choosing a wrong one turns it red (it stays red); the right one fills the
 ## blank. A wrong coordinate also says to go and look at the display. When
 ## all three sentences are right the send button wakes up: it has to be HELD
@@ -24,7 +29,14 @@ extends Control
 ## entry of its options; only the order on screen is random), the wrong
 ## coordinates are never equal to the right one, wrong endings never block
 ## anything, and the send button works as soon as the three right ones are
-## in. Without a display (a bare room, the full level) DEFAULT_CODE is used.
+## in. Without a display, a transmitter or an antenna (a bare room, the full
+## level) the matching default is used. The places of the endings change only
+## in reset(): moving the cursor, choosing, a wrong or a right ending, never
+## move an ending (cc8).
+##
+## Shown codes (cc8): the coordinate code is shown through STYLE.ltr() (in
+## the sentence and in its ending), so its two halves stay in the order of
+## `sector_code`, the same as on the navigation display.
 ##
 ## Keyboard: W/S (up/down) pick a sentence or the send button, A/D
 ## (left/right) move over the endings, Enter/Space chooses the ending under
@@ -54,8 +66,12 @@ const ROW_COUNT := 3
 ## The most endings a row can have (the coordinate row has four).
 const OPTION_COUNT := 4
 const ROW_OPTION_COUNTS := [3, 4, 3]
+## The row whose endings are ship names.
+const NAME_ROW := 0
 ## The row whose endings are coordinate codes.
 const COORD_ROW := 1
+## The row whose endings are channel numbers.
+const CHANNEL_ROW := 2
 ## Index of the send button in the cursor order (rows are 0..2).
 const SEND_STOP := 3
 ## How long the send button must be held for a full bar (seconds).
@@ -83,21 +99,33 @@ const MARK_RIGHT := 2
 const PERSIAN_DIGITS := "۰۱۲۳۴۵۶۷۸۹"
 ## The coordinate code used when there is no navigation display.
 const DEFAULT_CODE := "۴۷-۱۳"
+## The ship name used when there is no transmitter.
+const DEFAULT_NAME := "ORION"
+## The channel used when there is no antenna.
+const DEFAULT_CHANNEL := 5
+## The wrong names are the first two of this list that are not the right
+## name (so beside ORION they are always ORBIT and ORIEL).
+const WRONG_NAME_POOL := ["ORBIT", "ORIEL", "ORION", "OSIRIS"]
+## A channel is a number from CHANNEL_MIN to CHANNEL_MAX.
+const CHANNEL_MIN := 1
+const CHANNEL_MAX := 9
 ## The technician's note: what he still knows, in his own words (two lines).
-const NOTE_TEXT := "فقط همین‌ها یادمه: سفینه خراب شده، نمی‌دونم کجاییم، یکی باید بیاد. مختصات رو نمایشگر ناوبری نشون می‌ده."
+const NOTE_TEXT := "فقط یادمه: اسم سفینه رو فرستنده‌ست، مختصات رو نمایشگر ناوبری و کانال رو آنتن."
 ## What a blank looks like before it is filled.
 const BLANK_TEXT := "____"
 ## Each row: how the sentence starts, what follows the blank, and its
-## endings. The FIRST ending is the right one. The coordinate row has no
-## fixed endings: they are made from the display's code.
+## endings. The FIRST ending is the right one. No row has fixed endings (cc8):
+## they are made from the ship name, the display's code and the channel.
 const ROWS := [
-	{"start": "سفینه", "tail": ".", "options": ["به‌شدت آسیب دیده", "سالم و آماده‌ست", "فقط یه کم خاموشه"]},
+	{"start": "سفینه‌ی", "tail": " آسیب دیده.", "options": []},
 	{"start": "موقعیت ما:", "tail": "", "options": []},
-	{"start": "لطفاً یه", "tail": " بفرستید.", "options": ["تیم نجات", "پتو و چای", "لیوان آب"]},
+	{"start": "لطفاً تیم نجات رو روی کانال", "tail": " بفرستید.", "options": []},
 ]
 const START_TEXT := "جمله‌ها رو کامل کن"
 const WRONG_TEXT := "نه… این اونی نیست که یادمه"
 const WRONG_CODE_TEXT := "با نمایشگر ناوبری نمی‌خونه"
+const WRONG_NAME_TEXT := "نه… اسم سفینه رو فرستنده‌ست"
+const WRONG_CHANNEL_TEXT := "نه… کانال رو آنتنه"
 const NOT_READY_TEXT := "اول جمله‌ها رو درست کن"
 const READY_HINT := "ارسال رو نگه دار"
 const HOLD_TEXT := "نگه دار…"
@@ -146,6 +174,10 @@ var marks: Array = []
 ## The coordinate code of the navigation display (the right ending of the
 ## coordinate row).
 var sector_code: String = DEFAULT_CODE
+## The ship's name (the right ending of the first row) and the antenna's
+## channel (the right ending of the third row).
+var ship_name: String = DEFAULT_NAME
+var channel: int = DEFAULT_CHANNEL
 ## The endings of every row of this puzzle (index 0 = the right one).
 var option_lists: Array = []
 ## Row (0..2) or SEND_STOP under the keyboard cursor.
@@ -232,13 +264,18 @@ func reset(seed_value: int = 0) -> void:
 	option_lists = []
 	for row in ROW_COUNT:
 		var options: Array = []
-		if row == COORD_ROW:
+		if row == NAME_ROW:
+			options.append(ship_name)
+			for wrong in wrong_names(ship_name):
+				options.append(wrong)
+		elif row == COORD_ROW:
 			options.append(sector_code)
 			for wrong in wrong_codes(sector_code, rng):
 				options.append(wrong)
 		else:
-			for text in (ROWS[row]["options"] as Array):
-				options.append(str(text))
+			options.append(STYLE.fa(channel))
+			for wrong in wrong_channels(channel, rng):
+				options.append(STYLE.fa(wrong))
 		option_lists.append(options)
 		orders.append(_random_order(rng, options.size()))
 		var row_marks: Array = []
@@ -268,10 +305,35 @@ func reset(seed_value: int = 0) -> void:
 ## Sets the display's code (an empty text means no display: DEFAULT_CODE).
 ## A new code gives a fresh puzzle (the coordinate row has to change).
 func set_sector_code(code: String) -> void:
-	var wanted: String = code if code != "" else DEFAULT_CODE
-	if wanted == sector_code:
+	set_facts(ship_name, code, channel)
+
+
+## Sets the ship's name (an empty text means no transmitter: DEFAULT_NAME).
+func set_ship_name(text: String) -> void:
+	set_facts(text, sector_code, channel)
+
+
+## Sets the antenna's channel (a number outside CHANNEL_MIN..CHANNEL_MAX,
+## like 0, means no antenna: DEFAULT_CHANNEL).
+func set_channel(number: int) -> void:
+	set_facts(ship_name, sector_code, number)
+
+
+## Sets the three facts the message is made from, the way the message console
+## reads them from the room: the ship's name, the display's code and the
+## antenna's channel. An empty name, an empty code or a channel outside
+## CHANNEL_MIN..CHANNEL_MAX means the object is missing: its default is used.
+## When any of them changes the puzzle is made again once (a fresh puzzle,
+## because a row has to change); when nothing changes nothing moves.
+func set_facts(name_text: String, code: String, number: int) -> void:
+	var wanted_name: String = name_text if name_text != "" else DEFAULT_NAME
+	var wanted_code: String = code if code != "" else DEFAULT_CODE
+	var wanted_channel: int = number if number >= CHANNEL_MIN and number <= CHANNEL_MAX else DEFAULT_CHANNEL
+	if wanted_name == ship_name and wanted_code == sector_code and wanted_channel == channel:
 		return
-	sector_code = wanted
+	ship_name = wanted_name
+	sector_code = wanted_code
+	channel = wanted_channel
 	if orders.size() == ROW_COUNT:
 		reset(_seed)
 
@@ -290,14 +352,55 @@ func is_valid_layout() -> bool:
 		for option in count:
 			if not order.has(option):
 				return false
+	if str((option_lists[NAME_ROW] as Array)[0]) != ship_name:
+		return false
 	if str((option_lists[COORD_ROW] as Array)[0]) != sector_code:
 		return false
+	if str((option_lists[CHANNEL_ROW] as Array)[0]) != STYLE.fa(channel):
+		return false
+	var wrong_names_ok: Array = (option_lists[NAME_ROW] as Array).duplicate()
+	var wrong_channels_ok: Array = (option_lists[CHANNEL_ROW] as Array).duplicate()
+	for pair in [wrong_names_ok, wrong_channels_ok]:
+		for i in (pair as Array).size():
+			for j in range(i + 1, (pair as Array).size()):
+				if pair[i] == pair[j]:
+					return false
 	if cuts.size() != ATTEMPTS - 1:
 		return false
 	for cut_at in cuts:
 		if cut_at < CUT_MIN or cut_at > CUT_MAX:
 			return false
 	return rows_done() == 0
+
+
+## The two wrong ship names beside `name_text`: the first two of
+## WRONG_NAME_POOL that are not the right one (always two, never the right
+## name, never the same twice).
+func wrong_names(name_text: String) -> Array[String]:
+	var picked: Array[String] = []
+	for candidate in WRONG_NAME_POOL:
+		if picked.size() < 2 and str(candidate) != name_text:
+			picked.append(str(candidate))
+	return picked
+
+
+## Two different wrong channels beside `right` (numbers from CHANNEL_MIN to
+## CHANNEL_MAX, never `right`).
+func wrong_channels(right: int, rng: RandomNumberGenerator) -> Array[int]:
+	var pool: Array[int] = []
+	for number in range(CHANNEL_MIN, CHANNEL_MAX + 1):
+		if number != right:
+			pool.append(number)
+	for i in range(pool.size() - 1, 0, -1):
+		var j: int = rng.randi_range(0, i)
+		var tmp: int = pool[i]
+		pool[i] = pool[j]
+		pool[j] = tmp
+	var picked: Array[int] = []
+	for number in pool:
+		if picked.size() < 2:
+			picked.append(number)
+	return picked
 
 
 ## Three wrong coordinate codes for `code`: one with two digits swapped (when
@@ -347,6 +450,19 @@ func slot_text(row: int, slot: int) -> String:
 	return option_text(row, int((orders[row] as Array)[slot]))
 
 
+## What a label shows for ending `option` of row `row`: the coordinate code
+## goes through STYLE.ltr() so its halves keep their order (cc8); the other
+## endings are shown as they are.
+func shown_option_text(row: int, option: int) -> String:
+	var text: String = option_text(row, option)
+	return STYLE.ltr(text) if row == COORD_ROW else text
+
+
+## What the label at place `slot` of row `row` shows.
+func shown_slot_text(row: int, slot: int) -> String:
+	return shown_option_text(row, int((orders[row] as Array)[slot]))
+
+
 ## Place of the right ending of `row` on screen.
 func right_slot(row: int) -> int:
 	return (orders[row] as Array).find(0)
@@ -381,6 +497,13 @@ func is_ready() -> bool:
 ## else the blank.
 func row_text(row: int) -> String:
 	var middle: String = option_text(row, 0) if row_done(row) else BLANK_TEXT
+	return "%s %s%s" % [str(ROWS[row]["start"]), middle, str(ROWS[row]["tail"])]
+
+
+## The sentence of `row` as its label shows it (the coordinate code through
+## STYLE.ltr()).
+func shown_row_text(row: int) -> String:
+	var middle: String = shown_option_text(row, 0) if row_done(row) else BLANK_TEXT
 	return "%s %s%s" % [str(ROWS[row]["start"]), middle, str(ROWS[row]["tail"])]
 
 
@@ -419,10 +542,20 @@ func choose(row: int, slot: int) -> bool:
 		_set_status(ready_text() if is_ready() else START_TEXT, STYLE.TEXT)
 	else:
 		SFX.play(self, SFX.SOUND_ERROR)
-		_set_status(WRONG_CODE_TEXT if row == COORD_ROW else WRONG_TEXT, STYLE.TEXT)
+		_set_status(wrong_text_for(row), STYLE.TEXT)
 		wrong_picked.emit(row, slot)
 	queue_redraw()
 	return right
+
+
+## What a wrong ending of `row` says: every fact points at the object it
+## comes from.
+func wrong_text_for(row: int) -> String:
+	if row == NAME_ROW:
+		return WRONG_NAME_TEXT
+	if row == COORD_ROW:
+		return WRONG_CODE_TEXT
+	return WRONG_CHANNEL_TEXT
 
 
 ## The status line while the send button is ready: the try and what to do.
@@ -582,10 +715,10 @@ func _refresh_rows() -> void:
 	if _sentence_labels.size() != ROW_COUNT or orders.size() != ROW_COUNT:
 		return
 	for row in ROW_COUNT:
-		_sentence_labels[row].text = row_text(row)
+		_sentence_labels[row].text = shown_row_text(row)
 		for slot in ROW_OPTION_COUNTS[row]:
 			var label: Label = _option_labels[row][slot]
-			label.text = slot_text(row, slot)
+			label.text = shown_slot_text(row, slot)
 			var off: bool = mark_at(row, slot) == MARK_NONE and row_done(row)
 			label.add_theme_color_override("font_color", OPTION_OFF_TEXT_COLOR if off else OPTION_TEXT_COLOR)
 

@@ -33,6 +33,10 @@ const GRID := Color(0.3, 0.9, 1.0, 0.1)
 
 # --- font sizes (never below FONT_MIN) ---------------------------------
 const FONT_MIN := 12
+## The marks ltr() puts around a text: left-to-right embedding start and
+## "pop directional formatting" (cc8).
+const LTR_START := "\u202a"
+const LTR_END := "\u202c"
 const FONT_TITLE := 20
 const FONT_STATUS := 14
 const FONT_BODY := 13
@@ -60,6 +64,22 @@ static func fa(value: int) -> String:
 	for ch in str(absi(value)):
 		out += digits[int(ch)]
 	return ("-" if value < 0 else "") + out
+
+
+## Forces left-to-right order for `text` (a code like «۴۷-۱۳») inside a
+## right-to-left label (cc8). Without it, digits that follow Persian letters
+## are numbers of their own and the two halves of "۴۷-۱۳" are shown swapped
+## ("۱۳-۴۷"); on their own (a label with nothing but the code) they are not.
+## The marks are an embedding (LRE ... PDF): they have no width and no glyph.
+## The code itself stays what it was: only what is shown is wrapped, so
+## compare with strip_ltr() when a shown text has to be read back.
+static func ltr(text: String) -> String:
+	return LTR_START + text + LTR_END
+
+
+## `text` without the marks ltr() puts around it.
+static func strip_ltr(text: String) -> String:
+	return text.replace(LTR_START, "").replace(LTR_END, "")
 
 
 ## A label with an explicit right-to-left text direction that never takes

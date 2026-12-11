@@ -11,6 +11,9 @@ extends Node
 const MapData := preload("res://scripts/levels/rooms/command_center/ship_map_data_command_center.gd")
 const FX_RING_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/fx_ring_command_center.tscn")
 const PUZZLE_TOTAL := 3
+## The nodes the minimap shows as dots (cc8): the four tasks of the room, by
+## name. The navigation display gets no dot.
+const TASK_DOT_NAMES := ["Transmitter", "Antenna", "Message", "Archive"]
 
 var _root: Node2D = null
 var _player: CharacterBody2D = null
@@ -77,9 +80,23 @@ func _setup_minimap() -> void:
 		return
 	var areas: Array = [{"name": MapData.AREA_NAME, "rect": MapData.AREA_RECT, "tint": Color(0, 0, 0, 0)}]
 	var no_walls: Array[Rect2] = []
-	hud.setup_minimap(areas, no_walls, _player, [], [], [])
+	hud.setup_minimap(areas, no_walls, _player, task_dot_nodes(), [], [])
 	hud.set_minimap_outline(MapData.floor_polygons(), MapData.hole_polygons())
 	hud.set_minimap_area(str(_root.get("current_area")))
+
+
+## The room's task objects the minimap draws as dots (cc8): those of
+## TASK_DOT_NAMES that exist in this room (none: an empty list). The minimap
+## reads their `is_active` (green) and `power_restored` (amber) itself.
+func task_dot_nodes() -> Array:
+	var nodes: Array = []
+	var found: Array = _root.get_tree().get_nodes_in_group("interactable")
+	for dot_name in TASK_DOT_NAMES:
+		for node in found:
+			if _root.is_ancestor_of(node) and node is Node2D and str(node.name) == dot_name:
+				nodes.append(node)
+				break
+	return nodes
 
 
 func _on_pulse_for_minimap(origin: Vector2, radius: float) -> void:

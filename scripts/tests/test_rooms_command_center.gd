@@ -27,7 +27,9 @@ extends SceneTree
 ## prompt behind a popup and the send effect (cc3); (4c) the sounds (cc4); (5) the destiny board and
 ## get_objectives(); (6) the reassembled mode builds none of it; (7) the
 ## module stays on its own (no other room, no global class_name); (4f) the
-## research archive, its logs reader and its three looks (cc7).
+## research archive, its logs reader and its three looks (cc7); (4g-4k) the
+## code shown the same everywhere, fixed places, the three facts, solvable
+## messages and the minimap dots (cc8).
 ##
 ## The assertions are written so that their number is fixed: loops only
 ## gather a count, which one assertion then checks.
@@ -46,6 +48,9 @@ const PANEL_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/panel_comm
 const WAVE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/wave_command_center.gd")
 const COMPOSE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/compose_command_center.gd")
 const NAV_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/nav_display_command_center.gd")
+const TRANSMITTER_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/transmitter_command_center.gd")
+const ANTENNA_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/antenna_command_center.gd")
+const WIRING_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/wiring_command_center.gd")
 const MESSAGE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/message_command_center.gd")
 const READER_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/logs_reader_command_center.gd")
 const READER_SCRIPT_PATH := "res://scripts/levels/rooms/command_center/logs_reader_command_center.gd"
@@ -75,6 +80,7 @@ const NEW_SCRIPTS := [
 	"res://scripts/levels/rooms/command_center/style_command_center.gd",
 	"res://scripts/levels/rooms/command_center/archive_command_center.gd",
 	"res://scripts/levels/rooms/command_center/logs_reader_command_center.gd",
+	"res://scripts/levels/rooms/command_center/antenna_wave_command_center.gd",
 ]
 const SHARED_SCRIPTS := [
 	"res://scripts/levels/level_01_reassembled.gd",
@@ -86,6 +92,7 @@ const NEW_NAMES := [
 	"panel_command_center", "antenna_command_center", "message_command_center", "nav_display_command_center",
 	"wave_command_center", "compose_command_center", "look_command_center",
 	"sfx_command_center", "style_command_center", "archive_command_center", "logs_reader_command_center",
+	"antenna_wave_command_center",
 ]
 ## Words the technician's message must never use (office, technical or
 ## robot talk), checked in the note and in every sentence of the puzzle.
@@ -202,6 +209,12 @@ func _run() -> void:
 	await _test_archive()
 	await _test_archive_look()
 	await _test_cc7_source()
+	await _test_shown_code()
+	await _test_fixed_places()
+	await _test_facts()
+	await _test_facts_solvable()
+	await _test_minimap_dots()
+	await _test_cc8_source()
 	await _test_mission()
 	await _test_board()
 	await _test_reassembled()
@@ -994,8 +1007,8 @@ func _test_compose() -> void:
 	compose.set_sector_code("")
 	compose.reset(7)
 	assert_eq([compose.rows_done(), compose.is_ready(), compose.cursor, compose.holding, compose.locked, compose.attempt, compose.status_text], [0, false, 0, false, false, 0, compose.START_TEXT], "a fresh puzzle has every blank empty and nothing held")
-	assert_eq([compose.row_text(0), compose.row_text(1), compose.row_text(2)], ["سفینه ____.", "موقعیت ما: ____", "لطفاً یه ____ بفرستید."], "the blank sentences: the ship, the position, the request")
-	assert_eq([compose.option_text(0, 0), compose.option_text(2, 0)], ["به‌شدت آسیب دیده", "تیم نجات"], "the right endings are a badly damaged ship and a rescue team")
+	assert_eq([compose.row_text(0), compose.row_text(1), compose.row_text(2)], ["سفینه‌ی ____ آسیب دیده.", "موقعیت ما: ____", "لطفاً تیم نجات رو روی کانال ____ بفرستید."], "the blank sentences: the ship's name, the position, the channel")
+	assert_eq([compose.option_text(0, 0), compose.option_text(2, 0)], [compose.DEFAULT_NAME, STYLE_SCRIPT.fa(compose.DEFAULT_CHANNEL)], "with no transmitter and no antenna the right endings are the default name and the default channel")
 	assert_eq([compose.choose(5, 0), compose.choose(0, 3), compose.choose(0, -1), compose.choose(1, 4)], [false, false, false, false], "rows and places that do not exist are refused")
 	var wrong_events: Array = []
 	var sent: Array = []
@@ -1004,12 +1017,12 @@ func _test_compose() -> void:
 	compose.completed.connect(func() -> void: sent.append(1))
 	compose.attempt_cut.connect(func(number: int) -> void: cut_events.append(number))
 	var wrong_slot: int = _slot_of(compose, 0, 1)
-	assert_eq([compose.choose(0, wrong_slot), compose.mark_at(0, wrong_slot), compose.row_done(0), compose.status_text], [false, compose.MARK_WRONG, false, compose.WRONG_TEXT], "a wrong ending turns red, the sentence stays blank and it says so")
+	assert_eq([compose.choose(0, wrong_slot), compose.mark_at(0, wrong_slot), compose.row_done(0), compose.status_text], [false, compose.MARK_WRONG, false, compose.WRONG_NAME_TEXT], "a wrong ending turns red, the sentence stays blank and it says to look at the transmitter")
 	assert_eq([wrong_events, compose.choose(0, wrong_slot), wrong_events.size()], [[[0, wrong_slot]], false, 1], "a red ending cannot be chosen again and says nothing twice")
-	assert_eq(compose.row_text(0), "سفینه ____.", "a wrong ending never fills the blank")
+	assert_eq(compose.row_text(0), "سفینه‌ی ____ آسیب دیده.", "a wrong ending never fills the blank")
 	var right_slot: int = compose.right_slot(0)
 	assert_eq([compose.choose(0, right_slot), compose.mark_at(0, right_slot), compose.row_done(0), compose.rows_done()], [true, compose.MARK_RIGHT, true, 1], "the right ending turns green and closes the sentence")
-	assert_eq(compose.row_text(0), "سفینه به‌شدت آسیب دیده.", "the blank shows the right ending")
+	assert_eq(compose.row_text(0), "سفینه‌ی ORION آسیب دیده.", "the blank shows the right ending")
 	var other_slot: int = _slot_of(compose, 0, 2)
 	assert_eq([compose.choose(0, other_slot), compose.mark_at(0, other_slot)], [false, compose.MARK_NONE], "a finished sentence takes no more choices")
 	var wrong_code_slot: int = _slot_of(compose, 1, 1)
@@ -1017,7 +1030,7 @@ func _test_compose() -> void:
 	assert_eq([compose.is_ready(), compose.begin_hold(), compose.holding, compose.cursor, compose.status_text], [false, false, false, compose.SEND_STOP, compose.NOT_READY_TEXT], "the send button does nothing while a sentence is not right")
 	compose.choose(1, compose.right_slot(1))
 	compose.choose(2, _slot_of(compose, 2, 1))
-	assert_eq(compose.status_text, compose.WRONG_TEXT, "a wrong request says the ordinary wrong text")
+	assert_eq(compose.status_text, compose.WRONG_CHANNEL_TEXT, "a wrong channel says to look at the antenna")
 	compose.choose(2, compose.right_slot(2))
 	assert_eq([compose.is_ready(), compose.status_text, compose.rows_done()], [true, "تلاش ۱ از ۳ — ارسال رو نگه دار", 3], "three right sentences wake the send button and say which try is next (wrong tries on the way do not matter)")
 
@@ -1186,7 +1199,7 @@ func _test_compose() -> void:
 				forbidden_hits += 1
 	assert_eq(forbidden_hits, 0, "the note and the sentences use no office, technical or robot words")
 	assert_true(longest <= MAX_SENTENCE_LENGTH, "every sentence stays short (%d letters at most)" % MAX_SENTENCE_LENGTH)
-	assert_eq(compose.NOTE_TEXT, "فقط همین‌ها یادمه: سفینه خراب شده، نمی‌دونم کجاییم، یکی باید بیاد. مختصات رو نمایشگر ناوبری نشون می‌ده.", "the technician's note says what he remembers and where the coordinates are")
+	assert_eq(compose.NOTE_TEXT, "فقط یادمه: اسم سفینه رو فرستنده‌ست، مختصات رو نمایشگر ناوبری و کانال رو آنتن.", "the technician's note says where each fact is: the name on the transmitter, the coordinates on the display, the channel on the antenna")
 	var labels: Array = compose.find_children("*", "Label", true, false)
 	var rtl := 0
 	for l in labels:
@@ -1459,7 +1472,7 @@ func _test_flow() -> void:
 	assert_eq(panel.get_node("Light").color, panel.LIGHT_ON_COLOR, "the panel's light turns green")
 	assert_eq([panel.interact_label, hud.is_in_group("hud")], [panel.SOLVED_LABEL, true], "the solved panel changes its prompt and the HUD is in group hud")
 	panel.interact()
-	assert_eq([popup.is_open, panel.message, play.mission.puzzles_solved], [false, panel.DONE_TEXT, 1], "a solved panel only says it is fixed and counts nothing again")
+	assert_eq([popup.is_open, panel.message, play.mission.puzzles_solved], [false, panel.NAME_TEXT % "ORION", 1], "a solved transmitter reads the ship's name on its body aloud and counts nothing again")
 	stray.queue_free()
 	await _free_play(play)
 
@@ -1493,7 +1506,7 @@ func _test_chain() -> void:
 	# The display only speaks.
 	display.interact()
 	var shown_text: String = hud.message_label.text
-	assert_eq([shown_text, shown_text.contains(display.AI_MESSAGE), shown_text.contains("پیام را ارسال نکن"), shown_text.contains(display.AI_MESSAGE.substr(display.AI_MESSAGE.length() - 7)), shown_text.ends_with(display.sector_code)], [display.display_text(), true, true, true, true], "the display shows the AI's last message (do not send it, cut off with [قطع شد]) and the ship's position")
+	assert_eq([shown_text, shown_text.contains(display.AI_MESSAGE), shown_text.contains("پیام را ارسال نکن"), shown_text.contains(display.AI_MESSAGE.substr(display.AI_MESSAGE.length() - 7)), shown_text.ends_with(STYLE_SCRIPT.ltr(display.sector_code))], [display.display_text(), true, true, true, true], "the display shows the AI's last message (do not send it, cut off with [قطع شد]) and the ship's position")
 	display.interact()
 	assert_eq([hud.message_label.text, mission.puzzles_solved, display.is_in_group("puzzles")], [display.display_text(), 0, false], "the message repeats and the display counts as no puzzle")
 	# Puzzle 1.
@@ -1530,7 +1543,7 @@ func _test_chain() -> void:
 	assert_eq([hud.message_label.text, antenna.solved_message, hud.objective_label.text, antenna.get_node("Light").color, antenna.interact_label], ["آنتن تنظیم شد! حالا پیام رو بفرست.", "آنتن تنظیم شد! حالا پیام رو بفرست.", "هدف: ارسال پیام اضطراری (2/3)", antenna.LIGHT_ON_COLOR, antenna.SOLVED_LABEL], "the HUD tells the antenna is tuned, the light turns green and the prompt changes")
 	assert_eq([mission.is_complete, completed.size(), message.is_unlocked()], [false, 0, true], "after two puzzles the mission is not complete and the message console is open")
 	antenna.interact()
-	assert_eq([antenna.message, popup.is_open, mission.puzzles_solved], [antenna.DONE_TEXT, false, 2], "a tuned antenna only says so and counts nothing again")
+	assert_eq([antenna.message, popup.is_open, mission.puzzles_solved], [antenna.CHANNEL_TEXT % STYLE_SCRIPT.fa(antenna.channel), false, 2], "a tuned antenna says which channel is on and counts nothing again")
 	# Puzzle 3.
 	message.interact()
 	var message_popup: CanvasLayer = message.popup
@@ -1599,7 +1612,7 @@ func _test_nav_code() -> void:
 	display.interact()
 	var shown: String = hud.message_label.text
 	var shown_lines: PackedStringArray = shown.split("\n")
-	assert_eq([shown, shown_lines.size(), shown_lines[0], shown_lines[1], shown_lines[2]], [display.display_text(), 3, "آخرین پیام ثبت‌شده‌ی هوش مصنوعی:", display.AI_MESSAGE, "موقعیت سفینه: %s" % code], "E shows the AI's last message and, on its own line, the ship's position")
+	assert_eq([shown, shown_lines.size(), shown_lines[0], shown_lines[1], shown_lines[2]], [display.display_text(), 3, "آخرین پیام ثبت‌شده‌ی هوش مصنوعی:", display.AI_MESSAGE, "موقعیت سفینه: %s" % STYLE_SCRIPT.ltr(code)], "E shows the AI's last message and, on its own line, the ship's position")
 	display.interact()
 	assert_eq([hud.message_label.text, display.is_in_group("puzzles")], [shown, false], "E again shows it again, the display is no puzzle")
 	# The message console takes the code from the display.
@@ -2633,6 +2646,336 @@ func _test_cc7_source() -> void:
 	assert_eq([READER_SCRIPT.TITLE_FONT_SIZE >= 12, READER_SCRIPT.BODY_FONT_SIZE >= 12, READER_SCRIPT.WARNING_FONT_SIZE >= 12], [true, true, true], "the reader's fonts are at least 12")
 	var wiring_src: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/wiring_command_center.gd")
 	assert_eq([wiring_src.contains("log_seen"), wiring_src.contains("on_log_seen")], [true, true], "the wiring passes the archive's count on to the mission")
+
+
+## ---- Part 4g (cc8): the code looks the same everywhere ---------------------
+## What a snapshot of the places is: the order of the endings, the boxes and
+## the texts the ten ending labels show.
+func _places_snapshot(compose: Control) -> String:
+	var text: String = str(compose.orders)
+	for row in compose.ROW_COUNT:
+		for slot in compose.ROW_OPTION_COUNTS[row]:
+			text += "|%s|%s" % [compose.option_rect(row, slot), (compose.get_node("Option%d_%d" % [row, slot]) as Label).text]
+	return text
+
+
+func _test_shown_code() -> void:
+	var compose: Control = _new_compose()
+	var nav: Node2D = NAV_SCRIPT.new()
+	var wrapped: String = STYLE_SCRIPT.ltr("۴۷-۱۳")
+	assert_eq([STYLE_SCRIPT.LTR_START.unicode_at(0), STYLE_SCRIPT.LTR_END.unicode_at(0), wrapped.length(), wrapped.begins_with(STYLE_SCRIPT.LTR_START), wrapped.ends_with(STYLE_SCRIPT.LTR_END), STYLE_SCRIPT.strip_ltr(wrapped), STYLE_SCRIPT.strip_ltr("abc")], [0x202A, 0x202C, 7, true, true, "۴۷-۱۳", "abc"], "ltr() wraps a text in a left-to-right embedding (two marks with no width) and strip_ltr() takes them off again")
+	var plain_gaps := 0
+	var option_gaps := 0
+	var nav_gaps := 0
+	var sentence_gaps := 0
+	var other_gaps := 0
+	for seed_value in range(1, COMPOSE_SEEDS + 1):
+		var code: String = nav.roll(seed_value)
+		compose.set_sector_code(code)
+		compose.reset(seed_value)
+		if code.contains(STYLE_SCRIPT.LTR_START) or code.contains(STYLE_SCRIPT.LTR_END) or compose.sector_code != code or nav.sector_code != code or compose.option_text(1, 0) != code:
+			plain_gaps += 1
+		for slot in 4:
+			if (compose.get_node("Option1_%d" % slot) as Label).text != STYLE_SCRIPT.ltr(compose.slot_text(1, slot)):
+				option_gaps += 1
+		var right_label: Label = compose.get_node("Option1_%d" % compose.right_slot(1))
+		if not nav.display_text().ends_with(right_label.text) or STYLE_SCRIPT.strip_ltr(right_label.text) != code:
+			nav_gaps += 1
+		compose.choose(1, compose.right_slot(1))
+		if (compose.get_node("Sentence1") as Label).text != "موقعیت ما: " + STYLE_SCRIPT.ltr(code):
+			sentence_gaps += 1
+		for row in [0, 2]:
+			for slot in 3:
+				if (compose.get_node("Option%d_%d" % [row, slot]) as Label).text != compose.slot_text(row, slot):
+					other_gaps += 1
+	assert_eq([plain_gaps, option_gaps], [0, 0], "sector_code stays plain text; every ending of the position row shows it through ltr()")
+	assert_eq([nav_gaps, sentence_gaps, other_gaps], [0, 0, 0], "the right ending and the navigation display show the code with the same marks, the filled sentence too; the other rows are shown as they are")
+	var nav_src: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/nav_display_command_center.gd")
+	var compose_src: String = FileAccess.get_file_as_string(COMPOSE_SCRIPT_PATH)
+	assert_eq([nav_src.contains("STYLE.ltr(sector_code)"), compose_src.contains("STYLE.ltr(text) if row == COORD_ROW")], [true, true], "both places use the one helper from the style file")
+	compose.queue_free()
+	nav.free()
+	await process_frame
+
+
+## ---- Part 4h (cc8): the endings never move except in reset() ---------------
+func _test_fixed_places() -> void:
+	var compose: Control = _new_compose()
+	var moved := 0
+	var same_seed_gaps := 0
+	var differ := 0
+	for seed_value in range(1, 13):
+		compose.reset(seed_value)
+		var before: String = _places_snapshot(compose)
+		var orders_before: String = str(compose.orders)
+		# The keyboard cursor over every row and ending.
+		for step in 14:
+			for direction in [Vector2i.DOWN, Vector2i.RIGHT, Vector2i.RIGHT, Vector2i.UP, Vector2i.LEFT]:
+				compose.handle_direction(direction)
+		if _places_snapshot(compose) != before:
+			moved += 1
+		# A wrong ending in every row, then the right ones in the first two.
+		for row in compose.ROW_COUNT:
+			compose.choose(row, _slot_of(compose, row, 1))
+		if _places_snapshot(compose) != before:
+			moved += 1
+		compose.choose(0, compose.right_slot(0))
+		compose.choose(1, compose.right_slot(1))
+		for step in 8:
+			for direction in [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT, Vector2i.DOWN]:
+				compose.handle_direction(direction)
+		if _places_snapshot(compose) != before:
+			moved += 1
+		# The mouse on the last row, then the send button.
+		_mouse_button(compose, compose.option_rect(2, _slot_of(compose, 2, 2)).get_center(), true)
+		_mouse_button(compose, compose.option_rect(2, _slot_of(compose, 2, 2)).get_center(), false)
+		_mouse_button(compose, compose.option_rect(2, compose.right_slot(2)).get_center(), true)
+		_mouse_button(compose, compose.option_rect(2, compose.right_slot(2)).get_center(), false)
+		compose.begin_hold()
+		compose.step(0.3)
+		compose.end_hold()
+		if _places_snapshot(compose) != before:
+			moved += 1
+		_send_all(compose)
+		if _places_snapshot(compose) != before or not compose.locked:
+			moved += 1
+		# Only reset() puts them in a new order: the same seed gives the same one.
+		compose.reset(seed_value)
+		if _places_snapshot(compose) != before:
+			same_seed_gaps += 1
+		compose.reset(seed_value + 100)
+		if str(compose.orders) != orders_before:
+			differ += 1
+	assert_eq(moved, 0, "moving the cursor, choosing wrong or right endings, clicking, holding and sending never move an ending or change a box")
+	assert_eq(same_seed_gaps, 0, "reset() with the same seed puts every ending back at the same place")
+	assert_true(differ > 0, "reset() with another seed can put the endings in another order")
+	# The three facts: unchanged facts change nothing, new ones make a fresh puzzle.
+	compose.set_facts("", "", 0)
+	compose.reset(5)
+	compose.choose(0, compose.right_slot(0))
+	var snapshot: String = _places_snapshot(compose)
+	compose.set_facts("", "", 0)
+	compose.set_facts(compose.DEFAULT_NAME, compose.DEFAULT_CODE, compose.DEFAULT_CHANNEL)
+	assert_eq([_places_snapshot(compose) == snapshot, compose.rows_done(), compose.mark_at(0, compose.right_slot(0))], [true, 1, compose.MARK_RIGHT], "giving the facts it already has changes nothing: no reset, the right ending stays chosen")
+	compose.set_facts("ORBIT", "۱۲-۳۴", 7)
+	assert_eq([compose.ship_name, compose.sector_code, compose.channel, compose.rows_done(), compose.is_valid_layout(), compose.option_text(0, 0), compose.option_text(1, 0), compose.option_text(2, 0)], ["ORBIT", "۱۲-۳۴", 7, 0, true, "ORBIT", "۱۲-۳۴", "۷"], "new facts make a fresh valid puzzle that holds them")
+	compose.set_facts("", "", 10)
+	assert_eq([compose.ship_name, compose.sector_code, compose.channel, compose.is_valid_layout()], [compose.DEFAULT_NAME, compose.DEFAULT_CODE, compose.DEFAULT_CHANNEL, true], "a missing name, a missing code and a channel outside 1..9 mean the objects are missing: the defaults are used")
+	compose.set_channel(0)
+	compose.set_ship_name("")
+	assert_eq([compose.channel, compose.ship_name, compose.is_valid_layout()], [compose.DEFAULT_CHANNEL, compose.DEFAULT_NAME, true], "an empty name and channel 0 give the defaults too")
+	compose.queue_free()
+	await process_frame
+
+
+## ---- Part 4i (cc8): the facts come from the three objects ------------------
+func _test_facts() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var hud: CanvasLayer = play.get_node("HUD")
+	var transmitter: Node2D = room.get_node("Transmitter")
+	var antenna: Node2D = room.get_node("Antenna")
+	var message: Node2D = room.get_node("Message")
+	# The antenna's channel: a number from 1 to 9, the same seed the same one.
+	var range_gaps := 0
+	var seed_gaps := 0
+	var seen := {}
+	for seed_value in range(1, 41):
+		var first: int = antenna.roll_channel(seed_value)
+		if first < antenna.CHANNEL_MIN or first > antenna.CHANNEL_MAX:
+			range_gaps += 1
+		if antenna.roll_channel(seed_value) != first or antenna.channel != first:
+			seed_gaps += 1
+		seen[first] = true
+	assert_eq([range_gaps, seed_gaps, seen.size() > 1, antenna.CHANNEL_MIN, antenna.CHANNEL_MAX], [0, 0, true, 1, 9], "the channel is a number from 1 to 9, the same seed gives the same channel, other seeds give other ones")
+	var channel: int = antenna.roll_channel(13)
+	var channel_text: String = "کانال %s" % STYLE_SCRIPT.fa(channel)
+	assert_eq([transmitter.ship_name, transmitter.SHIP_NAME, antenna.channel], ["ORION", "ORION", channel], "the transmitter carries the name ORION and the antenna its channel")
+	# The transmitter: after the repair every E reads the name on its body.
+	_solve_transmitter(transmitter)
+	transmitter.interact()
+	var first_said: String = hud.message_label.text
+	hud.message_label.text = ""
+	transmitter.interact()
+	assert_eq([first_said, hud.message_label.text], ["روی بدنه‌ی فرستنده نوشته: ORION", "روی بدنه‌ی فرستنده نوشته: ORION"], "a repaired transmitter says what is written on its body, every time")
+	# The antenna's popup shows the channel in its one status line.
+	antenna.interact()
+	var wave: Control = antenna.puzzle
+	var status: Label = wave.get_node("StatusLabel")
+	assert_eq([wave.channel, status.text.ends_with(channel_text), status.text.begins_with(wave.status_text), wave.status_text.contains("کانال")], [channel, true, true, false], "the antenna popup's status line ends with the channel; the wave's own status text is untouched")
+	wave.set_value(0, wave.target[0])
+	assert_eq([status.text.ends_with(channel_text), status.text.begins_with(wave.status_text)], [true, true], "the channel stays in the status line while the knobs are tuned")
+	antenna.popup.close()
+	antenna.interact()
+	assert_eq([status.text.ends_with(channel_text), antenna.puzzle == wave], [true, true], "a fresh puzzle after an unsolved close still shows the channel")
+	var changed_seed := 21
+	while antenna.roll_channel(changed_seed) == channel:
+		changed_seed += 1
+	var new_channel: int = antenna.channel
+	assert_eq([status.text.ends_with("کانال %s" % STYLE_SCRIPT.fa(new_channel)), wave.channel], [true, new_channel], "a new channel reaches an open popup at once")
+	for knob in wave.KNOB_COUNT:
+		wave.set_value(knob, wave.target[knob])
+	wave.step(wave.LOCK_TIME + 0.3)
+	antenna.popup.step(1.0)
+	antenna.interact()
+	var tuned_first: String = hud.message_label.text
+	hud.message_label.text = ""
+	antenna.interact()
+	assert_eq([antenna.is_solved, tuned_first, hud.message_label.text], [true, "کانال %s فعال شد" % STYLE_SCRIPT.fa(new_channel), "کانال %s فعال شد" % STYLE_SCRIPT.fa(new_channel)], "a tuned antenna says which channel is on, every time")
+	# The message console reads both from its siblings.
+	assert_eq([message.transmitter_name(), message.antenna_channel(), message.TRANSMITTER_NODE, message.ANTENNA_NODE], ["ORION", new_channel, "Transmitter", "Antenna"], "the console reads the name of its sibling Transmitter and the channel of its sibling Antenna")
+	message.interact()
+	var compose: Control = message.puzzle
+	var channel_options: Array = compose.option_lists[2]
+	var distinct := {}
+	for option in channel_options:
+		distinct[str(option)] = true
+	assert_eq([compose.ship_name, compose.channel, compose.option_text(0, 0), compose.option_text(2, 0), compose.is_valid_layout()], ["ORION", new_channel, "ORION", STYLE_SCRIPT.fa(new_channel), true], "the message holds the transmitter's name and the antenna's channel as its right endings")
+	assert_eq([compose.option_text(0, 1), compose.option_text(0, 2), channel_options.size(), distinct.size(), channel_options.slice(1).has(channel_options[0])], ["ORBIT", "ORIEL", 3, 3, false], "the two wrong names are ORBIT and ORIEL; the three channels are different and one is right")
+	message.popup.close()
+	var changed_again := 77
+	while antenna.roll_channel(changed_again) == new_channel:
+		changed_again += 1
+	message.interact()
+	assert_eq([compose.channel, compose.option_text(2, 0), compose.is_valid_layout()], [antenna.channel, STYLE_SCRIPT.fa(antenna.channel), true], "a new channel reaches the message the next time it opens")
+	message.popup.close()
+	# Missing objects (the full level): the console reports nothing and the
+	# message uses its own fixed facts; the objects' own values are read.
+	var holder := Node2D.new()
+	var bare: Node2D = MESSAGE_SCRIPT.new()
+	holder.add_child(bare)
+	var parentless: Node2D = MESSAGE_SCRIPT.new()
+	assert_eq([bare.transmitter_name(), bare.antenna_channel(), parentless.transmitter_name(), parentless.antenna_channel()], ["", 0, "", 0], "without a transmitter and an antenna (or without a parent) the console reports no name and no channel")
+	parentless.free()
+	var fake_transmitter: Node2D = TRANSMITTER_SCRIPT.new()
+	fake_transmitter.name = "Transmitter"
+	fake_transmitter.ship_name = "ORBIT"
+	var fake_antenna: Node2D = ANTENNA_SCRIPT.new()
+	fake_antenna.name = "Antenna"
+	holder.add_child(fake_transmitter)
+	holder.add_child(fake_antenna)
+	fake_antenna.roll_channel(5)
+	assert_eq([bare.transmitter_name(), bare.antenna_channel()], ["ORBIT", fake_antenna.channel], "siblings with those names give their name and channel")
+	holder.free()
+	await _free_play(play)
+
+
+## ---- Part 4j (cc8): any name, code and channel gives a message that can be sent
+func _test_facts_solvable() -> void:
+	var compose: Control = _new_compose()
+	var nav: Node2D = NAV_SCRIPT.new()
+	var names: Array = ["ORION", "ORBIT", "ORIEL", "OSIRIS"]
+	var persian_digits := "۱۲۳۴۵۶۷۸۹"
+	var bad_layouts := 0
+	var never_sent := 0
+	var name_gaps := 0
+	var channel_gaps := 0
+	var rights := {}
+	for seed_value in range(1, COMPOSE_SEEDS + 1):
+		for number in range(1, 10):
+			var ship: String = names[(seed_value + number) % names.size()]
+			compose.set_facts(ship, nav.roll(seed_value + number), number)
+			compose.reset(seed_value * 10 + number)
+			if not compose.is_valid_layout():
+				bad_layouts += 1
+			var name_options: Array = compose.option_lists[0]
+			if name_options.size() != 3 or str(name_options[0]) != ship or name_options.slice(1).has(ship) or name_options[1] == name_options[2]:
+				name_gaps += 1
+			var channel_options: Array = compose.option_lists[2]
+			var digits := {}
+			for option in channel_options:
+				if str(option).length() != 1 or not persian_digits.contains(str(option)):
+					channel_gaps += 1
+				digits[str(option)] = true
+			if digits.size() != 3 or str(channel_options[0]) != STYLE_SCRIPT.fa(number):
+				channel_gaps += 1
+			rights[compose.right_slot(2)] = true
+			_fill_right(compose)
+			_send_all(compose)
+			if not compose.is_ready() or not compose.locked:
+				never_sent += 1
+	assert_eq([bad_layouts, never_sent], [0, 0], "every seed, name and channel gives a legal layout and a message that can be sent")
+	assert_eq([name_gaps, channel_gaps], [0, 0], "three different names with the right one first; three different single-digit channels with the right one first")
+	assert_true(rights.size() > 1, "the right channel moves around between seeds")
+	compose.queue_free()
+	nav.free()
+	await process_frame
+
+
+## ---- Part 4k (cc8): the minimap dots of the four tasks --------------------
+func _dot_colors(map: Control) -> Array:
+	var colors: Array = []
+	for tower in map.towers:
+		match map.tower_state(tower):
+			2:
+				colors.append(map.COLOR_TOWER_ONLINE)
+			1:
+				colors.append(map.COLOR_TOWER_POWERED)
+			_:
+				colors.append(map.COLOR_TOWER_OFF)
+	return colors
+
+
+func _test_minimap_dots() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var hud: CanvasLayer = play.get_node("HUD")
+	var map: Control = hud.minimap
+	var transmitter: Node2D = room.get_node("Transmitter")
+	var antenna: Node2D = room.get_node("Antenna")
+	var message: Node2D = room.get_node("Message")
+	var archive: Node2D = room.get_node("Archive")
+	var display: Node2D = room.get_node("NavDisplay")
+	var names: Array = []
+	for tower in map.towers:
+		names.append(str(tower.name))
+	assert_eq([names, map.towers.has(display)], [["Transmitter", "Antenna", "Message", "Archive"], false], "the minimap gets the four task objects, in this order, and not the navigation display")
+	var green: Color = map.COLOR_TOWER_ONLINE
+	var amber: Color = map.COLOR_TOWER_POWERED
+	var grey: Color = map.COLOR_TOWER_OFF
+	assert_eq(_dot_colors(map), [amber, grey, grey, grey], "at the start only the transmitter is its turn: amber; the others are locked: grey")
+	assert_eq([transmitter.is_active, transmitter.power_restored, antenna.is_active, antenna.power_restored, display.is_active, display.power_restored], [false, true, false, false, false, true], "the dot properties follow get_state(): ready = power_restored, locked = neither")
+	_solve_transmitter(transmitter)
+	assert_eq([_dot_colors(map), transmitter.is_active, transmitter.power_restored], [[green, amber, grey, grey], true, false], "after the transmitter: green, amber, grey, grey (done = is_active, not power_restored)")
+	_solve_antenna(antenna)
+	assert_eq(_dot_colors(map), [green, green, amber, grey], "after the antenna: green, green, amber, grey")
+	_solve_message(message)
+	assert_eq(_dot_colors(map), [green, green, green, amber], "after the message: the archive is amber")
+	archive.interact()
+	archive.popup.direction_pressed.emit(Vector2i.RIGHT)
+	assert_eq(_dot_colors(map), [green, green, green, amber], "one or two logs read: the archive is still amber")
+	archive.popup.direction_pressed.emit(Vector2i.RIGHT)
+	assert_eq([_dot_colors(map), archive.is_read, archive.is_active, archive.power_restored], [[green, green, green, green], true, true, false], "all three logs read: every dot is green")
+	archive.popup.close()
+	assert_eq([_dot_colors(map), message.is_solved, archive.is_solved], [[green, green, green, green], true, false], "closing the archive changes no dot (the archive itself is never solved, only read)")
+	# A room without those objects gives the minimap no dots.
+	var empty_root := Node2D.new()
+	root.add_child(empty_root)
+	var lone: Node = WIRING_SCRIPT.new()
+	lone._root = empty_root
+	assert_eq([lone.task_dot_nodes().size(), lone.TASK_DOT_NAMES], [0, ["Transmitter", "Antenna", "Message", "Archive"]], "with none of the four objects in the room the list stays empty")
+	lone.free()
+	empty_root.queue_free()
+	await _free_play(play)
+
+
+## Source rules for cc8: the dot properties are computed, not kept; the wave
+## and the wires are as they were; the shared minimap files are not touched.
+func _test_cc8_source() -> void:
+	var panel_src: String = FileAccess.get_file_as_string(PANEL_SCRIPT_PATH)
+	var wave_src: String = FileAccess.get_file_as_string(WAVE_SCRIPT_PATH)
+	var wires_src: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/wires_command_center.gd")
+	var wiring_src: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/command_center/wiring_command_center.gd")
+	assert_eq([panel_src.count("is_active ="), panel_src.count("power_restored ="), panel_src.contains("return get_state() == STATE_SOLVED"), panel_src.contains("return get_state() == STATE_READY")], [0, 0, true, true], "is_active and power_restored are worked out from get_state() when read; nothing sets them")
+	assert_eq([wave_src.contains("channel"), wires_src.contains("channel"), wave_src.contains("ship_name"), wires_src.contains("ship_name")], [false, false, false, false], "the wave and the wires files know nothing of the new facts")
+	assert_eq([wiring_src.contains("hud.setup_minimap(areas, no_walls, _player, task_dot_nodes(), [], [])"), wiring_src.contains("NavDisplay")], [true, false], "the wiring gives the minimap the task nodes and never the display")
+	var shared_leaks := 0
+	for shared_path in ["res://scripts/ui/minimap.gd", "res://scripts/ui/hud.gd", "res://scenes/ui/hud.tscn"]:
+		var shared_text: String = FileAccess.get_file_as_string(shared_path)
+		for new_name in NEW_NAMES:
+			if shared_text.contains(new_name):
+				shared_leaks += 1
+	assert_eq(shared_leaks, 0, "the shared minimap and HUD files do not refer to the module")
 
 
 ## ---- Part 5: the destiny board ----------------------------------------

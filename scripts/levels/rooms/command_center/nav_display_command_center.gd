@@ -7,6 +7,10 @@ extends "res://scripts/levels/rooms/command_center/panel_command_center.gd"
 ## message) and, on a line of its own, the ship's position as a coordinate
 ## code like «۴۷-۱۳». The player can press E again any time.
 ##
+## The code is shown through STYLE.ltr() (cc8): after Persian letters the
+## digits would otherwise swap their two halves. `sector_code` itself is
+## plain text.
+##
 ## The code is the answer to the second row of the emergency message
 ## (compose_command_center.gd): the message console reads `sector_code` from
 ## this node (its sibling named "NavDisplay"). The code is drawn once, when
@@ -57,7 +61,7 @@ func roll(seed_value: int = 0) -> String:
 ## The text E shows: the AI's last message, then the position on its own
 ## line.
 func display_text() -> String:
-	return "%s\n%s\n%s %s" % [AI_TITLE, AI_MESSAGE, POSITION_TEXT, sector_code]
+	return "%s\n%s\n%s %s" % [AI_TITLE, AI_MESSAGE, POSITION_TEXT, STYLE.ltr(sector_code)]
 
 
 ## Shows the AI's cut-off message and the ship's position.

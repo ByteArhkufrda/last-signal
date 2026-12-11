@@ -15,7 +15,8 @@ extends "res://scripts/levels/rooms/command_center/panel_command_center.gd"
 
 signal broadcast_finished
 
-const WAVE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/wave_command_center.gd")
+const WAVE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/command_center/antenna_wave_command_center.gd")
+const STYLE: GDScript = preload("res://scripts/levels/rooms/command_center/style_command_center.gd")
 const POPUP_TITLE := "تنظیم آنتن"
 const DONE_TEXT := "آنتن تنظیمه"
 const SOLVED_LABEL := "آنتن تنظیمه"
@@ -23,6 +24,12 @@ const LOCKED_TEXT := "بدون فرستنده فایده نداره. اول فر
 const SOLVED_MESSAGE := "آنتن تنظیم شد! حالا پیام رو بفرست."
 const REQUIRES := "Transmitter"
 const STEP_TEXT := "۲/۳"
+## The antenna has a channel from CHANNEL_MIN to CHANNEL_MAX (cc8): the popup
+## shows it in its status line, E says it once the antenna is tuned, and the
+## message console reads it (`channel`) for the third sentence.
+const CHANNEL_MIN := 1
+const CHANNEL_MAX := 9
+const CHANNEL_TEXT := "کانال %s فعال شد"
 const FX_RING_SCENE: PackedScene = preload("res://scenes/levels/rooms/command_center/fx_ring_command_center.tscn")
 const BROADCAST_TIME := 3.0
 const RING_INTERVAL := 0.6
@@ -34,6 +41,8 @@ const PULSES := 4
 ## Where the rings start: over the dish.
 const RING_ORIGIN := Vector2(0, -37)
 
+## The antenna's channel (drawn in _init(); roll_channel() draws it again).
+var channel: int = CHANNEL_MIN
 ## Seconds of the send effect left (0 = not sending).
 var broadcast_left: float = 0.0
 ## How many rings the effect has sent since it started.
@@ -54,11 +63,33 @@ func _init() -> void:
 	solved_message = SOLVED_MESSAGE
 	requires = REQUIRES
 	look_kind = LOOK_SCRIPT.KIND_ANTENNA
+	roll_channel()
+
+
+## Draws a new channel (CHANNEL_MIN..CHANNEL_MAX) and returns it. seed_value
+## 0 = random; the same seed always gives the same channel. An open or
+## built popup shows the new one at once.
+func roll_channel(seed_value: int = 0) -> int:
+	var rng := RandomNumberGenerator.new()
+	if seed_value == 0:
+		rng.randomize()
+	else:
+		rng.seed = seed_value
+	channel = rng.randi_range(CHANNEL_MIN, CHANNEL_MAX)
+	if puzzle != null and puzzle.has_method("set_channel"):
+		puzzle.set_channel(channel)
+	return channel
+
+
+## Once tuned, every E says which channel is on (cc8).
+func solved_text() -> String:
+	return CHANNEL_TEXT % STYLE.fa(channel)
 
 
 func _make_puzzle() -> Control:
 	var wave: Control = WAVE_SCRIPT.new()
 	wave.name = "Wave"
+	wave.channel = channel
 	return wave
 
 

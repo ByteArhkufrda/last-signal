@@ -22,9 +22,16 @@ const DONE_TEXT := "فرستنده درست شده"
 const SOLVED_LABEL := "فرستنده سالمه"
 const SOLVED_MESSAGE := "فرستنده درست شد! حالا آنتن رو تنظیم کن."
 const STEP_TEXT := "۱/۳"
+## The ship's name, written on the transmitter's body (cc8). The message
+## console reads it (`ship_name`) for the first sentence of the message.
+const SHIP_NAME := "ORION"
+## What E says once the transmitter is repaired.
+const NAME_TEXT := "روی بدنه‌ی فرستنده نوشته: %s"
 
 ## The cable puzzle (built with the popup, on first use).
 var wires: Control = null
+## The name on the transmitter's body.
+var ship_name: String = SHIP_NAME
 
 
 func _init() -> void:
@@ -35,6 +42,11 @@ func _init() -> void:
 	solved_label = SOLVED_LABEL
 	solved_message = SOLVED_MESSAGE
 	look_kind = LOOK_SCRIPT.KIND_TRANSMITTER
+
+
+## Once repaired, every E reads the name on its body aloud (cc8).
+func solved_text() -> String:
+	return NAME_TEXT % ship_name
 
 
 func _make_puzzle() -> Control:
