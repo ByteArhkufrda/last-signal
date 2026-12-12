@@ -18,8 +18,6 @@ extends Node2D
 const MapData := preload("res://scripts/levels/rooms/central_corridor/ship_map_data_central_corridor.gd")
 const DOOR_SCENE: PackedScene = preload("res://scenes/levels/rooms/central_corridor/door_central_corridor.tscn")
 const FX_RING_SCENE: PackedScene = preload("res://scenes/levels/rooms/central_corridor/fx_ring_central_corridor.tscn")
-const SHIP_TEXTURE: Texture2D = preload("res://assets/sprites/environment/ship_map.png")
-const SHIP_TEXTURE_SCALE := 3.0
 const MAP_SCALE := 3.0
 const WORLD_SIZE := Vector2(1280, 720) * MAP_SCALE
 const ROOM_KEY := "central_corridor"
@@ -35,7 +33,6 @@ var current_area: String = AREA_NAME
 
 
 func _ready() -> void:
-	_build_ship_visual()
 	_build_walls()
 	if standalone:
 		_build_doors()
@@ -54,32 +51,6 @@ func room_bbox() -> Rect2:
 			lo = lo.min(p)
 			hi = hi.max(p)
 	return Rect2(lo, hi - lo)
-
-
-## The flat-colour ship render. Standalone rooms draw an AtlasTexture crop
-## of their AREAS rect (region in texture px = rect x 3); the corridor
-## draws the full texture (its territory is non-rectangular). In
-## reassembly this is skipped (standalone == false) and the level draws
-## the ONE full-texture sprite.
-func _build_ship_visual() -> void:
-	if not standalone:
-		return
-	var sprite := Sprite2D.new()
-	sprite.name = "ShipMap"
-	sprite.centered = false
-	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	sprite.z_index = -10
-	if ROOM_KEY == "central_corridor":
-		sprite.texture = SHIP_TEXTURE
-		sprite.scale = Vector2.ONE * MAP_SCALE / SHIP_TEXTURE_SCALE
-	else:
-		var atlas := AtlasTexture.new()
-		atlas.atlas = SHIP_TEXTURE
-		var r: Rect2 = MapData.AREA_RECT
-		atlas.region = Rect2(r.position * SHIP_TEXTURE_SCALE, r.size * SHIP_TEXTURE_SCALE)
-		sprite.texture = atlas
-		sprite.position = r.position * MAP_SCALE
-	add_child(sprite)
 
 
 ## Walls = this room's wall segments as SegmentShape2D shapes on one

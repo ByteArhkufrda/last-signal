@@ -1,6 +1,18 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/levels/rooms/command_center/command_center.gd" id="1_room"]
+[ext_resource type="Texture2D" path="res://assets/sprites/environment/ship_map.png" id="2_kofgc"]
 
-[node name="CommandCenter" type="Node2D"]
+[sub_resource type="AtlasTexture" id="AtlasTexture_n4dfw"]
+atlas = ExtResource("2_kofgc")
+region = Rect2(2130, 474, 720, 504)
+
+[node name="CommandCenter" type="Node2D" unique_id=69653732]
 script = ExtResource("1_room")
+
+[node name="ShipMap" type="Sprite2D" parent="." unique_id=2011431917]
+z_index = -10
+texture_filter = 2
+position = Vector2(2130, 474)
+texture = SubResource("AtlasTexture_n4dfw")
+centered = false

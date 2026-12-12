@@ -19,10 +19,7 @@ const MapData := preload("res://scripts/levels/rooms/medical_wing/ship_map_data_
 const ClinicData := preload("res://scripts/levels/rooms/medical_wing/medbay_clinic_data_medical_wing.gd")
 const DOOR_SCENE: PackedScene = preload("res://scenes/levels/rooms/medical_wing/door_medical_wing.tscn")
 const FX_RING_SCENE: PackedScene = preload("res://scenes/levels/rooms/medical_wing/fx_ring_medical_wing.tscn")
-const SHIP_TEXTURE: Texture2D = preload("res://assets/sprites/environment/ship_map.png")
-const FLOOR_MEDBAY_TEXTURE: Texture2D = preload("res://assets/sprites/medbay/floor_medbay.png")
 const WALL_SHEET_TEXTURE: Texture2D = preload("res://assets/sprites/medbay/wall_sheet.png")
-const SHIP_TEXTURE_SCALE := 3.0
 const MAP_SCALE := 3.0
 const WORLD_SIZE := Vector2(1280, 720) * MAP_SCALE
 const ROOM_KEY := "medical_wing"
@@ -46,11 +43,10 @@ var current_area: String = AREA_NAME
 
 
 func _ready() -> void:
-	_build_ship_visual()
 	_build_walls()
 	if standalone:
 		_build_doors()
-		_build_clinic_floor_walls()
+		_build_clinic_walls()
 		_build_clinic_props()
 
 
@@ -67,32 +63,6 @@ func room_bbox() -> Rect2:
 			lo = lo.min(p)
 			hi = hi.max(p)
 	return Rect2(lo, hi - lo)
-
-
-## The flat-colour ship render. Standalone rooms draw an AtlasTexture crop
-## of their AREAS rect (region in texture px = rect x 3); the corridor
-## draws the full texture (its territory is non-rectangular). In
-## reassembly this is skipped (standalone == false) and the level draws
-## the ONE full-texture sprite.
-func _build_ship_visual() -> void:
-	if not standalone:
-		return
-	var sprite := Sprite2D.new()
-	sprite.name = "ShipMap"
-	sprite.centered = false
-	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	sprite.z_index = -10
-	if ROOM_KEY == "central_corridor":
-		sprite.texture = SHIP_TEXTURE
-		sprite.scale = Vector2.ONE * MAP_SCALE / SHIP_TEXTURE_SCALE
-	else:
-		var atlas := AtlasTexture.new()
-		atlas.atlas = SHIP_TEXTURE
-		var r: Rect2 = MapData.AREA_RECT
-		atlas.region = Rect2(r.position * SHIP_TEXTURE_SCALE, r.size * SHIP_TEXTURE_SCALE)
-		sprite.texture = atlas
-		sprite.position = r.position * MAP_SCALE
-	add_child(sprite)
 
 
 ## Walls = this room's wall segments as SegmentShape2D shapes on one
@@ -124,12 +94,11 @@ func _build_doors() -> void:
 		add_child(door)
 
 
-## Standalone only: the clinic floor + perimeter walls ported from
-## level_01's _build_medbay() (2026-12-01). Mirrors the level's floor
-## and walls sections exactly: one floor sprite per placed MAP cell,
-## cut from floor_medbay.png at the cell's ORIGINAL position (so a
-## moved part keeps its own floor art), on layer "MedbayFloor" at
-## z -5; the block's perimeter walls as merged rects (collision) +
+## Standalone only: the clinic perimeter walls ported from level_01's
+## _build_medbay() (2026-12-01). FLOOR (2026-12-05): the 525 per-cell
+## floor sprites are BAKED into medical_wing.tscn (MedbayFloor, z -5)
+## — see scripts/tests/bake_floor.gd. This function only builds the
+## walls: the block's perimeter walls as merged rects (collision) +
 ## one real SS13 wall sprite per wall cell (wall_sheet_row junction
 ## art) on "MedbayClinicWalls" at z -1 — 525 floor cells, 97 wall
 ## cells, 58 merged rects. Same world positions as level_01
@@ -142,35 +111,16 @@ func _build_doors() -> void:
 ## KEPT — it blocks the room's outer walls and door spans, and the
 ## merged wall rects only add the clinic perimeter, exactly as
 ## level_01 has both its ShipWalls polygons and the block rects.
-## The flat ShipMap atlas crop (_build_ship_visual, z -10) is also
-## KEPT underneath: level_01 itself draws both the full ship-map
-## texture at -10 and the per-cell floor at -5, and the crop is the
-## room-local equivalent of that texture — it is the only visual
-## for the room floor OUTSIDE the 525 clinic cells, so removing it
-## would leave void around the block. The per-cell floor sprites
-## fully cover the clinic cells, so the crop's flat floor is
-## invisible there.
-func _build_clinic_floor_walls() -> void:
+## The flat ShipMap atlas crop (baked into medical_wing.tscn,
+## z -10) is also KEPT underneath: level_01 itself draws both the
+## full ship-map texture at -10 and the per-cell floor at -5, and
+## the crop is the room-local equivalent of that texture — it is
+## the only visual for the room floor OUTSIDE the 525 clinic cells,
+## so removing it would leave void around the block. The per-cell
+## floor sprites fully cover the clinic cells, so the crop's flat
+## floor is invisible there.
+func _build_clinic_walls() -> void:
 	var s: float = ClinicData.MEDBAY_SCALE
-	# Floor: one sprite per placed MAP cell, cut from the floor art.
-	var floor_layer := Node2D.new()
-	floor_layer.name = "MedbayFloor"
-	floor_layer.z_index = -5
-	add_child(floor_layer)
-	for letter in ClinicData.CLINIC_PARTS:
-		for cell in ClinicData.part_cells(letter):
-			var cx: int = cell.x
-			var cy: int = cell.y
-			var src: Vector2i = ClinicData.cell_source(cell)
-			var tex := AtlasTexture.new()
-			tex.atlas = FLOOR_MEDBAY_TEXTURE
-			tex.region = Rect2(src.x * ClinicData.CELL, src.y * ClinicData.CELL, ClinicData.CELL, ClinicData.CELL)
-			var spr := Sprite2D.new()
-			spr.name = "Cell_%s_%d_%d" % [letter, cx, cy]
-			spr.texture = tex
-			spr.position = ClinicData.to_world(Vector2(cx * ClinicData.CELL + ClinicData.CELL / 2, cy * ClinicData.CELL + ClinicData.CELL / 2))
-			spr.scale = Vector2.ONE * s
-			floor_layer.add_child(spr)
 	# Walls: the block's own perimeter walls as merged rects
 	# (collision) + one real SS13 wall sprite per wall cell.
 	var walls := StaticBody2D.new()
@@ -215,7 +165,7 @@ func _build_clinic_floor_walls() -> void:
 ## (standalone == false) the level owns the single canonical
 ## prop instances, and this room node is freed after flattening.
 ## The flat atlas-crop floor rendering stays underneath at z -10
-## (see _build_clinic_floor_walls); the per-cell floor sprites at
+## (baked into medical_wing.tscn); the per-cell floor sprites at
 ## z -5 cover the clinic cells.
 func _build_clinic_props() -> void:
 	var s: float = ClinicData.MEDBAY_SCALE
