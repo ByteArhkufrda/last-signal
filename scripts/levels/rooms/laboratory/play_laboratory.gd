@@ -14,6 +14,7 @@ const GUIDE_ROBOT_SCENE: PackedScene = preload("res://scenes/levels/rooms/labora
 const WIRING_SCRIPT: Script = preload("res://scripts/levels/rooms/laboratory/wiring_laboratory.gd")
 const AUDIO_SCRIPT: Script = preload("res://scripts/audio/audio_manager.gd")
 const HUD_SCENE: PackedScene = preload("res://scenes/ui/hud.tscn")
+const COMBAT_SCRIPT: Script = preload("res://scripts/levels/rooms/laboratory/combat_system_laboratory.gd")
 const ROOM_SCENE := "res://scenes/levels/rooms/laboratory/laboratory.tscn"
 
 ## Area the player is currently in (test hook + HUD naming).
@@ -39,6 +40,13 @@ func _ready() -> void:
 	guide_robot.name = "GuideRobot"
 	guide_robot.position = room.spawn_world() + Vector2(-110, -6)
 	add_child(guide_robot)
+	# Combat (2026-12-13): laser gun + two smart enemy robots.
+	var combat: Node2D = COMBAT_SCRIPT.new()
+	combat.name = "CombatSystem"
+	add_child(combat)
+	combat.setup(player, room.spawn_world())
+	combat.spawn_robot(room.spawn_world() + Vector2(300, -60))
+	combat.spawn_robot(room.spawn_world() + Vector2(340, 130))
 	# The play scene has neither HUD nor AudioManager: add both
 	# BEFORE the mission (the mission's panels call group "audio"
 	# and group "hud" on open). The AudioManager self-registers
