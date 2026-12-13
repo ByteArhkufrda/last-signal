@@ -115,11 +115,18 @@ var _current_interactable: Node = null
 
 const INTERACT_RANGE: float = 40.0
 
-@onready var stack: Node2D = $Stack
+@onready var sprite: AnimatedSprite2D = $Sprite
 @onready var camera: Camera2D = $Camera2D
 
 var _bob_phase: float = 0.0
 var _sprite_base_y: float = 0.0
+var _time: float = 0.0
+var _recoil: Vector2 = Vector2.ZERO
+var _hit_flash: float = 0.0
+var _aim_facing_timer: float = 0.0
+const ATLAS: Texture2D = preload(
+	"res://assets/sprites/characters/player_astronaut_atlas.png")
+const CELL := Vector2(56, 112)
 ## Position on the previous physics frame, for the real (post-collision)
 ## velocity. Godot's move_and_slide does NOT zero `velocity` when the
 ## body slides along a wall (measured 2026-11-12: velocity stayed
@@ -139,9 +146,10 @@ const RADAR_PULSE_SCENE: PackedScene = preload("res://scenes/levels/rooms/medica
 
 func _ready() -> void:
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
-	_sprite_base_y = stack.position.y
+	_sprite_base_y = sprite.position.y
 	_prev_position = global_position
-	stack.turn = _heading_angle(_facing_vector())
+	_build_sprite_frames()
+	sprite.play("idle_down")
 
 
 func _physics_process(delta: float) -> void:
@@ -158,27 +166,93 @@ func _physics_process(delta: float) -> void:
 		_real_velocity = (global_position - _prev_position) / delta
 	_prev_position = global_position
 	is_moving = _real_velocity.length() > 10.0
-	_update_stack_turn(delta)
+	_update_animation(delta)
 	if not input_frozen:
 		_update_interaction()
 		_update_radar(delta)
 	_update_battery(delta)
-	_update_bob(delta)
 	_update_look_ahead(delta)
 
 
-## Stack heading lives here, separate from movement: the turn lerps
-## toward the REQUESTED velocity's heading (the player's intent), so the
-## character turns smoothly (including diagonals) instead of snapping
-## between four poses, and faces the wall it pushes into. is_moving (from
-## the real, post-collision velocity) gates the update, so pushing into a
-## wall freezes the turn instead of spinning in place. Facing is the
-## dominant cardinal direction, remembered when idle, for logic and tests.
-func _update_stack_turn(delta: float) -> void:
-	if is_moving:
+
+## Directional walk animation from the user's own astronaut sheet
+## (2026-12-13, sliced 1:1 into player_astronaut_atlas.png: row 0
+## front walk 12f, row 1 back walk 12f, row 2 side walk 6+6f).
+## Cycle speed scales with real velocity so feet do not slide;
+## idle keeps the facing frame with a breathing scale/bob; laser
+## recoil kicks the sprite opposite the aim and turns the facing
+## toward the aim while firing.
+func _build_sprite_frames() -> void:
+	var frames := SpriteFrames.new()
+	frames.remove_animation("default")
+	_add_anim(frames, "walk_down", 0, 0, 12, 14.0)
+	_add_anim(frames, "walk_up", 1, 0, 12, 14.0)
+	_add_anim(frames, "walk_right", 2, 0, 6, 7.0)
+	_add_anim(frames, "walk_left", 2, 6, 6, 7.0)
+	_add_anim(frames, "idle_down", 0, 0, 1, 1.0)
+	_add_anim(frames, "idle_up", 1, 0, 1, 1.0)
+	_add_anim(frames, "idle_right", 2, 0, 1, 1.0)
+	_add_anim(frames, "idle_left", 2, 6, 1, 1.0)
+	sprite.sprite_frames = frames
+
+
+func _add_anim(frames: SpriteFrames, name: String, row: int,
+		col0: int, count: int, fps: float) -> void:
+	frames.add_animation(name)
+	frames.set_animation_speed(name, fps)
+	frames.set_animation_loop(name, count > 1)
+	for i in count:
+		var tex := AtlasTexture.new()
+		tex.atlas = ATLAS
+		tex.region = Rect2((col0 + i) * CELL.x, row * CELL.y, CELL.x, CELL.y)
+		frames.add_frame(name, tex)
+
+
+func _update_animation(delta: float) -> void:
+	_time += delta
+	_aim_facing_timer = maxf(_aim_facing_timer - delta, 0.0)
+	_hit_flash = maxf(_hit_flash - delta * 5.0, 0.0)
+	_recoil = _recoil.move_toward(Vector2.ZERO, 260.0 * delta)
+	if is_moving and _aim_facing_timer <= 0.0:
 		facing_direction = _dominant_direction(velocity)
-		var target := _heading_angle(velocity)
-		stack.turn = lerp_angle(stack.turn, target, minf(turn_rate * delta, 1.0))
+	var anim := ("walk_" if is_moving else "idle_") + facing_direction
+	if sprite.animation != anim:
+		sprite.play(anim)
+	# Side sheet faces right; mirror it for leftward movement.
+	sprite.flip_h = facing_direction == "left"
+	if is_moving:
+		# Match stride rate to ground speed: no foot sliding.
+		sprite.speed_scale = clampf(_real_velocity.length() / speed, 0.55, 1.35)
+		_bob_phase += _real_velocity.length() * delta * bob_cycles_per_pixel
+		sprite.position = Vector2(_recoil.x,
+			_sprite_base_y + sin(_bob_phase) * bob_amplitude + _recoil.y)
+		sprite.scale = Vector2.ONE * 0.5
+	else:
+		sprite.speed_scale = 1.0
+		var breath := sin(_time * 2.2)
+		sprite.position = Vector2(_recoil.x,
+			_sprite_base_y + breath * 0.6 + _recoil.y)
+		sprite.scale = Vector2(0.5 * (1.0 - breath * 0.008),
+			0.5 * (1.0 + breath * 0.014))
+	sprite.modulate = Color(1, 1, 1).lerp(Color(2.0, 0.55, 0.45), _hit_flash)
+
+
+## CombatSystem hook: recoil + face the aim while firing.
+func on_laser_fired(dir: Vector2) -> void:
+	_recoil = -dir.normalized() * 3.2
+	_aim_facing_timer = 0.28
+	facing_direction = _dominant_direction(dir)
+
+
+## CombatSystem hook: hit flash/flinch.
+func on_hit() -> void:
+	_hit_flash = 1.0
+
+
+## Test hook.
+func current_animation() -> String:
+	return sprite.animation
+
 
 
 ## The stack sheet's front points down (+y), so the heading for a
@@ -341,12 +415,6 @@ func _play_sound(sound_name: String) -> void:
 		audio.play(sound_name)
 
 
-func _update_bob(delta: float) -> void:
-	if is_moving:
-		_bob_phase += _real_velocity.length() * delta * bob_cycles_per_pixel
-		stack.position.y = _sprite_base_y + sin(_bob_phase) * bob_amplitude
-	else:
-		stack.position.y = _sprite_base_y
 
 
 func _update_look_ahead(delta: float) -> void:

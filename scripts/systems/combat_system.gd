@@ -46,6 +46,8 @@ var _bolts: Array[Dictionary] = []
 var _enemy_bolts: Array[Dictionary] = []
 var _drops: Array[Dictionary] = []
 var _muzzle_flash: float = 0.0
+var _muzzle_pos: Vector2 = Vector2.ZERO
+var _muzzle_dir: Vector2 = Vector2.RIGHT
 var _respawn_timer: float = 0.0
 var _time: float = 0.0
 var _hud_layer: CanvasLayer
@@ -104,11 +106,18 @@ func fire_at(aim_point: Vector2) -> bool:
 	if _player == null or _fire_timer > 0.0 or overheated \
 			or _respawn_timer > 0.0:
 		return false
-	var origin := _player.global_position + Vector2(0, -6)
-	var dir := (aim_point - origin)
+	var chest := _player.global_position + Vector2(0, -10)
+	var dir := (aim_point - chest)
 	if dir.length() < 4.0:
 		dir = Vector2.RIGHT
 	dir = dir.normalized()
+	# Muzzle at the gun hand, offset toward the aim so the bolt and
+	# flash read from the character's facing, not its centre.
+	var origin := chest + dir * 15.0
+	_muzzle_pos = origin
+	_muzzle_dir = dir
+	if _player.has_method("on_laser_fired"):
+		_player.on_laser_fired(dir)
 	_fire_timer = FIRE_INTERVAL
 	heat = minf(heat + HEAT_PER_SHOT, 100.0)
 	if heat >= 100.0:
@@ -181,7 +190,7 @@ func _report_shot(bolt: Dictionary, hit: bool) -> void:
 	if bool(bolt["reported"]):
 		return
 	bolt["reported"] = true
-	var target: Node2D = bolt["target"]
+	var target: Variant = bolt["target"]
 	var target_pos := Vector2.ZERO
 	var target_vel := Vector2.ZERO
 	if target != null and is_instance_valid(target):
@@ -224,6 +233,8 @@ func damage_player(amount: float) -> void:
 	if _respawn_timer > 0.0:
 		return
 	player_health = maxf(player_health - amount, 0.0)
+	if _player != null and _player.has_method("on_hit"):
+		_player.on_hit()
 	var hud: Node = get_tree().get_first_node_in_group("hud")
 	if hud != null and hud.has_method("flash"):
 		hud.flash(Color(0.9, 0.15, 0.1))
@@ -309,9 +320,14 @@ func _draw() -> void:
 		draw_circle(pos, 3.0, Color(1.0, 0.85, 0.7))
 	# Muzzle flash at the gun.
 	if _muzzle_flash > 0.0 and _player != null:
-		var at := _player.global_position + Vector2(0, -6)
-		draw_circle(at, 10.0 * _muzzle_flash, Color(0.6, 0.95, 1.0, 0.5))
-		draw_circle(at, 5.0 * _muzzle_flash, Color(1, 1, 1, 0.85))
+		var at := to_local(_muzzle_pos)
+		var side := Vector2(-_muzzle_dir.y, _muzzle_dir.x)
+		var tip := at + _muzzle_dir * 13.0 * _muzzle_flash
+		draw_colored_polygon(PackedVector2Array([
+			at + side * 4.5 * _muzzle_flash, tip,
+			at - side * 4.5 * _muzzle_flash]),
+			Color(0.6, 0.95, 1.0, 0.75))
+		draw_circle(at, 6.0 * _muzzle_flash, Color(1, 1, 1, 0.9))
 	# Energy cell drops: pulsing green diamond.
 	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 180.0)
 	for drop in _drops:
