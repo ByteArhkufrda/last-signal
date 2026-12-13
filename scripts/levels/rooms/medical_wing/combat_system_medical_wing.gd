@@ -38,6 +38,15 @@ var kills: int = 0
 ## Test hooks.
 var shots_fired: int = 0
 var shots_hit: int = 0
+## Laser alignment hooks (2026-12-14): last player shot origin
+## (== gun muzzle), direction and aim point; last enemy shot too.
+var last_shot_origin: Vector2 = Vector2.ZERO
+var last_shot_dir: Vector2 = Vector2.RIGHT
+var last_shot_aim: Vector2 = Vector2.ZERO
+var last_enemy_shot_origin: Vector2 = Vector2.ZERO
+var last_enemy_shot_dir: Vector2 = Vector2.RIGHT
+var last_enemy_shot_target: Vector2 = Vector2.ZERO
+var last_impact_pos: Vector2 = Vector2.ZERO
 
 var _player: CharacterBody2D = null
 var _spawn_point: Vector2 = Vector2.ZERO
@@ -106,18 +115,42 @@ func fire_at(aim_point: Vector2) -> bool:
 	if _player == null or _fire_timer > 0.0 or overheated \
 			or _respawn_timer > 0.0:
 		return false
-	var chest := _player.global_position + Vector2(0, -10)
-	var dir := (aim_point - chest)
+	# Laser on the line (2026-12-14): pin the player's aim, take
+	# the held gun's muzzle as the exact origin, and fire through
+	# the aim/crosshair point — origin, bolt and crosshair are
+	# collinear by construction.
+	if _player.has_method("set_aim_point"):
+		_player.set_aim_point(aim_point)
+		_player._update_animation(0.0)
+	# Face the aim first (shoulder socket depends on facing), then
+	# take the muzzle and the exact muzzle->aim direction.
+	if _player.has_method("on_laser_fired"):
+		var prelim := aim_point - _player.global_position
+		_player.on_laser_fired(prelim.normalized()
+			if prelim.length() > 4.0 else Vector2.RIGHT)
+	var origin: Vector2 = _player.gun_muzzle_global() \
+		if _player.has_method("gun_muzzle_global") \
+		else _player.global_position + Vector2(0, -10)
+	var dir := aim_point - origin
 	if dir.length() < 4.0:
-		dir = Vector2.RIGHT
+		dir = _player.aim_direction() \
+			if _player.has_method("aim_direction") else Vector2.RIGHT
 	dir = dir.normalized()
-	# Muzzle at the gun hand, offset toward the aim so the bolt and
-	# flash read from the character's facing, not its centre.
-	var origin := chest + dir * 15.0
+	# Aligning the gun rotates the hand socket slightly; iterate
+	# muzzle->aim until origin and muzzle coincide (<0.01 px).
+	for i in 3:
+		if _player.has_method("align_gun"):
+			_player.align_gun(dir)
+		if _player.has_method("gun_muzzle_global"):
+			origin = _player.gun_muzzle_global()
+		var d2 := aim_point - origin
+		if d2.length() > 4.0:
+			dir = d2.normalized()
+	last_shot_origin = origin
+	last_shot_dir = dir
+	last_shot_aim = aim_point
 	_muzzle_pos = origin
 	_muzzle_dir = dir
-	if _player.has_method("on_laser_fired"):
-		_player.on_laser_fired(dir)
 	_fire_timer = FIRE_INTERVAL
 	heat = minf(heat + HEAT_PER_SHOT, 100.0)
 	if heat >= 100.0:
@@ -125,7 +158,7 @@ func fire_at(aim_point: Vector2) -> bool:
 	_muzzle_flash = 1.0
 	shots_fired += 1
 	_bolts.append({
-		"pos": origin + dir * 18.0, "vel": dir * BOLT_SPEED,
+		"pos": origin, "vel": dir * BOLT_SPEED,
 		"life": 0.85, "aim": aim_point,
 		"fired_at": _time,
 		"target": _nearest_robot_to_aim(origin, dir),
@@ -174,12 +207,16 @@ func _step_bolts(delta: float) -> void:
 		if hit_robot != null:
 			_report_shot(bolt, true)
 			shots_hit += 1
-			_sparks(hit_robot.global_position, Color(0.4, 0.95, 1.0))
+			last_impact_pos = _closest_on_segment(pos, next,
+				hit_robot.global_position + Vector2(0, -4))
+			_sparks(last_impact_pos, Color(0.4, 0.95, 1.0))
 			hit_robot.take_damage(BOLT_DAMAGE, _player.global_position)
 			continue
-		if _wall_between(pos, next) or float(bolt["life"]) <= 0.0:
+		var wall_hit := _wall_hit_point(pos, next)
+		if wall_hit != Vector2.INF or float(bolt["life"]) <= 0.0:
 			_report_shot(bolt, false)
-			_sparks(next, Color(0.4, 0.95, 1.0))
+			last_impact_pos = wall_hit if wall_hit != Vector2.INF else next
+			_sparks(last_impact_pos, Color(0.4, 0.95, 1.0))
 			continue
 		bolt["pos"] = next
 		alive.append(bolt)
@@ -203,8 +240,29 @@ func _report_shot(bolt: Dictionary, hit: bool) -> void:
 		_player.velocity, hit)
 
 
+static func _closest_on_segment(a: Vector2, b: Vector2,
+		p: Vector2) -> Vector2:
+	var ab := b - a
+	if ab.length_squared() <= 0.0:
+		return a
+	return a + ab * clampf((p - a).dot(ab) / ab.length_squared(),
+		0.0, 1.0)
+
+
+func _wall_hit_point(a: Vector2, b: Vector2) -> Vector2:
+	var space := get_world_2d().direct_space_state
+	var query := PhysicsRayQueryParameters2D.create(a, b, 1)
+	var hit := space.intersect_ray(query)
+	return hit["position"] if not hit.is_empty() else Vector2.INF
+
+
 func spawn_enemy_bolt(from_pos: Vector2, target_pos: Vector2) -> void:
+	# from_pos is the robot's cannon muzzle; the bolt runs exactly
+	# along the telegraph line to target_pos.
 	var dir := (target_pos - from_pos).normalized()
+	last_enemy_shot_origin = from_pos
+	last_enemy_shot_dir = dir
+	last_enemy_shot_target = target_pos
 	_enemy_bolts.append({
 		"pos": from_pos, "vel": dir * ENEMY_BOLT_SPEED, "life": 1.6})
 	_play_sound("laser_tick")
@@ -305,6 +363,14 @@ func _sparks(at: Vector2, color: Color) -> void:
 
 
 func _draw() -> void:
+	# Crosshair at the aim point the laser line passes through.
+	if _player != null and not _player.input_frozen:
+		var mp := to_local(_player.aim_point_current)
+		var cc := Color(0.45, 0.95, 1.0, 0.85)
+		draw_arc(mp, 7.0, 0, TAU, 24, cc, 1.4)
+		for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+			draw_line(mp + d * 4.0, mp + d * 10.0, cc, 1.4)
+		draw_circle(mp, 1.3, cc)
 	# Player bolts: cyan core with a soft glow underlay.
 	for bolt in _bolts:
 		var pos: Vector2 = bolt["pos"]

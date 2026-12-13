@@ -82,6 +82,10 @@ func _ready() -> void:
 	_build_sprite_frames()
 	_sprite.play("idle_down")
 	add_child(_sprite)
+	_overlay = ArmOverlay.new()
+	_overlay.host = self
+	_overlay.z_index = 1
+	add_child(_overlay)
 	_health_bg = ColorRect.new()
 	_health_bg.color = Color(0.08, 0.08, 0.12, 0.8)
 	_health_bg.position = Vector2(-17, -42)
@@ -94,6 +98,140 @@ func _ready() -> void:
 	add_child(_health_bar)
 	_strafe_dir = 1.0 if _rng.randf() < 0.5 else -1.0
 	_attack_timer = _rng.randf_range(1.2, 2.4)
+
+
+## --- Multi-direction + arm swing + aligned cannon (2026-12-14) ---
+## Travel/strafe/dodge already move in any direction; facing now
+## uses the same hysteresis sector rule as the player (no flicker
+## at 45-degree boundaries) and picks travel facing while closing
+## from range, combat facing (toward the player) when in range or
+## telegraphing/attacking. Baked arms barely move, so procedural
+## overlay arms swing fore-aft while walking; the cannon arm raises
+## toward the player during telegraph/recovery and its muzzle is
+## the exact telegraph-line start and bolt origin.
+const HYSTERESIS_RAD := 0.14
+const CANNON_LENGTH := 16.0
+
+var move_sector: String = "down"
+var _arm_phase: float = 0.0
+var _swing_amp: float = 0.0
+var _overlay: Node2D = null
+
+
+class ArmOverlay:
+	extends Node2D
+	var host: Node2D = null
+	func _draw() -> void:
+		if host != null:
+			host._draw_arms(self)
+
+
+func facing_direction() -> String:
+	return _anim_dir
+
+
+func arm_swing_phase() -> float:
+	return _arm_phase
+
+
+static func sector8(v: Vector2) -> String:
+	if v.length() < 0.001:
+		return "down"
+	var names := ["right", "down_right", "down", "down_left",
+		"left", "up_left", "up", "up_right"]
+	var idx := int(round(v.angle() / (PI / 4.0))) % 8
+	if idx < 0:
+		idx += 8
+	return names[idx]
+
+
+static func facing_with_hysteresis(current: String, v: Vector2) -> String:
+	if v.length() < 0.001:
+		return current
+	var centres := {"right": 0.0, "down": PI / 2.0,
+		"left": PI, "up": -PI / 2.0}
+	if centres.has(current):
+		var diff := absf(angle_difference(v.angle(), centres[current]))
+		if diff <= PI / 4.0 + HYSTERESIS_RAD:
+			return current
+	if absf(v.x) >= absf(v.y):
+		return "right" if v.x > 0.0 else "left"
+	return "down" if v.y > 0.0 else "up"
+
+
+func _shoulder(side: float) -> Vector2:
+	match _anim_dir:
+		"right":
+			return Vector2(5.0 * side, -26.0)
+		"left":
+			return Vector2(-5.0 * side, -26.0)
+	return Vector2(17.0 * side, -26.0)
+
+
+func _cannon_dir() -> Vector2:
+	if _player != null and is_instance_valid(_player):
+		var d := (_player.global_position + Vector2(0, -4)) \
+			- global_position
+		if d.length() > 1.0:
+			return d.normalized()
+	return Vector2.DOWN
+
+
+func _cannon_hand_local() -> Vector2:
+	if is_attacking():
+		return _shoulder(1.0) + _cannon_dir() * 13.0
+	return _swing_hand_local(1.0)
+
+
+## Exact cannon muzzle: telegraph line and bolt both start here.
+func cannon_muzzle_global() -> Vector2:
+	return global_position + _cannon_hand_local() \
+		+ _cannon_dir() * CANNON_LENGTH
+
+
+func _swing_hand_local(side: float) -> Vector2:
+	# Opposite phase per arm; side view swings fore-aft along x.
+	var s := sin(_arm_phase + (0.0 if side < 0.0 else PI)) * _swing_amp
+	var shoulder := _shoulder(side)
+	if _anim_dir == "left" or _anim_dir == "right":
+		var fwd := 1.0 if _anim_dir == "right" else -1.0
+		return shoulder + Vector2(s * 9.0 * fwd, 20.0 - absf(s) * 3.0)
+	return shoulder + Vector2(s * 5.0, 20.0 + cos(_arm_phase
+		+ (0.0 if side < 0.0 else PI)) * 3.0 * _swing_amp)
+
+
+func _draw_arms(cv: Node2D) -> void:
+	var armor := Color(0.23, 0.28, 0.24)
+	var armor_dark := Color(0.13, 0.16, 0.14)
+	var joint := Color(0.35, 0.40, 0.36)
+	for side in [-1.0, 1.0]:
+		var shoulder := _shoulder(side)
+		var hand := _cannon_hand_local() if side > 0.0 \
+			else _swing_hand_local(side)
+		var elbow := (shoulder + hand) * 0.5 \
+			+ Vector2(signf(shoulder.x) * 3.0, 2.0)
+		cv.draw_line(shoulder, elbow, armor_dark, 8.5)
+		cv.draw_line(shoulder, elbow, armor, 6.0)
+		cv.draw_line(elbow, hand, armor_dark, 7.5)
+		cv.draw_line(elbow, hand, armor, 5.2)
+		cv.draw_circle(elbow, 3.4, joint)
+		cv.draw_circle(hand, 3.8, armor_dark)
+	if is_attacking():
+		# Raised arm cannon aligned on the player, red core lit.
+		var hand := _cannon_hand_local()
+		var dir := _cannon_dir()
+		var side_v := Vector2(-dir.y, dir.x)
+		cv.draw_colored_polygon(PackedVector2Array([
+			hand - side_v * 5.0, hand + dir * CANNON_LENGTH - side_v * 3.6,
+			hand + dir * CANNON_LENGTH + side_v * 3.6,
+			hand + side_v * 5.0]), armor_dark)
+		cv.draw_colored_polygon(PackedVector2Array([
+			hand - side_v * 5.0, hand + dir * CANNON_LENGTH - side_v * 3.6,
+			hand + dir * CANNON_LENGTH - side_v * 1.4,
+			hand - side_v * 2.2]), joint)
+		cv.draw_circle(hand + dir * 5.0, 2.6, Color(1.0, 0.22, 0.15))
+		cv.draw_circle(hand + dir * (CANNON_LENGTH - 1.0), 2.4,
+			Color(1.0, 0.3, 0.18))
 
 
 func _physics_process(delta: float) -> void:
@@ -171,10 +309,23 @@ func _attack_anim() -> String:
 
 
 func _update_animation(delta: float) -> void:
+	var moving_now := velocity.length() > 18.0
+	if moving_now:
+		move_sector = sector8(velocity)
+		_arm_phase += velocity.length() * delta * 0.05
+	_swing_amp = move_toward(_swing_amp, 1.0 if moving_now else 0.0,
+		delta * 5.0)
 	if _player != null:
 		var d := _player.global_position - global_position
-		_anim_dir = ("right" if d.x > 0 else "left") if absf(d.x) >= absf(d.y) \
-			else ("down" if d.y > 0 else "up")
+		# Combat facing toward the player in range / attacking;
+		# travel facing while closing from range.
+		if is_attacking() or d.length() < 320.0 or not moving_now:
+			_anim_dir = facing_with_hysteresis(_anim_dir, d)
+		else:
+			_anim_dir = facing_with_hysteresis(_anim_dir, velocity)
+	if _overlay != null:
+		_overlay.z_index = -1 if _anim_dir == "up" else 1
+		_overlay.queue_redraw()
 	_sprite.flip_h = _anim_dir == "left" and _sprite.animation == "attack_side"
 	var moving := velocity.length() > 18.0
 	if _telegraph > 0.0:
@@ -279,7 +430,7 @@ func _update_attack(delta: float) -> void:
 			_sprite.play(_attack_anim())
 			_sprite.set_frame_and_progress(1, 0.0)
 			_recovery = 0.38
-			combat.spawn_enemy_bolt(global_position + Vector2(0, -8),
+			combat.spawn_enemy_bolt(cannon_muzzle_global(),
 				_player.global_position + Vector2(0, -4))
 			_attack_timer = _rng.randf_range(1.5, 2.3) \
 				* (1.0 - 0.25 * (brain.adaptation_level() if brain else 0.0))
@@ -299,7 +450,7 @@ func _draw() -> void:
 		# Readable telegraph: dashed pulsing aim line + target ring
 		# that tightens as the shot approaches.
 		var target := to_local(_player.global_position + Vector2(0, -4))
-		var from := Vector2(0, -14)
+		var from := to_local(cannon_muzzle_global())
 		var k := 1.0 - _telegraph / 0.45
 		var alpha := 0.35 + 0.55 * k
 		var segs := 14
