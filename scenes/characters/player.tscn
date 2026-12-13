@@ -1,8 +1,7 @@
-[gd_scene load_steps=4 format=3 uid="uid://lastsignalplayer1"]
+[gd_scene load_steps=3 format=3 uid="uid://lastsignalplayer1"]
 
 [ext_resource type="Script" path="res://scripts/characters/player.gd" id="1_player"]
-[ext_resource type="Script" path="res://scripts/characters/sprite_stack.gd" id="2_stack"]
-[ext_resource type="Texture2D" path="res://assets/sprites/characters/voidsuit_stack.png" id="3_stack_sheet"]
+[ext_resource type="Texture2D" path="res://assets/sprites/characters/player_astronaut_atlas.png" id="3_atlas"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_player"]
 size = Vector2(12, 14)
@@ -13,11 +12,10 @@ collision_layer = 1
 collision_mask = 1
 script = ExtResource("1_player")
 
-[node name="Stack" type="Node2D" parent="."]
-position = Vector2(0, -1)
-script = ExtResource("2_stack")
-sheet = ExtResource("3_stack_sheet")
-slices = 32
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+position = Vector2(0, -14)
+scale = Vector2(0.5, 0.5)
+texture_filter = 2
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 position = Vector2(0, 1)
