@@ -194,10 +194,11 @@ func _build_gate_puzzle() -> void:
 	panel.name = "Panel"
 	panel.position = SPAWN + PANEL_OFFSET
 	add_child(panel)
+	gate.task = panel
 	panel.solved.connect(func() -> void: gate.open())
 
 
-## A gate bar of the hall, closed, on collision layer 1.
+## A gate (a dark metal door across the hall), closed, on collision layer 1.
 func _make_gate(gate_name: String, rect: Rect2) -> StaticBody2D:
 	var gate: StaticBody2D = GATE_SCENE.instantiate()
 	gate.name = gate_name
@@ -219,6 +220,7 @@ func _build_coolant_puzzle() -> void:
 	panel.name = "CoolantPanel"
 	panel.position = SPAWN + COOLANT_OFFSET
 	add_child(panel)
+	gate.task = panel
 	panel.solved.connect(func() -> void: gate.open())
 
 
@@ -233,6 +235,7 @@ func _build_core_console() -> void:
 	console.name = "CoreConsole"
 	console.position = SPAWN + CORE_CONSOLE_OFFSET
 	add_child(console)
+	gate.task = console
 	console.add_requirement(get_node("Panel"))
 	console.add_requirement(get_node("CoolantPanel"))
 	var core: Node2D = CORE_SCRIPT.new()

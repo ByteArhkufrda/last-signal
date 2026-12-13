@@ -130,6 +130,8 @@ const POPUP_ESC := ["ui_cancel", "pause"]
 
 var _passed := 0
 var _failed := 0
+## The play scene a test has open right now (see _guarded).
+var _open_play: Node = null
 
 
 func _check(ok: bool, label: String, detail: String = "") -> void:
@@ -179,16 +181,33 @@ func _run() -> void:
 	await _test_decor_floor_walls()
 	await _test_decor_props()
 	await _test_decor_light()
-	await _test_core_shutdown_light()
-	await _test_task_looks()
-	await _test_ai_parts_dark()
+	await _guarded(_test_core_shutdown_light, "_test_core_shutdown_light", 9)
+	await _guarded(_test_task_looks, "_test_task_looks", 15)
+	await _guarded(_test_ai_parts_dark, "_test_ai_parts_dark", 3)
+	await _guarded(_test_gate_doors, "_test_gate_doors", 11)
 	print("test_rooms_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
+
+
+## Runs one test and checks that it ran every check it should (`expected`).
+## A script error in a test stops that test at once, so the checks after the
+## error would otherwise be missing without a word; here the missing ones show
+## up as one failed check, and the play scene the test left open is freed.
+func _guarded(test: Callable, test_name: String, expected: int) -> void:
+	var before: int = _passed + _failed
+	await test.call()
+	var ran: int = _passed + _failed - before
+	if ran != expected:
+		_check(false, "%s ran all its checks" % test_name, "ran %d, expected %d" % [ran, expected])
+		paused = false
+		if _open_play != null and is_instance_valid(_open_play):
+			await _free_play(_open_play)
 
 
 ## A standalone play scene with the board of the first frames closed.
 func _new_play() -> Node2D:
 	var play: Node2D = PLAY_SCENE.instantiate()
+	_open_play = play
 	root.add_child(play)
 	await process_frame
 	await process_frame
@@ -198,6 +217,8 @@ func _new_play() -> Node2D:
 
 
 func _free_play(play: Node) -> void:
+	if play == _open_play:
+		_open_play = null
 	play.queue_free()
 	await process_frame
 	await process_frame
@@ -3056,10 +3077,14 @@ func _test_task_looks() -> void:
 	# The crew log draws its own datapad and redraws when it is read.
 	var log_sprites: int = crew_log.find_children("*", "Sprite2D", true, false).size()
 	var read_before: bool = crew_log.was_read
-	crew_log.open_log()
-	var log_redraw: bool = crew_log.is_queued_for_redraw()
-	crew_log.popup.close()
-	assert_eq([log_sprites, read_before, crew_log.was_read, log_redraw], [0, false, true, true], "a crew log is a drawn datapad, with no sprite, and it is redrawn dimmer once read")
+	var redraws_before: int = crew_log.redraw_count
+	var opened_log: bool = crew_log.open_log()
+	var redraws_after: int = crew_log.redraw_count
+	if crew_log.popup != null:
+		crew_log.popup.close()
+	var bright: Color = crew_log.pad_line_color(false)
+	var dim: Color = crew_log.pad_line_color(true)
+	assert_eq([log_sprites, read_before, opened_log, crew_log.was_read, redraws_after - redraws_before, dim.g < bright.g], [0, false, true, true, 1, true], "a crew log is a drawn datapad, with no sprite; the first reading redraws it once and the text lines are dimmer once read")
 	# Source: no picture, no label in the look; no sprite code or sprite in the scenes; the shared files know nothing of it.
 	var look_src: String = FileAccess.get_file_as_string(TASK_LOOK_SCRIPT_PATH)
 	var bad := 0
@@ -3115,4 +3140,95 @@ func _test_ai_parts_dark() -> void:
 	props.step(PropsData.SHUTDOWN_CALM_TIME + PropsData.SHUTDOWN_FADE_TIME + 0.1)
 	var dark_ok: bool = brain.modulate.is_equal_approx(dark) and board.modulate.is_equal_approx(dark) and vault_brain.modulate.is_equal_approx(dark)
 	assert_true(dark_ok and locker.modulate == cold, "after the shutdown the brains and boards are dark, the locker is as it was")
+	await _free_play(play)
+
+
+## ---- Patch 3: the gates are dark metal doors with a state lamp ------------
+## Each gate is a dark door (drawn in code, no red bar, no sprite) that the AI
+## has shut; its lamp follows the task that opens it (gate panel, coolant
+## panel, core console) in the same three states; the collision goes off at
+## once when it opens and the two halves of the door draw back into the walls.
+## Eleven checks, always.
+func _test_gate_doors() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var player: CharacterBody2D = play.player
+	var gates: Array = [room.get_node_or_null("Gate"), room.get_node_or_null("Gate2"), room.get_node_or_null("Gate3")]
+	var panel: Node2D = room.get_node_or_null("Panel")
+	var coolant: Node2D = room.get_node_or_null("CoolantPanel")
+	var console: Node2D = room.get_node_or_null("CoreConsole")
+	var all_there: bool = not _any_null(gates) and panel != null and coolant != null and console != null
+	assert_true(all_there, "the room has its three gates and the three task objects")
+	if not all_there:
+		await _free_play(play)
+		return
+	var state_script: GDScript = load(TASK_STATE_SCRIPT_PATH)
+	var gate: StaticBody2D = gates[0]
+	var gate2: StaticBody2D = gates[1]
+	var gate3: StaticBody2D = gates[2]
+	var red: Color = state_script.LIGHT_OFF_COLOR
+	assert_eq([gate.task == panel, gate2.task == coolant, gate3.task == console], [true, true, true], "each gate asks the task that opens it: the gate panel, the coolant panel, the core console")
+	var starts: Array = []
+	var lamps_red := true
+	var layers: Array = []
+	var progress: Array = []
+	for each in gates:
+		starts.append(each.get_state())
+		if each.lamp_color() != red:
+			lamps_red = false
+		layers.append(each.collision_layer)
+		progress.append(each.open_progress)
+	assert_eq([starts, lamps_red, layers, progress], [[0, 0, 0], true, [1, 1, 1], [0.0, 0.0, 0.0]], "at the start all three doors are shut: locked, a steady red lamp, collision on, nothing drawn back")
+	var drawn: Array = []
+	await process_frame
+	await process_frame
+	drawn.append(gate.drawn_state)
+	# Ready: the player carries the card, the lamp blinks.
+	player.inventory[panel.REQUIRED_ITEM] = 1
+	gate.blink_time = 0.0
+	var lamp_on: Color = gate.lamp_color()
+	gate.blink_time = 0.6
+	var lamp_off: Color = gate.lamp_color()
+	assert_eq([gate.get_state(), gate2.get_state(), gate3.get_state(), lamp_on, lamp_off], [1, 0, 0, state_script.LIGHT_READY_COLOR, state_script.LIGHT_BLINK_OFF_COLOR], "with the card the first door's lamp blinks amber; the other two stay locked")
+	await process_frame
+	await process_frame
+	drawn.append(gate.drawn_state)
+	# Solved: the gate opens at once, the picture follows.
+	panel.is_solved = true
+	panel.solved.emit()
+	var progress_at_open: float = gate.open_progress
+	await process_frame
+	await process_frame
+	drawn.append(gate.drawn_state)
+	assert_eq([gate.is_open, gate.collision_layer, progress_at_open, gate.get_state()], [true, 0, 0.0, 2], "solving the panel opens the first door at once: collision off, solved, the drawing starts from shut")
+	assert_eq(drawn, [0, 1, 2], "the door is drawn in each of the three states")
+	# The two halves draw back towards the two ends of the hall.
+	var geometry_ok := true
+	var sums: Array = []
+	var half_h: float = gate2.size.y * 0.5
+	for p in [0.0, 0.5, 1.0]:
+		gate2.open_progress = p
+		var leaves: Array = gate2.leaf_rects()
+		sums.append((leaves[0] as Rect2).size.y + (leaves[1] as Rect2).size.y)
+		if not (is_equal_approx((leaves[0] as Rect2).position.y, -half_h) and is_equal_approx((leaves[1] as Rect2).end.y, half_h)):
+			geometry_ok = false
+	gate2.open_progress = 0.0
+	assert_true(geometry_ok and is_equal_approx(sums[0], gate2.size.y) and is_equal_approx(sums[1], gate2.size.y * 0.5) and is_equal_approx(sums[2], 0.0), "the halves keep their outer ends in the walls and are gone when the door has drawn back")
+	var shape_sizes: Array = []
+	var polygons := 0
+	for each in gates:
+		var shapes: Array = each.find_children("*", "CollisionShape2D", true, false)
+		shape_sizes.append(((shapes[0] as CollisionShape2D).shape as RectangleShape2D).size if shapes.size() == 1 else Vector2.ZERO)
+		polygons += each.find_children("*", "Polygon2D", true, false).size()
+	assert_eq([shape_sizes, polygons], [[room.GATE_SIZE, room.GATE2_SIZE, room.GATE3_SIZE], 0], "each door keeps its size and its one collision shape and holds no polygon")
+	assert_true(gate.DOOR_COLOR.v < 0.2 and gate.HOUSING_SIZE.x <= gate.size.x and gate.LENS_SIZE < gate.HOUSING_SIZE.x and gate.GROOVE_STEP > 0.0, "the door is dark and its lamp fits in its width")
+	# The other two doors follow their tasks.
+	player.inventory[coolant.REQUIRED_ITEM] = 1
+	var second_ready: int = gate2.get_state()
+	coolant.is_solved = true
+	var third_ready: int = gate3.get_state()
+	console.is_solved = true
+	assert_eq([second_ready, third_ready, gate3.get_state()], [1, 1, 2], "the second door is ready with the chip, the third once both panels are solved, solved with the console")
+	var gate_src: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/communications/gate_communications.gd")
+	assert_eq([gate_src.contains("Polygon2D"), gate_src.contains("BAR_COLOR"), gate_src.contains("res://assets"), gate_src.contains("tween_property(self, \"open_progress\""), gate_src.contains("\"hydraulic\"")], [false, false, false, true, true], "no red bar and no picture; the door is drawn back by a tween and still opens with the hydraulic sound")
 	await _free_play(play)

@@ -48,6 +48,8 @@ const PAD_SHADOW_COLOR := Color(0, 0, 0, 0.3)
 
 ## True once the log has been opened (it is counted only the first time).
 var was_read: bool = false
+## How many times the datapad asked to be drawn again (the tests read it).
+var redraw_count: int = 0
 var popup: CanvasLayer = null
 var text_label: Label = null
 var close_button: Button = null
@@ -65,7 +67,7 @@ func open_log() -> bool:
 	text_label.text = log_text
 	if not was_read:
 		was_read = true
-		queue_redraw()
+		_request_redraw()
 		first_read.emit(self)
 	interacted.emit(self)
 	return true
@@ -75,14 +77,25 @@ func set_highlighted(highlighted: bool) -> void:
 	modulate = Color(1.5, 1.4, 0.7) if highlighted else Color.WHITE
 
 
+## The colour of the text lines on the datapad's screen: bright while the log
+## is unread, dimmer once it is read. Pure helper.
+static func pad_line_color(read: bool) -> Color:
+	if not read:
+		return PAD_LINE_COLOR
+	return Color(PAD_LINE_COLOR.r * PAD_READ_DIM, PAD_LINE_COLOR.g * PAD_READ_DIM, PAD_LINE_COLOR.b * PAD_READ_DIM, 1.0)
+
+
+func _request_redraw() -> void:
+	redraw_count += 1
+	queue_redraw()
+
+
 func _draw() -> void:
 	draw_rect(PAD_SHADOW_RECT, PAD_SHADOW_COLOR)
 	draw_rect(PAD_RECT, PAD_BODY_COLOR)
 	draw_rect(PAD_RECT, PAD_EDGE_COLOR, false, 1.5)
 	draw_rect(PAD_SCREEN_RECT, PAD_SCREEN_COLOR)
-	var line_color: Color = PAD_LINE_COLOR
-	if was_read:
-		line_color = Color(line_color.r * PAD_READ_DIM, line_color.g * PAD_READ_DIM, line_color.b * PAD_READ_DIM, 1.0)
+	var line_color: Color = pad_line_color(was_read)
 	for i in PAD_LINE_LENGTHS.size():
 		var y: float = PAD_LINE_TOP + PAD_LINE_STEP * float(i)
 		draw_line(Vector2(PAD_LINE_FROM_X, y), Vector2(PAD_LINE_FROM_X + float(PAD_LINE_LENGTHS[i]), y), line_color, 1.0)
