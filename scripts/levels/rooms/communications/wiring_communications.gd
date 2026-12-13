@@ -10,12 +10,21 @@ extends Node
 const MapData := preload("res://scripts/levels/rooms/communications/ship_map_data_communications.gd")
 const FX_RING_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/fx_ring_communications.tscn")
 const PUZZLE_TOTAL := 3
+## The nodes the minimap shows as dots: the three tasks of the room, by name,
+## in the order of the room (the gate panel, the coolant panel, the core
+## console). The minimap reads their `is_active` (green) and `power_restored`
+## (amber) itself; locked, both are false (grey).
+const TASK_DOT_NAMES := ["Panel", "CoolantPanel", "CoreConsole"]
 
 var _root: Node2D = null
 var _player: CharacterBody2D = null
 var _mission: Node = null
 var _respawn_point: Vector2 = Vector2.ZERO
 var _puzzles_solved: int = 0
+## The hidden objects the minimap draws once a radar pulse has revealed them
+## (the regulator chip). The array is the one the minimap holds: a picked-up
+## object is taken out of it.
+var _hidden_dots: Array = []
 
 
 ## Wire `root` (a standalone room's play root). The launcher passes its
@@ -76,7 +85,8 @@ func _setup_minimap() -> void:
 		return
 	var areas: Array = [{"name": MapData.AREA_NAME, "rect": MapData.AREA_RECT, "tint": Color(0, 0, 0, 0)}]
 	var no_walls: Array[Rect2] = []
-	hud.setup_minimap(areas, no_walls, _player, [], [], [])
+	_hidden_dots = hidden_dot_nodes()
+	hud.setup_minimap(areas, no_walls, _player, task_dot_nodes(), _hidden_dots, [])
 	hud.set_minimap_outline(MapData.floor_polygons(), MapData.hole_polygons())
 	hud.set_minimap_area(str(_root.get("current_area")))
 
@@ -198,7 +208,33 @@ func _spawn_ring(pos: Vector2, color: Color, radius: float) -> void:
 	_root.add_child(ring)
 
 
+## The room's task objects the minimap draws as dots: those of
+## TASK_DOT_NAMES that are interactable now (none: an empty list). A hidden
+## object (the chip) is not interactable until a radar pulse reveals it, so
+## it cannot show up here before that.
+func task_dot_nodes() -> Array:
+	var nodes: Array = []
+	var found: Array = _root.get_tree().get_nodes_in_group("interactable")
+	for dot_name in TASK_DOT_NAMES:
+		for node in found:
+			if _root.is_ancestor_of(node) and node is Node2D and str(node.name) == dot_name:
+				nodes.append(node)
+				break
+	return nodes
+
+
+## The room's hidden objects (the chip). The minimap draws one only after
+## its `is_revealed` is true, so a hidden one gets no dot.
+func hidden_dot_nodes() -> Array:
+	var nodes: Array = []
+	for node in _root.get_tree().get_nodes_in_group("hidden"):
+		if _root.is_ancestor_of(node) and node is Node2D:
+			nodes.append(node)
+	return nodes
+
+
 func _on_item_collected(pickup: Node) -> void:
+	_hidden_dots.erase(pickup)
 	_player.add_item(pickup.item_id, pickup.amount, pickup.battery_restore)
 	_play_sound("blip")
 	_spawn_ring(pickup.global_position, Color(1.0, 0.85, 0.3), 24.0)

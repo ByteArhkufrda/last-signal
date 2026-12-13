@@ -180,6 +180,8 @@ func _run() -> void:
 	await _test_decor_props()
 	await _test_decor_light()
 	await _test_core_shutdown_light()
+	await _test_task_looks()
+	await _test_ai_parts_dark()
 	print("test_rooms_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -1780,8 +1782,8 @@ func _test_beat_room() -> void:
 	await _walk(player, "move_right", 60)
 	assert_eq([core.shut_down, shutdown_count[0], console.is_completed], [true, 1, true], "reaching the core shuts it down: core_shutdown is sent once")
 	assert_eq([play.wiring.puzzles_solved(), play.mission.puzzles_solved], [3, 3], "the wiring and the mission count three solved puzzles at the core")
-	assert_eq(play.mission.current_stage(), 1, "three puzzles solved moves the mission on to the towers")
-	assert_true(play.mission.current_text().contains("دکل"), "the mission text moves on to the towers")
+	assert_eq(play.mission.current_stage(), 1, "three puzzles solved moves the mission on to the next stage")
+	assert_true(play.mission.current_text().contains("مرکز فرماندهی") and not play.mission.current_text().contains("دکل"), "the mission text says the AI is off and sends the player to the command center (this room has no towers)")
 	assert_eq(play.mission.get_objectives()[2]["done"], true, "the third objective is ticked at the core")
 	await _walk(player, "move_left", 20)
 	await _walk(player, "move_right", 20)
@@ -2940,4 +2942,177 @@ func _test_core_shutdown_light() -> void:
 		outline_ok = outline_ok and absf(p.length() - core.RADIUS) < 0.01
 	var core_src: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/communications/core_communications.gd")
 	assert_true(outline_ok and not core_src.contains("OFF_COLOR"), "the dead core is an eight-sided casing and the old grey disc colour is gone")
+	await _free_play(play)
+
+
+## ---- Patch 2: task states, looks and minimap dots ------------------------
+const TASK_STATE_SCRIPT_PATH := "res://scripts/levels/rooms/communications/state_communications.gd"
+const TASK_LOOK_SCRIPT_PATH := "res://scripts/levels/rooms/communications/look_communications.gd"
+const TASK_WIRING_SCRIPT_PATH := "res://scripts/levels/rooms/communications/wiring_communications.gd"
+
+
+## The minimap's dot state of every node it was given: 0 grey, 1 amber, 2 green.
+func _dot_states(map: Control) -> Array:
+	var out: Array = []
+	for tower in map.towers:
+		out.append(map.tower_state(tower))
+	return out
+
+
+## The gate panel, the coolant panel and the core console each show three
+## states (locked: dim with a steady red light, ready: blinking amber, solved:
+## steady green) in the order of the room, are drawn in code, and give the
+## minimap a dot each; the chip is a dot only once revealed; the logs draw
+## their own datapad. Fifteen checks, always.
+func _test_task_looks() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var player: CharacterBody2D = play.player
+	var hud: CanvasLayer = play.get_node_or_null("HUD")
+	var panel: Node2D = room.get_node_or_null("Panel")
+	var coolant: Node2D = room.get_node_or_null("CoolantPanel")
+	var console: Node2D = room.get_node_or_null("CoreConsole")
+	var chip: Node2D = room.get_node_or_null("CoolantChip")
+	var crew_log: Node2D = room.get_node_or_null("CrewLog1")
+	var all_there: bool = panel != null and coolant != null and console != null and chip != null and crew_log != null and hud != null
+	assert_true(all_there, "the room has its three task objects, the chip, a log and a HUD")
+	if not all_there:
+		await _free_play(play)
+		return
+	var state_script: GDScript = load(TASK_STATE_SCRIPT_PATH)
+	var look_script: GDScript = load(TASK_LOOK_SCRIPT_PATH)
+	var map: Control = hud.minimap
+	var tasks: Array = [panel, coolant, console]
+	var kinds: Array = []
+	var lights: Array = []
+	var sprites := 0
+	for task in tasks:
+		kinds.append(task.get_node("Look").kind)
+		lights.append(task.get_node_or_null("Light") != null)
+		sprites += task.find_children("*", "Sprite2D", true, false).size()
+	assert_eq([kinds, lights, sprites], [["gate", "coolant", "console"], [true, true, true], 0], "each task object draws its own look (ring lock, pipe and valve, terminal), has a status light and holds no sprite")
+	var red: Color = state_script.LIGHT_OFF_COLOR
+	var green: Color = state_script.LIGHT_ON_COLOR
+	for task in tasks:
+		task.refresh()
+	var trace: Array = [_dot_states(map)]
+	assert_eq([[panel.get_state(), coolant.get_state(), console.get_state()], [panel._light.color, coolant._light.color, console._light.color]], [[0, 0, 0], [red, red, red]], "at the start all three are locked: a steady red light")
+	# The gate panel is ready once the player carries the card; the light blinks.
+	player.inventory[panel.REQUIRED_ITEM] = 1
+	panel.blink_time = 0.0
+	panel.refresh()
+	var on_color: Color = panel._light.color
+	var on_lit: bool = panel.get_node("Look").is_lit()
+	panel.blink_time = 0.6
+	panel.refresh()
+	var off_color: Color = panel._light.color
+	var off_lit: bool = panel.get_node("Look").is_lit()
+	trace.append(_dot_states(map))
+	assert_eq([panel.get_state(), on_color, off_color, on_lit, off_lit], [1, state_script.LIGHT_READY_COLOR, state_script.LIGHT_BLINK_OFF_COLOR, true, false], "with the card the gate panel is ready: the light and the glow blink amber")
+	# Solved: steady green; the coolant panel waits for the chip as well.
+	panel.is_solved = true
+	panel.refresh()
+	coolant.refresh()
+	var coolant_without_chip: int = coolant.get_state()
+	player.inventory[coolant.REQUIRED_ITEM] = 1
+	trace.append(_dot_states(map))
+	assert_eq([panel.get_state(), panel._light.color, coolant_without_chip, coolant.get_state()], [2, green, 0, 1], "a solved panel is a steady green; the coolant panel stays locked until it has the chip, then it is ready")
+	coolant.is_solved = true
+	var console_before: int = console.get_state()
+	trace.append(_dot_states(map))
+	console.is_solved = true
+	for task in tasks:
+		task.refresh()
+	trace.append(_dot_states(map))
+	assert_eq([console_before, [panel.get_state(), coolant.get_state(), console.get_state()], [panel._light.color, coolant._light.color, console._light.color]], [1, [2, 2, 2], [green, green, green]], "both panels solved make the console ready; all three solved: three steady greens")
+	var names: Array = []
+	for tower in map.towers:
+		names.append(str(tower.name))
+	assert_eq([names, map.hidden_objects.size(), chip.is_revealed], [["Panel", "CoolantPanel", "CoreConsole"], 1, false], "the minimap gets the three tasks in the room's order, and the chip only as a hidden object (no dot until it is revealed)")
+	assert_eq(trace, [[0, 0, 0], [1, 0, 0], [2, 1, 0], [2, 2, 1], [2, 2, 2]], "the dots follow the order: grey, amber for its turn, green when done")
+	assert_eq([panel.is_active, panel.power_restored, console.is_active, console.power_restored], [true, false, true, false], "done = is_active, not power_restored")
+	# The chip: revealed, then picked up: it leaves the minimap's list.
+	var hidden_before: int = map.hidden_objects.size()
+	chip.reveal()
+	chip.interact()
+	assert_eq([hidden_before, map.hidden_objects.size(), map.hidden_objects.has(chip)], [1, 0, false], "a picked-up chip is taken out of the minimap's hidden list")
+	# Every look in every state.
+	var held := 0
+	for task in tasks:
+		task.set_process(false)
+		var each: Node2D = task.get_node("Look")
+		for st in 3:
+			each.show_state(st, Color(1.0, 0.75, 0.25, 1.0))
+			await process_frame
+			if each.state == st:
+				held += 1
+		task.set_process(true)
+	assert_eq(held, 9, "each of the three looks is drawn in each of the three states")
+	var inside := true
+	for rect in look_script.footprint_rects():
+		if not look_script.BOUNDS.encloses(rect):
+			inside = false
+	assert_true(inside, "every shape of every look stays inside its 42 x 42 px footprint")
+	# The crew log draws its own datapad and redraws when it is read.
+	var log_sprites: int = crew_log.find_children("*", "Sprite2D", true, false).size()
+	var read_before: bool = crew_log.was_read
+	crew_log.open_log()
+	var log_redraw: bool = crew_log.is_queued_for_redraw()
+	crew_log.popup.close()
+	assert_eq([log_sprites, read_before, crew_log.was_read, log_redraw], [0, false, true, true], "a crew log is a drawn datapad, with no sprite, and it is redrawn dimmer once read")
+	# Source: no picture, no label in the look; no sprite code or sprite in the scenes; the shared files know nothing of it.
+	var look_src: String = FileAccess.get_file_as_string(TASK_LOOK_SCRIPT_PATH)
+	var bad := 0
+	for scene_name in ["panel", "coolant", "core_console", "log"]:
+		var scene_text: String = FileAccess.get_file_as_string("res://scenes/levels/rooms/communications/%s_communications.tscn" % scene_name)
+		var script_text: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/communications/%s_communications.gd" % scene_name)
+		if scene_text.contains("Sprite2D") or scene_text.contains("res://assets/") or script_text.contains("SPRITE_SCALE") or script_text.contains("res://assets/"):
+			bad += 1
+	var leaks := 0
+	for shared_path in ["res://scripts/ui/minimap.gd", "res://scripts/ui/hud.gd", "res://scenes/ui/hud.tscn"]:
+		var shared_text: String = FileAccess.get_file_as_string(shared_path)
+		for new_name in ["look_communications", "state_communications", "wiring_communications"]:
+			if shared_text.contains(new_name):
+				leaks += 1
+	assert_eq([look_src.contains("res://assets/"), look_src.contains("Label.new()"), bad, leaks], [false, false, 0, 0], "no picture or label in the look, no sprite left in the four scenes, nothing in the shared minimap and HUD files")
+	# A room without those objects gives the minimap no dots.
+	var empty_root := Node2D.new()
+	root.add_child(empty_root)
+	var lone: Node = (load(TASK_WIRING_SCRIPT_PATH) as GDScript).new()
+	lone._root = empty_root
+	assert_eq([lone.task_dot_nodes().size(), lone.hidden_dot_nodes().size(), lone.TASK_DOT_NAMES], [0, 0, ["Panel", "CoolantPanel", "CoreConsole"]], "with none of the objects in the room the dot lists stay empty")
+	lone.free()
+	empty_root.queue_free()
+	await _free_play(play)
+
+
+## At the core's shutdown the red AI parts (brains, boards, law modules,
+## cards) turn dark with the lights; the other props are not touched.
+## Three checks, always.
+func _test_ai_parts_dark() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var props: Node2D = room.get_node_or_null("Props")
+	var brain: Sprite2D = null
+	var board: Sprite2D = null
+	var vault_brain: Sprite2D = null
+	var locker: Sprite2D = null
+	if props != null:
+		brain = props.get_node_or_null("CoreBrain")
+		board = props.get_node_or_null("CoreBoard")
+		vault_brain = props.get_node_or_null("VaultBrain")
+		locker = props.get_node_or_null("Z1Locker1")
+	var all_there: bool = brain != null and board != null and vault_brain != null and locker != null
+	assert_true(all_there, "the props hold the core's brain and board, the vault brain and an entrance locker")
+	if not all_there:
+		await _free_play(play)
+		return
+	var red: Color = PropsData.TINTS["red"]
+	var cold: Color = PropsData.TINTS["cold"]
+	var dark: Color = PropsData.SHUTDOWN_DARK_TINT
+	assert_eq([brain.modulate, board.modulate, vault_brain.modulate, locker.modulate], [red, red, red, cold], "while the core lives its AI parts are red and the locker is cold")
+	props.power_down()
+	props.step(PropsData.SHUTDOWN_CALM_TIME + PropsData.SHUTDOWN_FADE_TIME + 0.1)
+	var dark_ok: bool = brain.modulate.is_equal_approx(dark) and board.modulate.is_equal_approx(dark) and vault_brain.modulate.is_equal_approx(dark)
+	assert_true(dark_ok and locker.modulate == cold, "after the shutdown the brains and boards are dark, the locker is as it was")
 	await _free_play(play)

@@ -21,7 +21,9 @@ extends Node2D
 ## Shutdown: power_down() (the room calls it on core_shutdown) makes the
 ## core's heartbeat lights (every glow and line in "beat" mode: the core,
 ## its lamps, the cables, the ring floor, the vault) calm down and then go
-## out (PropsData.SHUTDOWN_*). The other lamps stay as they are.
+## out (PropsData.SHUTDOWN_*). The red AI parts (brains, boards, law modules
+## and cards, around the core and in the vault) turn dark with them. The
+## other lamps stay as they are.
 
 const MapData := preload("res://scripts/levels/rooms/communications/ship_map_data_communications.gd")
 const DecorData := preload("res://scripts/levels/rooms/communications/decor_data_communications.gd")
@@ -68,6 +70,8 @@ var _glows: Array = []
 var _pulsing_lines: Array = []
 ## [Node2D, gate node name]
 var _gate_lights: Array = []
+## [Sprite2D, its own tint]: the red AI parts that go dark at the shutdown.
+var _ai_parts: Array = []
 ## Seconds since the core's shutdown; negative while the core is alive.
 var _shutdown_since: float = -1.0
 
@@ -123,6 +127,9 @@ func step(delta: float) -> void:
 		if line_mode == "beat":
 			line_value *= fade
 		line_node.modulate.a = line_value
+	for row in _ai_parts:
+		var part: Sprite2D = row[0]
+		part.modulate = (row[1] as Color).lerp(PropsData.SHUTDOWN_DARK_TINT, 1.0 - fade)
 	for row in _gate_lights:
 		var light: Node2D = row[0]
 		var target: float = PropsData.glow_level(PropsData.GATE_LIGHT_MODE, _time, beat)
@@ -173,6 +180,8 @@ func _build_props(rows: Array) -> void:
 		sprite.modulate = PropsData.TINTS[String(row[4])]
 		sprite.z_index = PropsData.Z_PROP
 		add_child(sprite)
+		if String(row[4]) == "red" and PropsData.SHUTDOWN_DARK_SPRITES.has(key):
+			_ai_parts.append([sprite, sprite.modulate])
 
 
 func _build_glows() -> void:

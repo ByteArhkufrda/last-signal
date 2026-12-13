@@ -140,7 +140,9 @@ func current_text() -> String:
 		0:
 			return "هدف: وصل کردن برق — پازل‌ها را حل کن (%d/3)" % puzzles_solved
 		1:
-			return "هدف: روشن کردن دکل‌ها (%d/3)" % towers_active
+			# This room has no towers: with all three puzzles solved the AI is
+			# off and the way on leads to the command center.
+			return "هوش مصنوعی خاموش شد. برو به مرکز فرماندهی."
 		2:
 			return "هدف: ارسال سیگنال اضطراری"
 		_:

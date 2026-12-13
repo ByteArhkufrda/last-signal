@@ -23,8 +23,22 @@ const TEXT_COLOR := Color(0.85, 0.95, 1.0)
 const TEXT_RECT := Rect2(8, 2, 400, 132)
 const BUTTON_HALF_WIDTH := 55.0
 const BUTTON_HEIGHT := 30.0
-## The world is 3x the old room scale: the 16x16 sprite is drawn this much bigger.
-const SPRITE_SCALE := 2.0
+## The look (patch 2): a small datapad drawn with _draw, bright while unread
+## and dimmer once read; no picture. About 22 x 28 px around the origin.
+const PAD_RECT := Rect2(-9, -12, 18, 24)
+const PAD_SCREEN_RECT := Rect2(-7, -10, 14, 16)
+const PAD_SHADOW_RECT := Rect2(-11, 11, 22, 4)
+const PAD_BUTTON_CENTER := Vector2(0, 9.2)
+const PAD_LINE_FROM_X := -5.0
+const PAD_LINE_TOP := -8.0
+const PAD_LINE_STEP := 3.5
+const PAD_LINE_LENGTHS := [10.0, 7.0, 10.0, 4.0]
+const PAD_READ_DIM := 0.45
+const PAD_BODY_COLOR := Color(0.12, 0.17, 0.2)
+const PAD_EDGE_COLOR := Color(0.35, 0.6, 0.55)
+const PAD_SCREEN_COLOR := Color(0.03, 0.08, 0.08)
+const PAD_LINE_COLOR := Color(0.6, 1.0, 0.8)
+const PAD_SHADOW_COLOR := Color(0, 0, 0, 0.3)
 
 @export var interact_label: String = "خواندن لاگ خدمه"
 ## Text the wiring shows in the HUD after `interacted`.
@@ -39,12 +53,6 @@ var text_label: Label = null
 var close_button: Button = null
 
 
-func _ready() -> void:
-	var sprite := get_node_or_null("Sprite2D") as Sprite2D
-	if sprite != null:
-		sprite.scale = Vector2.ONE * SPRITE_SCALE
-
-
 func interact() -> void:
 	open_log()
 
@@ -57,6 +65,7 @@ func open_log() -> bool:
 	text_label.text = log_text
 	if not was_read:
 		was_read = true
+		queue_redraw()
 		first_read.emit(self)
 	interacted.emit(self)
 	return true
@@ -64,6 +73,20 @@ func open_log() -> bool:
 
 func set_highlighted(highlighted: bool) -> void:
 	modulate = Color(1.5, 1.4, 0.7) if highlighted else Color.WHITE
+
+
+func _draw() -> void:
+	draw_rect(PAD_SHADOW_RECT, PAD_SHADOW_COLOR)
+	draw_rect(PAD_RECT, PAD_BODY_COLOR)
+	draw_rect(PAD_RECT, PAD_EDGE_COLOR, false, 1.5)
+	draw_rect(PAD_SCREEN_RECT, PAD_SCREEN_COLOR)
+	var line_color: Color = PAD_LINE_COLOR
+	if was_read:
+		line_color = Color(line_color.r * PAD_READ_DIM, line_color.g * PAD_READ_DIM, line_color.b * PAD_READ_DIM, 1.0)
+	for i in PAD_LINE_LENGTHS.size():
+		var y: float = PAD_LINE_TOP + PAD_LINE_STEP * float(i)
+		draw_line(Vector2(PAD_LINE_FROM_X, y), Vector2(PAD_LINE_FROM_X + float(PAD_LINE_LENGTHS[i]), y), line_color, 1.0)
+	draw_circle(PAD_BUTTON_CENTER, 1.4, PAD_EDGE_COLOR)
 
 
 func _ensure_popup() -> void:

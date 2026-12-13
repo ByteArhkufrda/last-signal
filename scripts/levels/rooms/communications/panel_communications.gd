@@ -19,6 +19,12 @@ extends Node2D
 ## Closing the popup without solving gives a fresh scramble next time
 ## (the popup base's progress_reset); solving is final.
 
+## Look and states (patch 2): the object is drawn by its child "Look"
+## (look_communications.gd, KIND_GATE: a ring lock) and shows one of three states from
+## get_state() (state_communications.gd): locked (dim, steady red light),
+## ready (ready once the player carries the access card: blinking amber light) and solved (steady
+## green light). The minimap dots read `is_active` and `power_restored`.
+
 signal solved
 signal interacted(node: Node2D)
 signal denied
@@ -39,12 +45,8 @@ const BUBBLE_OFFSET := Vector2(-75, -36)
 const BUBBLE_FONT_SIZE := 11
 const BUBBLE_BG := Color(0.05, 0.07, 0.1, 0.9)
 const BUBBLE_COLOR := Color(1.0, 0.85, 0.5)
-const LIGHT_OFF_COLOR := Color(0.9, 0.2, 0.2)
-const LIGHT_ON_COLOR := Color(0.2, 0.9, 0.3)
-## The world is 3x the old room scale: the 16x16 panel sprite and its
-## status light are drawn this much bigger.
-const SPRITE_SCALE := 2.0
-const LIGHT_RECT := Rect2(3, -6, 4, 4)
+const STATE: GDScript = preload("res://scripts/levels/rooms/communications/state_communications.gd")
+const LOOK_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/look_communications.gd")
 
 @export var interact_label: String = "استفاده از پنل دروازه"
 ## Text the wiring shows in the HUD after `interacted`.
@@ -54,6 +56,16 @@ const LIGHT_RECT := Rect2(3, -6, 4, 4)
 @export var solved_message: String = "پازل حل شد! دروازه‌ی هسته باز شد."
 
 var is_solved: bool = false
+## Seconds since the object was built (drives the ready blink).
+var blink_time: float = 0.0
+## Minimap: true when the task is done (STATE_SOLVED).
+var is_active: bool:
+	get:
+		return get_state() == STATE.STATE_SOLVED
+## Minimap: true when it is this task's turn (STATE_READY).
+var power_restored: bool:
+	get:
+		return get_state() == STATE.STATE_READY
 var popup: CanvasLayer = null
 var rings: Control = null
 var bubble_left: float = 0.0
@@ -62,18 +74,20 @@ var glitch: CanvasLayer = null
 
 var _fresh_needed: bool = true
 var _light: Polygon2D = null
+var _look: Node2D = null
 var _bubble: Label = null
 
 
 func _ready() -> void:
-	var sprite := get_node_or_null("Sprite2D") as Sprite2D
-	if sprite != null:
-		sprite.scale = Vector2.ONE * SPRITE_SCALE
-	var light_rect := Rect2(LIGHT_RECT.position * SPRITE_SCALE, LIGHT_RECT.size * SPRITE_SCALE)
+	_look = LOOK_SCRIPT.new()
+	_look.name = "Look"
+	_look.kind = LOOK_SCRIPT.KIND_GATE
+	add_child(_look)
+	var light_rect: Rect2 = LOOK_SCRIPT.LIGHT_RECTS[LOOK_SCRIPT.KIND_GATE]
 	_light = Polygon2D.new()
 	_light.name = "Light"
 	_light.polygon = PackedVector2Array([light_rect.position, Vector2(light_rect.end.x, light_rect.position.y), light_rect.end, Vector2(light_rect.position.x, light_rect.end.y)])
-	_light.color = LIGHT_OFF_COLOR
+	_light.color = STATE.LIGHT_OFF_COLOR
 	add_child(_light)
 	_bubble = Label.new()
 	_bubble.name = "Bubble"
@@ -92,6 +106,7 @@ func _ready() -> void:
 	_bubble.z_index = 10
 	_bubble.visible = false
 	add_child(_bubble)
+	refresh()
 
 
 ## The player of this panel's own scene: the nearest ancestor that holds a
@@ -161,11 +176,28 @@ func _play_glitch() -> void:
 	_say(GLITCH_TEXT)
 
 
+## STATE_SOLVED, STATE_READY or STATE_LOCKED right now (worked out each time
+## it is read, so it is always up to date). It is ready once the player carries the access card.
+func get_state() -> int:
+	return STATE.state_of(is_solved, has_card())
+
+
+## Brings the status light and the drawing up to date with get_state().
+func refresh() -> void:
+	var current: int = get_state()
+	if _light != null:
+		_light.color = STATE.light_color(current, blink_time)
+	if _look != null:
+		_look.show_state(current, STATE.glow_color(current, blink_time))
+
+
 func set_highlighted(highlighted: bool) -> void:
 	modulate = Color(1.5, 1.4, 0.7) if highlighted else Color.WHITE
 
 
 func _process(delta: float) -> void:
+	blink_time += delta
+	refresh()
 	if bubble_left > 0.0:
 		bubble_left = maxf(0.0, bubble_left - delta)
 		if bubble_left == 0.0 and _bubble != null:
@@ -200,7 +232,7 @@ func _on_popup_closed() -> void:
 func _on_popup_solved() -> void:
 	is_solved = true
 	interact_label = SOLVED_LABEL
-	_light.color = LIGHT_ON_COLOR
+	refresh()
 	solved.emit()
 
 

@@ -282,6 +282,11 @@ const AMBIENT_STOPS := [
 ## static) are station lights, not the AI's pulse: they stay as they are.
 const SHUTDOWN_CALM_TIME := 1.5
 const SHUTDOWN_FADE_TIME := 3.0
+## The red AI parts (brains, boards, law modules, cards) around the core and
+## in the vault turn this dark, as the lights fade out. The core's dead
+## casing (core_communications.gd) is the same cold dark.
+const SHUTDOWN_DARK_SPRITES := ["brain_processor_organic", "circuitboard_aicore", "ai_module_law_core", "aicard"]
+const SHUTDOWN_DARK_TINT := Color(0.2, 0.21, 0.25)
 
 ## Vignette: the dark edge of the screen (one full-screen rectangle with a
 ## small shader written in the builder).
