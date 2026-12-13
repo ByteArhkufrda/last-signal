@@ -157,6 +157,10 @@ func _build_floor_decor() -> void:
 	ambient.name = "Ambient"
 	ambient.spawn_x = SPAWN.x
 	add_child(ambient)
+	# The core's death is the end of the heartbeat: its lights calm down and
+	# go out (the signal comes from _on_core_touched).
+	core_shutdown.connect(Callable(props, "power_down"))
+	core_shutdown.connect(Callable(ambient, "power_down"))
 
 
 ## Walls = this room's wall segments as SegmentShape2D shapes on one

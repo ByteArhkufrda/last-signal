@@ -275,6 +275,14 @@ const AMBIENT_STOPS := [
 	[1.0, Color(0.95, 0.1, 0.1)],
 ]
 
+## Shutdown: when the player touches the core the room's heartbeat lights
+## (the ambient wash and every light in "beat" mode) first calm down (the
+## swell shrinks to nothing in SHUTDOWN_CALM_TIME seconds), then fade out
+## completely in SHUTDOWN_FADE_TIME seconds. Other lamps (slow, flicker,
+## static) are station lights, not the AI's pulse: they stay as they are.
+const SHUTDOWN_CALM_TIME := 1.5
+const SHUTDOWN_FADE_TIME := 3.0
+
 ## Vignette: the dark edge of the screen (one full-screen rectangle with a
 ## small shader written in the builder).
 const VIGNETTE_STRENGTH := 0.6
@@ -312,3 +320,19 @@ static func glow_level(mode: String, t: float, beat: float) -> float:
 		"beat":
 			return BEAT_FLOOR + (1.0 - BEAT_FLOOR) * clampf(beat, 0.0, 1.0)
 	return 1.0
+
+
+## How much of the heartbeat is left `since` seconds after the shutdown:
+## 1 (all of it) before the shutdown (since < 0), down to 0 once calm.
+static func shutdown_calm(since: float) -> float:
+	if since < 0.0:
+		return 1.0
+	return 1.0 - clampf(since / SHUTDOWN_CALM_TIME, 0.0, 1.0)
+
+
+## How much of the heartbeat lights is left `since` seconds after the
+## shutdown: 1 until the beat has calmed, then down to 0 (off).
+static func shutdown_fade(since: float) -> float:
+	if since < 0.0:
+		return 1.0
+	return 1.0 - clampf((since - SHUTDOWN_CALM_TIME) / SHUTDOWN_FADE_TIME, 0.0, 1.0)

@@ -179,6 +179,7 @@ func _run() -> void:
 	await _test_decor_floor_walls()
 	await _test_decor_props()
 	await _test_decor_light()
+	await _test_core_shutdown_light()
 	print("test_rooms_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -2875,4 +2876,68 @@ func _test_decor_light() -> void:
 	var play_ambient: CanvasLayer = play.room.get_node_or_null("Ambient")
 	var hud: CanvasLayer = play.get_node_or_null("HUD")
 	assert_true(play_ambient != null and hud != null and play_ambient.layer <= hud.layer and play.room.get_index() < hud.get_index(), "in the play scene the ambient layer is not above the HUD")
+	await _free_play(play)
+
+
+## ---- The core's death: the dead core and the heartbeat lights going out ---
+## Touching the armed core shuts it down: the core becomes a dark, still
+## casing (no circle), and the ambient wash and every "beat" light calm down
+## and fade out; the other lamps stay lit. Nine checks, always.
+func _test_core_shutdown_light() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var core: Node2D = room.get_node_or_null("Core")
+	var props: Node2D = room.get_node_or_null("Props")
+	var ambient: CanvasLayer = room.get_node_or_null("Ambient")
+	assert_true(core != null and props != null and ambient != null, "the room has its core, its props and its ambient light")
+	if core == null or props == null or ambient == null:
+		await _free_play(play)
+		return
+	var calm_time: float = PropsData.SHUTDOWN_CALM_TIME
+	var fade_time: float = PropsData.SHUTDOWN_FADE_TIME
+	# The curves: untouched before the shutdown, calm first, then dark.
+	assert_eq([PropsData.shutdown_calm(-1.0), PropsData.shutdown_fade(-1.0), PropsData.shutdown_calm(0.0), PropsData.shutdown_fade(0.0)], [1.0, 1.0, 1.0, 1.0], "before the shutdown the beat and the light are whole")
+	assert_eq([PropsData.shutdown_calm(calm_time), PropsData.shutdown_fade(calm_time), PropsData.shutdown_fade(calm_time + fade_time)], [0.0, 1.0, 0.0], "the beat is calm after CALM_TIME, the light is out after CALM_TIME + FADE_TIME")
+	var wash_ok: bool = ambient.alpha_at(0.0, -1.0) == ambient.alpha_at(0.0)
+	wash_ok = wash_ok and ambient.alpha_at(0.0, calm_time) == ambient.alpha_at(0.8, calm_time)
+	wash_ok = wash_ok and ambient.alpha_at(0.0, calm_time) > 0.0 and ambient.alpha_at(0.0, calm_time + fade_time) == 0.0
+	assert_true(wash_ok, "the wash is unchanged while alive, steady once calm (no beat), and zero once faded")
+	assert_eq([ambient.is_powered_down(), props.is_powered_down(), core.shut_down], [false, false, false], "before the touch nothing is powered down")
+	# Touch the armed core.
+	core.arm()
+	play.player.global_position = core.global_position
+	await physics_frame
+	await physics_frame
+	assert_eq([core.shut_down, ambient.is_powered_down(), props.is_powered_down()], [true, true, true], "touching the core powers the ambient light and the props down (core_shutdown)")
+	# The dead core: dark, no circle; the red afterglow runs out.
+	var dark_before: bool = core.is_dark()
+	core._process(core.SHUTDOWN_TIME + 0.1)
+	assert_eq([dark_before, core.is_dark()], [false, true], "the core keeps a short red afterglow, then it is dark")
+	# Let the lights calm and fade out.
+	props.step(calm_time + fade_time + 0.1)
+	ambient.step(calm_time + fade_time + 0.1)
+	var off_ok: bool = ambient.wash.color.a == 0.0
+	for row in PropsData.GLOWS:
+		var glow: Sprite2D = props.get_node_or_null("Glow_" + str(row[0]))
+		if glow == null:
+			off_ok = false
+		elif str(row[4]) == "beat":
+			off_ok = off_ok and glow.modulate.a == 0.0
+		else:
+			off_ok = off_ok and glow.modulate.a > 0.0
+	var ring_floor: Node2D = props.get_node_or_null("CoreRings")
+	var core_cable: Node2D = props.get_node_or_null("Line_CoreCable_CoreBrain")
+	var coolant_line: Node2D = props.get_node_or_null("Line_CoolantMain")
+	if ring_floor == null or core_cable == null or coolant_line == null:
+		off_ok = false
+	else:
+		off_ok = off_ok and ring_floor.modulate.a == 0.0 and core_cable.modulate.a == 0.0 and coolant_line.modulate.a > 0.0
+	assert_true(off_ok, "the wash and every beat light are out; the other lamps and lines stay on")
+	# The dead outline and the source: no grey disc is left.
+	var outline: PackedVector2Array = core.dead_outline(core.RADIUS)
+	var outline_ok: bool = outline.size() == core.DEAD_SIDES
+	for p in outline:
+		outline_ok = outline_ok and absf(p.length() - core.RADIUS) < 0.01
+	var core_src: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/communications/core_communications.gd")
+	assert_true(outline_ok and not core_src.contains("OFF_COLOR"), "the dead core is an eight-sided casing and the old grey disc colour is gone")
 	await _free_play(play)

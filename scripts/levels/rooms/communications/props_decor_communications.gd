@@ -17,6 +17,11 @@ extends Node2D
 ## - the vault: the east lobe behind the neck gets AI core parts, red
 ##   lamps and thick cables. The player cannot reach it; no game object
 ##   stands there.
+##
+## Shutdown: power_down() (the room calls it on core_shutdown) makes the
+## core's heartbeat lights (every glow and line in "beat" mode: the core,
+## its lamps, the cables, the ring floor, the vault) calm down and then go
+## out (PropsData.SHUTDOWN_*). The other lamps stay as they are.
 
 const MapData := preload("res://scripts/levels/rooms/communications/ship_map_data_communications.gd")
 const DecorData := preload("res://scripts/levels/rooms/communications/decor_data_communications.gd")
@@ -63,6 +68,8 @@ var _glows: Array = []
 var _pulsing_lines: Array = []
 ## [Node2D, gate node name]
 var _gate_lights: Array = []
+## Seconds since the core's shutdown; negative while the core is alive.
+var _shutdown_since: float = -1.0
 
 
 func _ready() -> void:
@@ -84,16 +91,38 @@ func _process(delta: float) -> void:
 	step(delta)
 
 
+## The core shut down: the beat lights calm down and go out. Safe to call twice.
+func power_down() -> void:
+	if _shutdown_since < 0.0:
+		_shutdown_since = 0.0
+
+
+func is_powered_down() -> bool:
+	return _shutdown_since >= 0.0
+
+
 ## Moves the animated light by `delta` seconds (the tests call it directly).
 func step(delta: float) -> void:
 	_time += delta
-	var beat: float = CORE_SCRIPT.pulse_at(_time)
+	if _shutdown_since >= 0.0:
+		_shutdown_since += delta
+	var calm: float = PropsData.shutdown_calm(_shutdown_since)
+	var fade: float = PropsData.shutdown_fade(_shutdown_since)
+	var beat: float = CORE_SCRIPT.pulse_at(_time) * calm
 	for row in _glows:
 		var sprite: Sprite2D = row[0]
-		sprite.modulate.a = float(row[1]) * PropsData.glow_level(String(row[2]), _time, beat)
+		var glow_mode: String = String(row[2])
+		var glow_value: float = PropsData.glow_level(glow_mode, _time, beat)
+		if glow_mode == "beat":
+			glow_value *= fade
+		sprite.modulate.a = float(row[1]) * glow_value
 	for row in _pulsing_lines:
 		var line_node: Node2D = row[0]
-		line_node.modulate.a = PropsData.glow_level(String(row[1]), _time, beat)
+		var line_mode: String = String(row[1])
+		var line_value: float = PropsData.glow_level(line_mode, _time, beat)
+		if line_mode == "beat":
+			line_value *= fade
+		line_node.modulate.a = line_value
 	for row in _gate_lights:
 		var light: Node2D = row[0]
 		var target: float = PropsData.glow_level(PropsData.GATE_LIGHT_MODE, _time, beat)

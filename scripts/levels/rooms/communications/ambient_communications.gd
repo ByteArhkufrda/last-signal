@@ -13,6 +13,9 @@ extends CanvasLayer
 ##   code: no resource file).
 ## The beat is read from its own clock, which starts with the room like the
 ## core's own; it stops while the tree is paused, as the core does.
+## Shutdown: power_down() (the room calls it on core_shutdown) makes the beat
+## calm down and then the wash fade to nothing (PropsData.SHUTDOWN_*); the
+## vignette stays.
 
 const DecorData := preload("res://scripts/levels/rooms/communications/decor_data_communications.gd")
 const PropsData := preload("res://scripts/levels/rooms/communications/decor_props_data_communications.gd")
@@ -38,6 +41,8 @@ var vignette: ColorRect = null
 
 var _time: float = 0.0
 var _progress: float = 0.0
+## Seconds since the core's shutdown; negative while the core is alive.
+var _shutdown_since: float = -1.0
 
 
 func _ready() -> void:
@@ -63,20 +68,35 @@ func _process(delta: float) -> void:
 	step(delta)
 
 
+## The core shut down: the wash calms and fades out. Safe to call twice.
+func power_down() -> void:
+	if _shutdown_since < 0.0:
+		_shutdown_since = 0.0
+
+
+func is_powered_down() -> bool:
+	return _shutdown_since >= 0.0
+
+
 ## Advances the clock and recolours the wash (the tests call it directly).
 func step(delta: float) -> void:
 	_time += delta
+	if _shutdown_since >= 0.0:
+		_shutdown_since += delta
 	var target: float = _player_progress()
 	_progress = move_toward(_progress, target, delta * PropsData.AMBIENT_FOLLOW_SPEED)
 	if wash != null:
 		var color: Color = colour_at(_progress)
-		color.a = alpha_at(_time)
+		color.a = alpha_at(_time, _shutdown_since)
 		wash.color = color
 
 
 ## The wash strength at time t: a faint floor, plus the core's rhythm.
-static func alpha_at(seconds: float) -> float:
-	return PropsData.AMBIENT_BASE_ALPHA + PropsData.AMBIENT_PULSE_ALPHA * CORE_SCRIPT.pulse_at(seconds)
+## `since` is the seconds after the core's shutdown (negative: alive): the
+## rhythm calms down first, then the whole wash fades out.
+static func alpha_at(seconds: float, since: float = -1.0) -> float:
+	var pulse: float = CORE_SCRIPT.pulse_at(seconds) * PropsData.shutdown_calm(since)
+	return (PropsData.AMBIENT_BASE_ALPHA + PropsData.AMBIENT_PULSE_ALPHA * pulse) * PropsData.shutdown_fade(since)
 
 
 ## The wash colour for a progress of 0 (entrance) .. 1 (core).
