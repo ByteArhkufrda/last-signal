@@ -100,8 +100,13 @@ func _initialize() -> void:
 
 	# --- Player damage + enemy bolt ---
 	combat.player_health = 100.0
+	combat._respawn_timer = 0.0
+	player.input_frozen = false
+	player.global_position = Vector2(1700, 1050)
+	for i in 5:
+		await physics_frame
 	var hp_before: float = combat.player_health
-	combat.spawn_enemy_bolt(player.global_position + Vector2(220, -4),
+	combat.spawn_enemy_bolt(player.global_position + Vector2(160, -4),
 		player.global_position + Vector2(0, -4))
 	for i in 90:
 		await physics_frame
