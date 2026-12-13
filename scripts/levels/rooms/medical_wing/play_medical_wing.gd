@@ -22,6 +22,7 @@ const GUIDE_ROBOT_SCENE: PackedScene = preload("res://scenes/levels/rooms/medica
 const WIRING_SCRIPT: Script = preload("res://scripts/levels/rooms/medical_wing/wiring_medical_wing.gd")
 const AUDIO_SCRIPT: Script = preload("res://scripts/audio/audio_manager.gd")
 const HUD_SCENE: PackedScene = preload("res://scenes/ui/hud.tscn")
+const COMBAT_SCRIPT: Script = preload("res://scripts/levels/rooms/medical_wing/combat_system_medical_wing.gd")
 const ROOM_SCENE := "res://scenes/levels/rooms/medical_wing/medical_wing.tscn"
 
 ## Area the player is currently in (test hook + HUD naming).
@@ -49,6 +50,13 @@ func _ready() -> void:
 	guide_robot.name = "GuideRobot"
 	guide_robot.position = room.spawn_world() + Vector2(-110, -6)
 	add_child(guide_robot)
+	# Combat (2026-12-13): laser gun + two smart enemy robots.
+	var combat: Node2D = COMBAT_SCRIPT.new()
+	combat.name = "CombatSystem"
+	add_child(combat)
+	combat.setup(player, room.spawn_world())
+	combat.spawn_robot(room.spawn_world() + Vector2(300, -60))
+	combat.spawn_robot(room.spawn_world() + Vector2(340, 130))
 	# AudioManager + HUD BEFORE the mission: the mission's _ready
 	# locks the doors, builds the blur overlay and the panel, and
 	# defers the objective write to the HUD; the player also reads

@@ -39,6 +39,13 @@ const DOOR_SCENE: PackedScene = preload("res://scenes/interaction/door.tscn")
 const GUIDE_ROBOT_SCENE: PackedScene = preload(
 	"res://scenes/characters/guide_robot.tscn")
 const FX_RING_SCENE: PackedScene = preload("res://scenes/effects/fx_ring.tscn")
+const COMBAT_SCRIPT: Script = preload("res://scripts/systems/combat_system.gd")
+## Enemy robot patrol spots (world px): corridor east, command centre,
+## engineering, communications, corridor south-east.
+const ENEMY_SPOTS := [
+	Vector2(2080, 960), Vector2(2520, 1180), Vector2(2560, 760),
+	Vector2(2560, 1520), Vector2(3320, 1060),
+]
 ## The map keeps the traced shape but is MAP_SCALE times larger.
 const MAP_SCALE := 3.0
 const WORLD_SIZE := Vector2(1280, 720) * MAP_SCALE
@@ -89,6 +96,7 @@ func _ready() -> void:
 	_build_lab()
 	_build_doors()
 	_spawn_guide_robot()
+	_spawn_combat()
 	_apply_camera_limits()
 	# NEW GAME, missions 1-2: the mission controller spawns only when
 	# MedbayMission.new_game_enabled is true (set by the main menu's
@@ -423,6 +431,17 @@ func _spawn_guide_robot() -> void:
 	robot.name = "GuideRobot"
 	robot.position = SPAWN + Vector2(-110, -6)
 	add_child(robot)
+
+
+## Combat system (2026-12-13): laser gun + smart enemy robots that
+## learn the player's fighting style and dodge; see combat_system.gd.
+func _spawn_combat() -> void:
+	var combat: Node2D = COMBAT_SCRIPT.new()
+	combat.name = "CombatSystem"
+	add_child(combat)
+	combat.setup(player, SPAWN)
+	for spot in ENEMY_SPOTS:
+		combat.spawn_robot(spot)
 
 
 func _area_name_at(pos: Vector2) -> String:
