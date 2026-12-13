@@ -78,6 +78,11 @@ var power_restored: bool:
 		return get_state() == STATE.STATE_READY
 ## True once the player reached the core (the console's `solved` was sent).
 var is_completed: bool = false
+## The sound the wiring plays when this puzzle's `solved` is sent: none. It is
+## sent at the moment the core shuts down, and the room plays that moment's
+## own sound (communications.gd SHUTDOWN_SOUND); the wiring's chime would
+## play on top of it.
+var solved_sound: String = ""
 var popup: CanvasLayer = null
 var beat: Control = null
 var finale: CanvasLayer = null

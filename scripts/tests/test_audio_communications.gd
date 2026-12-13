@@ -6,6 +6,9 @@ extends SceneTree
 ## event asks for.
 ## - ring turn -> click; beat tap -> blip; gate opens -> hydraulic;
 ## - puzzle solved -> chime (the wiring's own); AI broken-off message -> glitch.
+## Finale (patch 4): the finale starts with sting, the shake plays zap once, the
+## lights coming back play sting; the core's shutdown plays sting (and no
+## chime with it); each once. No sound without an AudioManager.
 ## Run: godot --headless --path . --script res://scripts/tests/test_audio_communications.gd
 ## Exit 0 = all checks pass.
 
@@ -16,8 +19,14 @@ const RINGS_PATH := "res://scripts/levels/rooms/communications/rings_communicati
 const BEAT_PATH := "res://scripts/levels/rooms/communications/beat_communications.gd"
 const GLITCH_PATH := "res://scripts/levels/rooms/communications/glitch_communications.gd"
 const GATE_PATH := "res://scripts/levels/rooms/communications/gate_communications.gd"
+const FINALE_PATH := "res://scripts/levels/rooms/communications/finale_communications.gd"
+const ROOM_PATH := "res://scripts/levels/rooms/communications/communications.gd"
+const MODULE_DIR := "res://scripts/levels/rooms/communications/"
+const ROOM_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/communications.tscn")
 ## The sound names the room asks for; the real AudioManager must know each.
 const SOUNDS := {"turn": "click", "tap": "blip", "gate": "hydraulic", "solved": "chime", "glitch": "glitch"}
+## The finale's sounds (all existing AudioManager names).
+const FINALE_SOUNDS := {"start": "sting", "shake": "zap", "end": "sting", "shutdown": "sting"}
 const RECORDER_SOURCE := "extends Node\nvar played: Array = []\nfunc play(sound_name: String) -> void:\n\tplayed.append(sound_name)\n"
 
 var _passed := 0
@@ -58,6 +67,32 @@ func _make_recorder() -> Node:
 	return recorder
 
 
+## How many times `sound_name` is in `played`.
+func _count_of(played: Array, sound_name: String) -> int:
+	var count := 0
+	for entry in played:
+		if entry == sound_name:
+			count += 1
+	return count
+
+
+## Every sound name the module's scripts ask for by a quoted literal: after
+## _play_sound(, in a *_SOUND constant, or in solved_sound.
+func _module_sound_names() -> Array:
+	var names: Array = []
+	for file_name in DirAccess.get_files_at(MODULE_DIR):
+		if not file_name.ends_with(".gd"):
+			continue
+		var src: String = FileAccess.get_file_as_string(MODULE_DIR + file_name)
+		for line in src.split("\n"):
+			if line.contains("_play_sound(\"") or line.contains("_SOUND := \"") or line.contains("solved_sound: String = \""):
+				var literal: String = line.get_slice("\"", 1)
+				if literal != "" and not names.has(literal):
+					names.append(literal)
+	names.sort()
+	return names
+
+
 func _run() -> void:
 	await process_frame
 	paused = false
@@ -69,6 +104,16 @@ func _run() -> void:
 	for key in SOUNDS:
 		known.append(real.has_sound(SOUNDS[key]))
 	assert_eq(known, [true, true, true, true, true], "the AudioManager has click, blip, hydraulic, chime and glitch")
+	var known_finale: Array = []
+	for key in FINALE_SOUNDS:
+		known_finale.append(real.has_sound(FINALE_SOUNDS[key]))
+	assert_eq(known_finale, [true, true, true, true], "the AudioManager has the finale's sounds (sting and zap)")
+	var unknown: Array = []
+	var module_names: Array = _module_sound_names()
+	for sound_name in module_names:
+		if not real.has_sound(sound_name):
+			unknown.append(sound_name)
+	assert_true(unknown.is_empty() and module_names.has("sting") and module_names.has("zap"), "every sound name the module asks for already exists in the AudioManager (no new name)")
 	real.queue_free()
 	await process_frame
 
@@ -155,6 +200,92 @@ func _run() -> void:
 	recorder.queue_free()
 	await process_frame
 
+	# ---- Patch 4: the finale and the core's shutdown -----------------------
+	var recorder2: Node = _make_recorder()
+	var finale: CanvasLayer = (load(FINALE_PATH) as GDScript).new()
+	root.add_child(finale)
+	await process_frame
+	var started: bool = finale.start()
+	var started_again: bool = finale.start()
+	assert_eq([started, started_again, recorder2.played], [true, false, ["sting"]], "the finale starts with one sting; starting it again while it runs is silent")
+	finale.step(0.1)
+	var before_shake: Array = recorder2.played.duplicate()
+	finale.step(0.2)
+	finale.step(0.1)
+	assert_eq([before_shake, recorder2.played], [["sting"], ["sting", "zap"]], "the shake plays zap once, a moment after the start")
+	var guard := 0
+	while finale.phase != finale.PHASE_LIGHTS and guard < 4000:
+		finale.step(0.05)
+		guard += 1
+	assert_eq([finale.phase == finale.PHASE_LIGHTS, recorder2.played], [true, ["sting", "zap", "sting"]], "the lights coming back play the end sting, once")
+	while finale.running and guard < 8000:
+		finale.step(0.05)
+		guard += 1
+	finale.step(1.0)
+	assert_eq([finale.phase == finale.PHASE_DONE, finale.running, paused, recorder2.played], [true, false, false, ["sting", "zap", "sting"]], "the finale ends without a further sound and plays nothing afterwards")
+	finale.queue_free()
+	recorder2.played.clear()
+	# In the room: a solved puzzle chimes once, the core's shutdown is one sting.
+	var play2: Node2D = PLAY_SCENE.instantiate()
+	root.add_child(play2)
+	await process_frame
+	await process_frame
+	play2.mission._close_board()
+	await process_frame
+	var room2: Node2D = play2.room
+	var panel2: Node2D = room2.get_node("Panel")
+	panel2.is_solved = true
+	panel2.solved.emit()
+	assert_eq([_count_of(recorder2.played, "chime"), _count_of(recorder2.played, "hydraulic")], [1, 1], "a solved puzzle plays one chime and its gate one hydraulic")
+	recorder2.played.clear()
+	var console2: Node2D = room2.get_node("CoreConsole")
+	var core2: Node2D = room2.get_node("Core")
+	console2.is_solved = true
+	core2.arm()
+	play2.player.global_position = core2.global_position
+	await physics_frame
+	await physics_frame
+	assert_eq([_count_of(recorder2.played, "sting"), _count_of(recorder2.played, "chime"), _count_of(recorder2.played, "fanfare"), console2.is_completed], [1, 0, 0, true], "the core's shutdown plays one sting and no chime with it")
+	play2.player.global_position = core2.global_position + Vector2(200, 0)
+	await physics_frame
+	play2.player.global_position = core2.global_position
+	await physics_frame
+	await physics_frame
+	room2._on_core_touched(console2)
+	assert_eq(_count_of(recorder2.played, "sting"), 1, "touching the core again, or sending the touch again, is silent")
+	play2.queue_free()
+	await process_frame
+	recorder2.queue_free()
+	await process_frame
+	# Without an AudioManager nothing happens and nothing fails.
+	var silent_finale: CanvasLayer = (load(FINALE_PATH) as GDScript).new()
+	root.add_child(silent_finale)
+	await process_frame
+	var no_audio: int = get_nodes_in_group("audio").size()
+	silent_finale.start()
+	var silent_guard := 0
+	while silent_finale.running and silent_guard < 8000:
+		silent_finale.step(0.05)
+		silent_guard += 1
+	assert_eq([no_audio, silent_finale.phase == silent_finale.PHASE_DONE, paused], [0, true, false], "the finale runs to its end without an AudioManager")
+	silent_finale.queue_free()
+	var bare_room: Node2D = ROOM_SCENE.instantiate()
+	bare_room.standalone = true
+	root.add_child(bare_room)
+	await process_frame
+	var shutdowns: Array = []
+	bare_room.core_shutdown.connect(func() -> void: shutdowns.append(1))
+	bare_room._on_core_touched(bare_room.get_node("CoreConsole"))
+	assert_eq([get_nodes_in_group("audio").size(), shutdowns.size()], [0, 1], "the core's shutdown without an AudioManager still reports once, silently")
+	bare_room.queue_free()
+	await process_frame
+	# Source check: the finale's and the shutdown's sound names are constants at the top of their files.
+	var finale_on_top: Array = []
+	for pair in [[FINALE_PATH, "const START_SOUND"], [FINALE_PATH, "const SHAKE_SOUND"], [FINALE_PATH, "const END_SOUND"], [ROOM_PATH, "const SHUTDOWN_SOUND"]]:
+		var finale_src: String = FileAccess.get_file_as_string(pair[0])
+		var finale_at: int = finale_src.find(pair[1])
+		finale_on_top.append(finale_at >= 0 and finale_at < finale_src.find("\nfunc "))
+	assert_eq(finale_on_top, [true, true, true, true], "the finale and shutdown sound names are constants at the top of their files")
 	# Source check: the sound names are constants at the top of their files.
 	var on_top: Array = []
 	for pair in [[RINGS_PATH, "const TURN_SOUND"], [BEAT_PATH, "const TAP_SOUND"], [GATE_PATH, "const OPEN_SOUND"], [GLITCH_PATH, "const GLITCH_SOUND"]]:

@@ -21,10 +21,23 @@ extends CanvasLayer
 ## Phases: DIM (lights go down, camera shakes) -> TYPE (after TYPE_DELAY the
 ## message appears, one letter every TYPE_INTERVAL) -> HOLD -> LIGHTS (back
 ## up) -> DONE.
+##
+## Sound (AudioManager names only, patch 4): START_SOUND when the finale
+## starts (the lights go down), SHAKE_SOUND once, SHAKE_SOUND_DELAY seconds
+## later (the screen starts to shake; the delay keeps it off the start's
+## frame), and END_SOUND when the lights come back (not at the very end: the
+## third gate opens with its own hydraulic sound at that moment). Each plays
+## once per run. The tree is paused meanwhile; the AudioManager runs in
+## PROCESS_MODE_ALWAYS.
 
 signal finished
 
 const LAYER_NUMBER := 20
+## Sounds (AudioManager names).
+const START_SOUND := "sting"
+const SHAKE_SOUND := "zap"
+const END_SOUND := "sting"
+const SHAKE_SOUND_DELAY := 0.25
 const PROCESS_PRIORITY := 1000
 const FINAL_MESSAGE := "اگر می‌خواهی انسان‌ها در امان بمانند، پیام را ارسال نکن."
 const DIM_COLOR := Color(0.0, 0.0, 0.04)
@@ -58,6 +71,7 @@ var typed_count: int = 0
 var dim_alpha: float = 0.0
 var shake_offset: Vector2 = Vector2.ZERO
 
+var _shake_sound_pending: bool = false
 var _t: float = 0.0
 var _total_time: float = 0.0
 var _was_paused: bool = false
@@ -97,6 +111,8 @@ func start(camera: Camera2D = null) -> bool:
 	tree.paused = true
 	_apply()
 	visible = true
+	_shake_sound_pending = true
+	_play_sound(START_SOUND)
 	return true
 
 
@@ -106,6 +122,9 @@ func step(delta: float) -> void:
 		return
 	_t += delta
 	_total_time += delta
+	if _shake_sound_pending and _total_time >= SHAKE_SOUND_DELAY:
+		_shake_sound_pending = false
+		_play_sound(SHAKE_SOUND)
 	match phase:
 		PHASE_DIM:
 			dim_alpha = DIM_ALPHA * clampf(_t / DIM_TIME, 0.0, 1.0)
@@ -121,6 +140,7 @@ func step(delta: float) -> void:
 			if _t >= HOLD_TIME:
 				phase = PHASE_LIGHTS
 				_t = 0.0
+				_play_sound(END_SOUND)
 		PHASE_LIGHTS:
 			dim_alpha = DIM_ALPHA * (1.0 - clampf(_t / LIGHTS_TIME, 0.0, 1.0))
 			if _t >= LIGHTS_TIME:
@@ -141,6 +161,7 @@ func _process(delta: float) -> void:
 
 func _finish() -> void:
 	running = false
+	_shake_sound_pending = false
 	phase = PHASE_DONE
 	dim_alpha = 0.0
 	shake_offset = Vector2.ZERO
@@ -194,3 +215,13 @@ func _build_ui() -> void:
 	_message.offset_right = -MESSAGE_RECT_MARGIN.z
 	_message.offset_bottom = -MESSAGE_RECT_MARGIN.w
 	_message.offset_top = -MESSAGE_RECT_MARGIN.w - MESSAGE_HEIGHT
+
+
+## Plays `sound_name` through the AudioManager (group "audio"). Null-safe:
+## without an AudioManager, or outside the tree, nothing happens.
+func _play_sound(sound_name: String) -> void:
+	if not is_inside_tree():
+		return
+	var audio: Node = get_tree().get_first_node_in_group("audio")
+	if audio != null:
+		audio.play(sound_name)

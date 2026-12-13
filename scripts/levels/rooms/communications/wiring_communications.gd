@@ -136,7 +136,14 @@ func _on_puzzle_solved(puzzle: Node) -> void:
 		tower = _root.find_child(tower_name, true, false) as StaticBody2D
 	if tower != null:
 		tower.power_restored = true
-	_play_sound("chime")
+	# A puzzle may name its own sound (`solved_sound`, "" = none): the core
+	# console does, because the room plays the shutdown sound itself.
+	var solved_sound: String = "chime"
+	var own_sound: Variant = puzzle.get("solved_sound")
+	if own_sound is String:
+		solved_sound = own_sound
+	if solved_sound != "":
+		_play_sound(solved_sound)
 	var hud: CanvasLayer = _get_hud()
 	if hud != null:
 		hud.set_puzzles_solved(_puzzles_solved, PUZZLE_TOTAL)

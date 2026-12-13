@@ -33,6 +33,8 @@ const PROPS_DECOR_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communi
 const AMBIENT_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/ambient_communications.gd")
 const ROOM_KEY := "communications"
 const AREA_NAME := "محوطه‌ی مخابرات"
+## Sound (AudioManager name) at the moment the core shuts down.
+const SHUTDOWN_SOUND := "sting"
 ## Standalone spawn (world px): the west end of the hall, inside the first
 ## security zone, 60 px from the open west edge (verified walkable); the
 ## corridor's spawn is the canonical SPAWN (520, 350) x 3.
@@ -92,6 +94,9 @@ var logs_read: int = 0
 var standalone: bool = false
 ## Area the player is currently in (test hook + HUD naming, standalone).
 var current_area: String = AREA_NAME
+
+## True once the core has shut down (it happens once; the sound with it too).
+var _core_off: bool = false
 
 
 func _ready() -> void:
@@ -252,8 +257,24 @@ func _on_core_console_finale_done(gate: StaticBody2D, core: Node2D) -> void:
 
 
 func _on_core_touched(console: Node2D) -> void:
+	if _core_off:
+		return
+	_core_off = true
+	# The console's own `solved` is silent (its solved_sound is empty): the
+	# shutdown has this one sound, not a chime and a sting together.
 	console.complete()
 	core_shutdown.emit()
+	_play_sound(SHUTDOWN_SOUND)
+
+
+## Plays `sound_name` through the AudioManager (group "audio"). Null-safe:
+## without an AudioManager nothing happens.
+func _play_sound(sound_name: String) -> void:
+	if not is_inside_tree():
+		return
+	var audio: Node = get_tree().get_first_node_in_group("audio")
+	if audio != null:
+		audio.play(sound_name)
 
 
 ## Standalone only: the three crew logs; the room counts each one's first
