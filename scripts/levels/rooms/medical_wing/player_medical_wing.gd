@@ -146,10 +146,190 @@ const RADAR_PULSE_SCENE: PackedScene = preload("res://scenes/levels/rooms/medica
 
 func _ready() -> void:
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
+	_overlay = ArmOverlay.new()
+	_overlay.host = self
+	_overlay.z_index = 1
+	add_child(_overlay)
 	_sprite_base_y = sprite.position.y
 	_prev_position = global_position
 	_build_sprite_frames()
 	sprite.play("idle_down")
+
+
+## --- Multi-direction movement + arm swing + held gun (2026-12-14) ---
+## Movement is 8-way (Input.get_vector is already normalized, so
+## diagonals are not faster); the sheet has front/back/side rows, so
+## facing picks a cardinal sector WITH HYSTERESIS: the current
+## facing is kept until the heading leaves its 90-degree sector by
+## more than HYSTERESIS_RAD, which kills flicker at the 45-degree
+## boundaries. Diagonal travel also leans the sprite a few degrees
+## toward the diagonal so 8 directions read distinctly.
+## Arms are baked into the sheet and barely move, so a procedural
+## overlay arm pair is drawn over them: the free arm swings fore-aft
+## opposite the stride while walking and settles at idle; the gun
+## arm raises and tracks the aim point, holding a drawn laser gun
+## whose muzzle is the exact laser origin (CombatSystem fires from
+## gun_muzzle_global() through the aim point). Facing up puts the
+## overlay behind the body; every other facing draws it in front.
+const HYSTERESIS_RAD := 0.14
+const GUN_LENGTH := 17.0
+const ARM_REACH := 12.0
+
+## 8-way travel sector ("down", "down_right", ..., "up_left").
+var move_sector: String = "down"
+var _aim_dir: Vector2 = Vector2.RIGHT
+var _aim_override: Vector2 = Vector2.ZERO
+var aim_point_current: Vector2 = Vector2.ZERO
+var _has_aim_override: bool = false
+var _arm_phase: float = 0.0
+var _swing_amp: float = 0.0
+var _lean: float = 0.0
+var _overlay: Node2D = null
+
+
+class ArmOverlay:
+	extends Node2D
+	var host: Node2D = null
+	func _draw() -> void:
+		if host != null:
+			host._draw_arms(self)
+
+
+## Test/screenshot hook: pin the aim point instead of the mouse.
+func set_aim_point(p: Vector2) -> void:
+	_aim_override = p
+	_has_aim_override = true
+
+
+func clear_aim_point() -> void:
+	_has_aim_override = false
+
+
+func aim_direction() -> Vector2:
+	return _aim_dir
+
+
+## Rotate the held gun exactly onto a fired direction (no facing
+## change, so the shoulder socket and muzzle stay put).
+func align_gun(dir: Vector2) -> void:
+	_aim_dir = dir.normalized()
+	if _overlay != null:
+		_overlay.queue_redraw()
+
+
+func arm_swing_phase() -> float:
+	return _arm_phase
+
+
+func _shoulder(side: float) -> Vector2:
+	# Shoulder socket per facing (sprite centre (0,-14), scale 0.5,
+	# cell 56x112 -> shoulders ~11 px out, 23 px above origin).
+	match facing_direction:
+		"right":
+			return Vector2(3.0 * side, -23.0)
+		"left":
+			return Vector2(-3.0 * side, -23.0)
+	return Vector2(10.0 * side, -23.0)
+
+
+func _gun_hand_local() -> Vector2:
+	var bob := sin(_arm_phase * 2.0) * 1.1 * _swing_amp
+	return _shoulder(1.0) + _aim_dir * ARM_REACH + Vector2(0, bob)
+
+
+func gun_hand_global() -> Vector2:
+	return global_position + _gun_hand_local()
+
+
+## Exact laser origin: tip of the held gun's barrel.
+func gun_muzzle_global() -> Vector2:
+	return gun_hand_global() + _aim_dir * GUN_LENGTH
+
+
+func _free_hand_local() -> Vector2:
+	var s := sin(_arm_phase) * _swing_amp
+	var shoulder := _shoulder(-1.0)
+	if facing_direction == "left" or facing_direction == "right":
+		# Side view: fore-aft swing along x, hand rises at extremes.
+		var fwd := 1.0 if facing_direction == "right" else -1.0
+		return shoulder + Vector2(s * 7.5 * fwd, 13.0 - absf(s) * 2.5)
+	# Front/back: swing reads as x sway + vertical pump.
+	return shoulder + Vector2(s * 4.5, 13.0 + cos(_arm_phase) * 2.2 * _swing_amp)
+
+
+func _draw_arms(cv: Node2D) -> void:
+	var suit := Color(0.20, 0.29, 0.45)
+	var suit_dark := Color(0.10, 0.15, 0.27)
+	var glove := Color(0.78, 0.62, 0.42)
+	# Free (left) arm: two segments with an elbow, swinging.
+	var ls := _shoulder(-1.0)
+	var lh := _free_hand_local()
+	var le := (ls + lh) * 0.5 + Vector2(signf(ls.x) * 2.5, 1.5)
+	cv.draw_line(ls, le, suit_dark, 4.6)
+	cv.draw_line(ls, le, suit, 3.2)
+	cv.draw_line(le, lh, suit_dark, 4.0)
+	cv.draw_line(le, lh, suit, 2.7)
+	cv.draw_circle(lh, 2.3, glove)
+	# Gun (right) arm: raised toward the aim, hand on the grip.
+	var rs := _shoulder(1.0)
+	var rh := _gun_hand_local()
+	var re := (rs + rh) * 0.5 + Vector2(0, 3.0)
+	cv.draw_line(rs, re, suit_dark, 4.6)
+	cv.draw_line(rs, re, suit, 3.2)
+	cv.draw_line(re, rh, suit_dark, 4.0)
+	cv.draw_line(re, rh, suit, 2.7)
+	_draw_gun(cv, rh, _aim_dir, glove)
+
+
+func _draw_gun(cv: Node2D, hand: Vector2, dir: Vector2, glove: Color) -> void:
+	var side := Vector2(-dir.y, dir.x)
+	var metal := Color(0.16, 0.19, 0.26)
+	var metal_hi := Color(0.34, 0.42, 0.55)
+	var cyan := Color(0.25, 0.92, 1.0)
+	# Grip under the hand, receiver, barrel to the muzzle tip.
+	cv.draw_colored_polygon(PackedVector2Array([
+		hand - dir * 1.5 - side * 1.6, hand + dir * 2.5 - side * 1.6,
+		hand + dir * 1.0 + side * 4.6, hand - dir * 3.0 + side * 4.6]), metal)
+	cv.draw_colored_polygon(PackedVector2Array([
+		hand - dir * 4.0 - side * 2.6, hand + dir * 9.0 - side * 2.6,
+		hand + dir * 9.0 + side * 2.6, hand - dir * 4.0 + side * 2.6]), metal)
+	cv.draw_colored_polygon(PackedVector2Array([
+		hand - dir * 4.0 - side * 2.6, hand + dir * 9.0 - side * 2.6,
+		hand + dir * 9.0 - side * 1.2, hand - dir * 4.0 - side * 1.2]), metal_hi)
+	cv.draw_line(hand + dir * 8.0, hand + dir * GUN_LENGTH, metal, 3.4)
+	cv.draw_line(hand + dir * 8.0, hand + dir * GUN_LENGTH, metal_hi, 1.4)
+	# Cyan energy cell + muzzle ring, matching the visor palette.
+	cv.draw_circle(hand + dir * 4.5, 1.7, cyan)
+	cv.draw_circle(hand + dir * (GUN_LENGTH - 1.5), 1.5, cyan)
+	# Glove fingers wrapped over the grip: the gun is HELD, not floating.
+	cv.draw_circle(hand + side * 1.2, 2.4, glove)
+	cv.draw_circle(hand - dir * 1.8 + side * 0.6, 1.8, glove)
+
+
+## 8-way sector name for a heading vector. Pure, unit-tested.
+static func sector8(v: Vector2) -> String:
+	if v.length() < 0.001:
+		return "down"
+	var names := ["right", "down_right", "down", "down_left",
+		"left", "up_left", "up", "up_right"]
+	var idx := int(round(v.angle() / (PI / 4.0))) % 8
+	if idx < 0:
+		idx += 8
+	return names[idx]
+
+
+## Cardinal facing with hysteresis: keep `current` while the heading
+## stays inside its sector widened by HYSTERESIS_RAD on both sides.
+static func facing_with_hysteresis(current: String, v: Vector2) -> String:
+	if v.length() < 0.001:
+		return current
+	var centres := {"right": 0.0, "down": PI / 2.0,
+		"left": PI, "up": -PI / 2.0}
+	if centres.has(current):
+		var diff := absf(angle_difference(v.angle(), centres[current]))
+		if diff <= PI / 4.0 + HYSTERESIS_RAD:
+			return current
+	return _dominant_direction(v)
 
 
 func _physics_process(delta: float) -> void:
@@ -213,8 +393,38 @@ func _update_animation(delta: float) -> void:
 	_aim_facing_timer = maxf(_aim_facing_timer - delta, 0.0)
 	_hit_flash = maxf(_hit_flash - delta * 5.0, 0.0)
 	_recoil = _recoil.move_toward(Vector2.ZERO, 260.0 * delta)
-	if is_moving and _aim_facing_timer <= 0.0:
-		facing_direction = _dominant_direction(velocity)
+	if is_moving:
+		move_sector = sector8(_real_velocity)
+		if _aim_facing_timer <= 0.0:
+			facing_direction = facing_with_hysteresis(
+				facing_direction, _real_velocity)
+	# Arm swing phase advances with ground speed; amplitude eases
+	# in while walking and settles to rest at idle.
+	if is_moving:
+		_arm_phase += _real_velocity.length() * delta * 0.055
+	_swing_amp = move_toward(_swing_amp, 1.0 if is_moving else 0.0,
+		delta * 5.0)
+	# Diagonal lean: tilt toward the diagonal travel direction.
+	var target_lean := 0.0
+	if is_moving and "_" in move_sector:
+		target_lean = signf(_real_velocity.x) * 0.07
+	_lean = lerpf(_lean, target_lean, minf(delta * 10.0, 1.0))
+	sprite.rotation = _lean
+	# Aim tracking: gun arm follows the mouse (or pinned aim point);
+	# while frozen (puzzle panel) the gun lowers to the facing side.
+	if input_frozen:
+		_aim_dir = _aim_dir.slerp(_facing_vector(), minf(delta * 6.0, 1.0)).normalized()
+	else:
+		var aim_point := _aim_override if _has_aim_override \
+			else get_global_mouse_position()
+		aim_point_current = aim_point
+		var to_aim := aim_point - gun_hand_global()
+		if to_aim.length() > 6.0:
+			_aim_dir = to_aim.normalized()
+	if _overlay != null:
+		# Behind the body when facing up/back, in front otherwise.
+		_overlay.z_index = -1 if facing_direction == "up" else 1
+		_overlay.queue_redraw()
 	var anim := ("walk_" if is_moving else "idle_") + facing_direction
 	if sprite.animation != anim:
 		sprite.play(anim)
@@ -241,7 +451,10 @@ func _update_animation(delta: float) -> void:
 func on_laser_fired(dir: Vector2) -> void:
 	_recoil = -dir.normalized() * 3.2
 	_aim_facing_timer = 0.28
-	facing_direction = _dominant_direction(dir)
+	_aim_dir = dir.normalized()
+	facing_direction = facing_with_hysteresis(facing_direction, dir)
+	if _overlay != null:
+		_overlay.queue_redraw()
 
 
 ## CombatSystem hook: hit flash/flinch.
