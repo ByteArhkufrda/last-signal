@@ -1763,11 +1763,11 @@ func _test_beat_room() -> void:
 	# The finale: lights dim, the camera shakes, the message is typed out.
 	finale.step(finale.DIM_TIME * 0.5)
 	assert_true(is_equal_approx(finale.dim_alpha, finale.DIM_ALPHA * 0.5) and finale.visible, "the lights go down gradually")
-	assert_true(finale.shake_offset != Vector2.ZERO and player.camera.offset == cam_base + finale.shake_offset, "the camera shakes")
+	assert_true(finale.shake_offset == Vector2.ZERO and player.camera.offset == cam_base, "the camera is still while the lights go down")
 	var message: Label = finale.get_node("Message")
 	assert_eq([finale.typed_count, message.visible], [0, false], "no letter is typed while the lights are still going down")
 	finale.step(finale.DIM_TIME * 0.5 + finale.TYPE_DELAY + 0.01)
-	assert_eq([finale.phase == finale.PHASE_TYPE, finale.dim_alpha], [true, finale.DIM_ALPHA], "then the message starts, in the dark")
+	assert_eq([finale.phase == finale.PHASE_TYPE, finale.dim_alpha, finale.shake_offset != Vector2.ZERO and player.camera.offset == cam_base + finale.shake_offset], [true, finale.DIM_ALPHA, true], "then the message starts, in the dark, and the camera has begun to shake")
 	finale.step(finale.TYPE_INTERVAL * 5.0 + 0.005)
 	assert_eq([finale.typed_count, message.visible_characters, message.visible, message.text], [5, 5, true, BEAT_FINAL_MESSAGE], "the message is typed letter by letter")
 	assert_eq(message.text_direction, Control.TEXT_DIRECTION_RTL, "the message label is explicit RTL")

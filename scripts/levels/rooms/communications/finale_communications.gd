@@ -22,19 +22,25 @@ extends CanvasLayer
 ## message appears, one letter every TYPE_INTERVAL) -> HOLD -> LIGHTS (back
 ## up) -> DONE.
 ##
-## Sound (AudioManager names only, patch 4): START_SOUND when the finale
-## starts (the lights go down), SHAKE_SOUND once, SHAKE_SOUND_DELAY seconds
-## later (the screen starts to shake; the delay keeps it off the start's
-## frame), and END_SOUND when the lights come back (not at the very end: the
-## third gate opens with its own hydraulic sound at that moment). Each plays
-## once per run. The tree is paused meanwhile; the AudioManager runs in
+## The finale starts when the popup closes after the third heartbeat round,
+## that is right after the last task is solved (not when the console is
+## opened). The lights go down in silence. The screen starts to shake only
+## when they are all the way down (SHAKE_START seconds after the start), and
+## that is the one heavy moment.
+##
+## Sound (AudioManager names only, patches 4 and 5): nothing at the start;
+## JOLT_SOUND at the moment the shake begins, SHAKE_SOUND once, SHAKE_SOUND_DELAY
+## seconds after that (the delay keeps the two off the same frame), and
+## END_SOUND when the lights come back (not at the very end: the third gate
+## opens with its own hydraulic sound at that moment). Each plays once per
+## run. The tree is paused meanwhile; the AudioManager runs in
 ## PROCESS_MODE_ALWAYS.
 
 signal finished
 
 const LAYER_NUMBER := 20
 ## Sounds (AudioManager names).
-const START_SOUND := "sting"
+const JOLT_SOUND := "sting"
 const SHAKE_SOUND := "zap"
 const END_SOUND := "sting"
 const SHAKE_SOUND_DELAY := 0.25
@@ -47,7 +53,10 @@ const TYPE_DELAY := 0.5
 const TYPE_INTERVAL := 0.07
 const HOLD_TIME := 2.2
 const LIGHTS_TIME := 1.0
-## The camera shakes from the start for SHAKE_TIME seconds, fading out.
+## The camera is still while the lights go down; it shakes from SHAKE_START
+## seconds after the start (the lights are fully down then) for SHAKE_TIME
+## seconds, fading out.
+const SHAKE_START := 1.2
 const SHAKE_TIME := 3.0
 const SHAKE_AMPLITUDE := 3.0
 const SHAKE_SEED := 5
@@ -71,7 +80,8 @@ var typed_count: int = 0
 var dim_alpha: float = 0.0
 var shake_offset: Vector2 = Vector2.ZERO
 
-var _shake_sound_pending: bool = false
+var _shake_started: bool = false
+var _zap_played: bool = false
 var _t: float = 0.0
 var _total_time: float = 0.0
 var _was_paused: bool = false
@@ -111,8 +121,8 @@ func start(camera: Camera2D = null) -> bool:
 	tree.paused = true
 	_apply()
 	visible = true
-	_shake_sound_pending = true
-	_play_sound(START_SOUND)
+	_shake_started = false
+	_zap_played = false
 	return true
 
 
@@ -122,8 +132,12 @@ func step(delta: float) -> void:
 		return
 	_t += delta
 	_total_time += delta
-	if _shake_sound_pending and _total_time >= SHAKE_SOUND_DELAY:
-		_shake_sound_pending = false
+	var shake_time: float = _total_time - SHAKE_START
+	if shake_time >= 0.0 and not _shake_started:
+		_shake_started = true
+		_play_sound(JOLT_SOUND)
+	if _shake_started and not _zap_played and shake_time >= SHAKE_SOUND_DELAY:
+		_zap_played = true
 		_play_sound(SHAKE_SOUND)
 	match phase:
 		PHASE_DIM:
@@ -146,7 +160,9 @@ func step(delta: float) -> void:
 			if _t >= LIGHTS_TIME:
 				_finish()
 				return
-	var strength: float = clampf(1.0 - _total_time / SHAKE_TIME, 0.0, 1.0)
+	var strength: float = 0.0
+	if shake_time >= 0.0:
+		strength = clampf(1.0 - shake_time / SHAKE_TIME, 0.0, 1.0)
 	shake_offset = Vector2(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0)) * SHAKE_AMPLITUDE * strength
 	_apply()
 
@@ -161,7 +177,6 @@ func _process(delta: float) -> void:
 
 func _finish() -> void:
 	running = false
-	_shake_sound_pending = false
 	phase = PHASE_DONE
 	dim_alpha = 0.0
 	shake_offset = Vector2.ZERO

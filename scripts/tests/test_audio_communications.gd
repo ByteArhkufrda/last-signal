@@ -6,9 +6,10 @@ extends SceneTree
 ## event asks for.
 ## - ring turn -> click; beat tap -> blip; gate opens -> hydraulic;
 ## - puzzle solved -> chime (the wiring's own); AI broken-off message -> glitch.
-## Finale (patch 4): the finale starts with sting, the shake plays zap once, the
-## lights coming back play sting; the core's shutdown plays sting (and no
-## chime with it); each once. No sound without an AudioManager.
+## Finale (patches 4 and 5): the finale starts in silence (the lights go down);
+## when the shake begins it plays sting, then zap once; the lights coming back
+## play sting; the core's shutdown plays sting (and no chime with it); each
+## once. No sound without an AudioManager.
 ## Run: godot --headless --path . --script res://scripts/tests/test_audio_communications.gd
 ## Exit 0 = all checks pass.
 
@@ -26,7 +27,7 @@ const ROOM_SCENE: PackedScene = preload("res://scenes/levels/rooms/communication
 ## The sound names the room asks for; the real AudioManager must know each.
 const SOUNDS := {"turn": "click", "tap": "blip", "gate": "hydraulic", "solved": "chime", "glitch": "glitch"}
 ## The finale's sounds (all existing AudioManager names).
-const FINALE_SOUNDS := {"start": "sting", "shake": "zap", "end": "sting", "shutdown": "sting"}
+const FINALE_SOUNDS := {"jolt": "sting", "shake": "zap", "end": "sting", "shutdown": "sting"}
 const RECORDER_SOURCE := "extends Node\nvar played: Array = []\nfunc play(sound_name: String) -> void:\n\tplayed.append(sound_name)\n"
 
 var _passed := 0
@@ -207,12 +208,18 @@ func _run() -> void:
 	await process_frame
 	var started: bool = finale.start()
 	var started_again: bool = finale.start()
-	assert_eq([started, started_again, recorder2.played], [true, false, ["sting"]], "the finale starts with one sting; starting it again while it runs is silent")
+	assert_eq([started, started_again, recorder2.played], [true, false, []], "the finale starts in silence; starting it again while it runs is silent too")
+	var snapshots: Array = []
+	finale.step(0.5)
+	finale.step(0.69)
+	snapshots.append(recorder2.played.duplicate())
+	finale.step(0.02)
+	snapshots.append(recorder2.played.duplicate())
 	finale.step(0.1)
-	var before_shake: Array = recorder2.played.duplicate()
+	snapshots.append(recorder2.played.duplicate())
 	finale.step(0.2)
-	finale.step(0.1)
-	assert_eq([before_shake, recorder2.played], [["sting"], ["sting", "zap"]], "the shake plays zap once, a moment after the start")
+	snapshots.append(recorder2.played.duplicate())
+	assert_eq(snapshots, [[], ["sting"], ["sting"], ["sting", "zap"]], "the lights go down in silence; the shake begins with a sting and a zap follows once")
 	var guard := 0
 	while finale.phase != finale.PHASE_LIGHTS and guard < 4000:
 		finale.step(0.05)
@@ -281,7 +288,7 @@ func _run() -> void:
 	await process_frame
 	# Source check: the finale's and the shutdown's sound names are constants at the top of their files.
 	var finale_on_top: Array = []
-	for pair in [[FINALE_PATH, "const START_SOUND"], [FINALE_PATH, "const SHAKE_SOUND"], [FINALE_PATH, "const END_SOUND"], [ROOM_PATH, "const SHUTDOWN_SOUND"]]:
+	for pair in [[FINALE_PATH, "const JOLT_SOUND"], [FINALE_PATH, "const SHAKE_SOUND"], [FINALE_PATH, "const END_SOUND"], [ROOM_PATH, "const SHUTDOWN_SOUND"]]:
 		var finale_src: String = FileAccess.get_file_as_string(pair[0])
 		var finale_at: int = finale_src.find(pair[1])
 		finale_on_top.append(finale_at >= 0 and finale_at < finale_src.find("\nfunc "))
