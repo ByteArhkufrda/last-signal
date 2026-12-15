@@ -185,6 +185,7 @@ func _run() -> void:
 	await _guarded(_test_task_looks, "_test_task_looks", 15)
 	await _guarded(_test_ai_parts_dark, "_test_ai_parts_dark", 3)
 	await _guarded(_test_gate_doors, "_test_gate_doors", 11)
+	await _guarded(_test_pipes_popup_ui, "_test_pipes_popup_ui", 8)
 	print("test_rooms_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -1152,14 +1153,41 @@ func _pipes_accept(pipes: Control) -> void:
 
 
 
+## The hand-made solved layout of the pipe grid (a trunk along row 1 and a T at
+## its end feeding the three valves); with `broken` the trunk piece at (2, 1)
+## is one quarter turn from right, so the liquid stops after (1, 1).
+func _pipes_hand_layout(pipes: Control, broken: bool) -> void:
+	for i in pipes.COLS * pipes.ROWS:
+		pipes.set_piece(i, 0, 0)
+	for c in pipes.COLS:
+		pipes.set_piece(pipes.cell_index(c, 1), 0, 1)
+	pipes.set_piece(pipes.cell_index(4, 1), 2, 3)
+	pipes.set_piece(pipes.cell_index(4, 0), 1, 1)
+	pipes.set_piece(pipes.cell_index(4, 2), 2, 1)
+	pipes.set_piece(pipes.cell_index(4, 3), 1, 0)
+	if broken:
+		pipes.set_piece(pipes.cell_index(2, 1), 0, 0)
+
+
+## How many cells the liquid fills.
+func _pipes_wet(pipes: Control) -> int:
+	var n := 0
+	for flag in pipes.fill_cells():
+		if flag:
+			n += 1
+	return n
+
+
 func _test_pipes_grid() -> void:
 	var pipes: Control = (load(PIPES_SCRIPT_PATH) as GDScript).new()
 	root.add_child(pipes)
 	pipes.size = Vector2(416, 180)
 	var done_count := [0]
-	var heat_count := [0]
+	var warn_count := [0]
+	var turn_count := [0]
 	pipes.completed.connect(func(): done_count[0] += 1)
-	pipes.overheated.connect(func(): heat_count[0] += 1)
+	pipes.warned.connect(func(_cell): warn_count[0] += 1)
+	pipes.interfered.connect(func(_cell): turn_count[0] += 1)
 	var cols: int = pipes.COLS
 
 	# Pieces: turning a mask clockwise, and which kind fits which openings.
@@ -1254,41 +1282,78 @@ func _test_pipes_grid() -> void:
 	pipes.build(7)
 	assert_eq([pipes.rots, pipes.tree_masks], [first_rots, first_masks], "the same seed gives the same grid")
 
-	# Core temperature: rises while open, overheats into a reshuffle with a
-	# message, stops when closed or solved, and starts cold on reset.
+	# The AI's interference (patch 6): nothing during the grace, then one warning
+	# (the piece blinks, the status line says so), one quarter turn of a piece the
+	# liquid has reached so that the liquid retreats, the next one AI_INTERVAL
+	# later. It never completes the path, picks pieces next to the liquid when
+	# none on it would hurt, and its clock stops when the popup is closed.
+	var pick_rng := RandomNumberGenerator.new()
+	pick_rng.seed = 3
 	pipes.reset(5)
-	assert_eq([pipes.temperature, pipes.active, pipes.cursor, pipes.locked], [0.0, true, Vector2i(0, 1), false], "reset gives a cold core, an open session and the cursor on the source row")
-	pipes.step(10.0)
-	assert_true(is_equal_approx(pipes.temperature, 10.0 * pipes.TEMP_RISE_PER_SECOND), "the core heats TEMP_RISE_PER_SECOND each second")
-	var before_rots: Array = pipes.rots.duplicate()
-	pipes.step(100.0)
-	assert_eq([heat_count[0], pipes.temperature], [1, 0.0], "a full bar overheats once and cools the core")
-	assert_true(pipes.rots != before_rots and not pipes.is_solved(), "overheating reshuffles the grid")
-	var message_label: Label = pipes.get_node("MessageLabel")
-	assert_eq([pipes.message_left, message_label.visible, message_label.text], [pipes.OVERHEAT_MESSAGE_TIME, true, pipes.OVERHEAT_MESSAGE], "overheating shows the message")
-	pipes.step(pipes.OVERHEAT_MESSAGE_TIME + 0.1)
-	assert_eq([message_label.visible, pipes.message_left], [false, 0.0], "the message goes away by itself")
-	# build() never demands a change (same seed, same grid), the overheat
-	# reshuffle always does: 30 reshuffles, each differs from the grid before.
-	var shuffle_rng := RandomNumberGenerator.new()
-	shuffle_rng.seed = 3
-	var always_differs := true
-	for n in 30:
-		var previous: Array = pipes.rots.duplicate()
-		pipes.scramble_rotations(shuffle_rng, true)
-		if pipes.rots == previous or pipes.is_solved():
-			always_differs = false
-	assert_true(always_differs, "every overheat reshuffle differs from the grid before and is not solved")
-	var warm: float = pipes.temperature
+	assert_eq([pipes.active, pipes.cursor, pipes.locked, pipes.warn_cell, pipes.ai_left], [true, Vector2i(0, 1), false, -1, pipes.AI_FIRST_DELAY + pipes.AI_WARN_TIME], "reset gives an open session, the cursor on the source row and the AI's clock at its grace")
+	_pipes_hand_layout(pipes, true)
+	pipes.begin_session()
+	var status_label: Label = pipes.get_node("StatusLabel")
+	pipes.step(pipes.AI_FIRST_DELAY - 0.1)
+	var quiet: Array = [pipes.warn_cell, warn_count[0], turn_count[0]]
+	pipes.step(0.2)
+	assert_eq([quiet, pipes.warn_cell >= 0, warn_count[0], turn_count[0]], [[-1, 0, 0], true, 1, 0], "no warning during the grace; the first warning comes right after it and nothing turns yet")
+	var ai_target: int = pipes.warn_cell
+	assert_eq([pipes.fill_cells()[ai_target], status_label.text], [true, pipes.AI_WARN_TEXT], "the AI warns about a piece the liquid has reached, and the status line says so")
+	var wet_before: int = _pipes_wet(pipes)
+	var target_turns: int = pipes.rots[ai_target]
+	pipes.step(pipes.AI_WARN_TIME)
+	assert_eq([turn_count[0], pipes.rots[ai_target], pipes.warn_cell, _pipes_wet(pipes) < wet_before, pipes.message_left], [1, posmod(target_turns + 1, 4), -1, true, pipes.AI_MESSAGE_TIME], "after the warning the AI turns that piece a quarter turn and the liquid retreats")
+	var after_turn_text: String = status_label.text
+	pipes.step(pipes.AI_MESSAGE_TIME + 0.1)
+	assert_eq([after_turn_text, status_label.text], [pipes.AI_TURN_TEXT, pipes.STATUS_TEXT % pipes.fa_digits(pipes.valves_filled())], "the status line tells that the AI turned a pipe, then shows the fed valves again")
+	pipes.step(pipes.AI_INTERVAL - pipes.AI_WARN_TIME - (pipes.AI_MESSAGE_TIME + 0.1) - 0.1)
+	var before_next: int = pipes.warn_cell
+	pipes.step(0.2)
+	assert_eq([before_next, pipes.warn_cell >= 0, warn_count[0]], [-1, true, 2], "the next warning comes AI_INTERVAL seconds after the turn")
+	# Never completes the path: a turn that would solve the grid is skipped.
+	_pipes_hand_layout(pipes, true)
+	var key_turn_cell: int = pipes.cell_index(2, 1)
+	var turns_before: int = turn_count[0]
+	var picks_ok := true
+	for n in 40:
+		if pipes.pick_ai_target(pick_rng) == key_turn_cell:
+			picks_ok = false
+	pipes.warn_cell = key_turn_cell
+	pipes.ai_left = 0.01
+	pipes.step(0.02)
+	assert_eq([turn_count[0] - turns_before, pipes.is_solved(), pipes.locked, pipes.warn_cell, pipes.ai_left, picks_ok], [0, false, false, -1, pipes.AI_INTERVAL, true], "the AI never picks, and never makes, a turn that would complete the path")
+	# No piece on the liquid hurts: it picks one next to the liquid (or next to the source when dry).
+	for i in cols * 4:
+		pipes.set_piece(i, 0, 0)
+	pipes.set_piece(pipes.cell_index(0, 1), 2, 2)
+	pipes.set_piece(pipes.cell_index(0, 2), 0, 1)
+	var neighbours: Array = [pipes.cell_index(0, 0), pipes.cell_index(1, 1), pipes.cell_index(0, 2)]
+	var next_ok: bool = _pipes_wet(pipes) == 1
+	for n in 40:
+		if not neighbours.has(pipes.pick_ai_target(pick_rng)):
+			next_ok = false
+	pipes.set_piece(pipes.cell_index(0, 1), 0, 0)
+	var dry_ok: bool = _pipes_wet(pipes) == 0
+	var dry_choices: Array = neighbours + [pipes.cell_index(0, 1)]
+	for n in 40:
+		if not dry_choices.has(pipes.pick_ai_target(pick_rng)):
+			dry_ok = false
+	assert_true(next_ok and dry_ok, "with no piece on the liquid to hurt, the AI picks one next to the liquid, or next to the source while it is dry")
+	# A closed popup and a solved grid freeze the AI's clock.
+	pipes.begin_session()
+	var frozen_before: Array = [pipes.ai_left, pipes.warn_cell, turn_count[0]]
 	pipes.active = false
 	pipes.step(100.0)
-	assert_eq([pipes.temperature, heat_count[0]], [warm, 1], "a closed popup does not heat the core")
 	pipes.active = true
 	pipes.locked = true
 	pipes.step(100.0)
-	assert_eq([pipes.temperature, heat_count[0]], [warm, 1], "a solved grid does not heat the core")
+	assert_eq([pipes.ai_left, pipes.warn_cell, turn_count[0]], frozen_before, "a closed popup and a solved grid do not move the AI's clock")
+	# Opening again starts the clock over, with the grace.
+	pipes.locked = false
+	pipes.step(4.0)
 	pipes.reset(6)
-	assert_eq(pipes.temperature, 0.0, "reset cools the core")
+	assert_eq([pipes.ai_left, pipes.warn_cell, pipes.message_left, pipes.cursor], [pipes.AI_FIRST_DELAY + pipes.AI_WARN_TIME, -1, 0.0, Vector2i(0, 1)], "a new session starts the AI's clock over with the grace, with no warning or message left")
 
 	# Keyboard: the cursor moves (clamped), Space / Enter (ui_accept) turns.
 	for i in 7:
@@ -1322,14 +1387,14 @@ func _test_pipes_grid() -> void:
 	for l in labels:
 		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
 			rtl += 1
-	assert_eq([labels.size(), rtl], [3, 3], "the pipe grid's labels are explicit RTL")
+	assert_eq([labels.size(), rtl], [2, 2], "the pipe grid's two labels (status and hint) are explicit RTL")
 	var src: String = FileAccess.get_file_as_string(PIPES_SCRIPT_PATH)
 	var first_func: int = src.find("\nfunc ")
 	var on_top: Array = []
-	for const_name in ["const TEMP_RISE_PER_SECOND", "const TEMP_MAX", "const OVERHEAT_MESSAGE"]:
+	for const_name in ["const AI_FIRST_DELAY", "const AI_INTERVAL", "const AI_WARN_TIME"]:
 		var at: int = src.find(const_name)
 		on_top.append(at >= 0 and at < first_func)
-	assert_eq(on_top, [true, true, true], "temperature constants are at the top of the file")
+	assert_eq(on_top, [true, true, true], "the AI timing constants are at the top of the file")
 	var class_names := 0
 	for script_path in NEW_SCRIPTS:
 		if _declares_class_name(script_path):
@@ -1410,18 +1475,18 @@ func _test_pipes_room() -> void:
 	for l in popup_labels:
 		if (l as Label).text_direction == Control.TEXT_DIRECTION_RTL:
 			popup_rtl += 1
-	assert_eq([popup_labels.size(), popup_rtl], [6, 6], "every label of the open puzzle is explicit RTL")
+	assert_eq([popup_labels.size(), popup_rtl], [5, 5], "every label of the open puzzle is explicit RTL")
 	var grid: Control = coolant.pipes
 	assert_eq(grid.get_parent(), popup.content, "the pipe grid lives inside the popup content")
-	assert_eq([grid.active, grid.is_solved(), grid.temperature], [true, false, 0.0], "the grid starts active, unsolved and cold")
+	assert_eq([grid.active, grid.is_solved(), grid.ai_left], [true, false, grid.AI_FIRST_DELAY + grid.AI_WARN_TIME], "the grid starts active, unsolved and with the AI's grace running")
 
-	# Closing without solving: nothing opens, the core is cold again next time.
+	# Closing without solving: nothing opens, the AI's clock starts over next time.
 	grid.step(10.0)
 	popup.close()
-	assert_eq([popup.is_open, grid.active, paused], [false, false, false], "closing stops the heating and unfreezes the game")
+	assert_eq([popup.is_open, grid.active, paused], [false, false, false], "closing stops the AI's clock and unfreezes the game")
 	assert_eq([gate2.is_open, play.mission.puzzles_solved, coolant.is_solved, coolant._fresh_needed], [false, 1, false, true], "an unsolved close opens nothing and asks for a fresh puzzle")
 	coolant.interact()
-	assert_eq([popup.is_open, grid.temperature, coolant._fresh_needed], [true, 0.0, false], "opening again gives a new puzzle and a cold core")
+	assert_eq([popup.is_open, grid.ai_left, coolant._fresh_needed], [true, grid.AI_FIRST_DELAY + grid.AI_WARN_TIME, false], "opening again gives a new puzzle and starts the AI's clock over with the grace")
 
 	# Solve it with the keys' own path: cursor + ui_accept.
 	var solution: Array = grid.solution_moves()
@@ -3231,4 +3296,52 @@ func _test_gate_doors() -> void:
 	assert_eq([second_ready, third_ready, gate3.get_state()], [1, 1, 2], "the second door is ready with the chip, the third once both panels are solved, solved with the console")
 	var gate_src: String = FileAccess.get_file_as_string("res://scripts/levels/rooms/communications/gate_communications.gd")
 	assert_eq([gate_src.contains("Polygon2D"), gate_src.contains("BAR_COLOR"), gate_src.contains("res://assets"), gate_src.contains("tween_property(self, \"open_progress\""), gate_src.contains("\"hydraulic\"")], [false, false, false, true, true], "no red bar and no picture; the door is drawn back by a tween and still opens with the hydraulic sound")
+	await _free_play(play)
+
+## ---- Patch 6: the coolant popup's look and the AI's clock --------------------
+## One title bar with the stage number, a status line, a hint line, fonts of 12
+## or more, a frame within 80% of the viewport, everything inside the content
+## area; the AI's clock runs only while the popup is open and starts over with
+## the grace each time it opens. Eight checks, always.
+func _test_pipes_popup_ui() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var player: CharacterBody2D = play.player
+	var coolant: Node2D = room.get_node_or_null("CoolantPanel")
+	var all_there: bool = coolant != null
+	assert_true(all_there, "the room has its coolant panel")
+	if not all_there:
+		await _free_play(play)
+		return
+	player.inventory[coolant.REQUIRED_ITEM] = 1
+	coolant.interact()
+	var popup: CanvasLayer = coolant.popup
+	var grid: Control = coolant.pipes
+	var status_label: Label = grid.get_node("StatusLabel")
+	var hint_label: Label = grid.get_node("HintLabel")
+	assert_eq([coolant.POPUP_TITLE.contains("۲/۳"), popup.current_title, status_label.text != "", hint_label.text], [true, coolant.POPUP_TITLE, true, grid.HINT_TEXT], "the title bar carries the stage number (2/3), with a status line and one hint line under it")
+	var small_fonts := 0
+	for label in popup.find_children("*", "Label", true, false):
+		if (label as Label).get_theme_font_size("font_size") < 12:
+			small_fonts += 1
+	assert_eq(small_fonts, 0, "no label of the popup or the pipe grid has a font smaller than 12")
+	var view := Vector2(float(ProjectSettings.get_setting("display/window/size/viewport_width", 640)), float(ProjectSettings.get_setting("display/window/size/viewport_height", 360)))
+	assert_true(popup.FRAME_SIZE.x <= view.x * 0.8 and popup.FRAME_SIZE.y <= view.y * 0.8, "the popup frame is at most 80% of the viewport")
+	var content: Vector2 = popup.FRAME_SIZE - Vector2(popup.CONTENT_MARGIN.x + popup.CONTENT_MARGIN.z, popup.CONTENT_MARGIN.y + popup.CONTENT_MARGIN.w)
+	var left_edge: float = grid.GRID_ORIGIN.x - grid.STUB_LENGTH - grid.END_RADIUS
+	var right_edge: float = grid.GRID_ORIGIN.x + float(grid.COLS) * grid.CELL + grid.STUB_LENGTH + grid.END_RADIUS
+	var bottom_edge: float = grid.GRID_ORIGIN.y + float(grid.ROWS) * grid.CELL
+	assert_true(left_edge >= 0.0 and right_edge <= content.x and grid.GRID_ORIGIN.y >= grid.STATUS_HEIGHT and bottom_edge <= content.y - grid.HINT_HEIGHT, "the grid, the source and the valves sit between the status line and the hint line, inside the content area")
+	var running_from: float = grid.ai_left
+	for i in 3:
+		await process_frame
+	assert_true(grid.ai_left < running_from, "the AI's clock runs while the popup is open")
+	popup.close()
+	var frozen_at: float = grid.ai_left
+	for i in 3:
+		await process_frame
+	assert_eq(grid.ai_left, frozen_at, "the AI's clock stands still while the popup is closed")
+	coolant.interact()
+	assert_eq([popup.is_open, grid.ai_left, grid.warn_cell], [true, grid.AI_FIRST_DELAY + grid.AI_WARN_TIME, -1], "opening the popup again starts the AI's clock over with the grace")
+	popup.close()
 	await _free_play(play)

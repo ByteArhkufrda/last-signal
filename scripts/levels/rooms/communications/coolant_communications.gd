@@ -18,8 +18,9 @@ extends Node2D
 ## signal with `message` for the wiring's HUD message. Without a HUD (the
 ## standalone launcher) the message also shows in a bubble above the panel.
 ##
-## Closing the popup without solving gives a fresh puzzle and a cold core
-## next time (the popup base's progress_reset); solving is final.
+## Closing the popup without solving gives a fresh puzzle next time (the popup
+## base's progress_reset); the AI's clock starts again with its grace each time
+## the popup opens (pipes_communications.gd); solving is final.
 
 ## Look and states (patch 2): the object is drawn by its child "Look"
 ## (look_communications.gd, KIND_COOLANT: a pipe with a valve) and shows one of three states from
@@ -34,7 +35,7 @@ signal denied
 const POPUP_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/popup_communications.tscn")
 const PIPES_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/pipes_communications.gd")
 const REQUIRED_ITEM := "coolant_chip"
-const POPUP_TITLE := "مدار خنک‌کننده‌ی هسته"
+const POPUP_TITLE := "مدار خنک‌کننده‌ی هسته (۲/۳)"
 const DENIED_TEXT := "تراشه‌ی تنظیم‌کننده لازم است"
 const DONE_TEXT := "مدار خنک‌کننده فعال است"
 const GLITCH_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/glitch_communications.gd")

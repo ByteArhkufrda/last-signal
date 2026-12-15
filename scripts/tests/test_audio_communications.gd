@@ -10,6 +10,8 @@ extends SceneTree
 ## when the shake begins it plays sting, then zap once; the lights coming back
 ## play sting; the core's shutdown plays sting (and no chime with it); each
 ## once. No sound without an AudioManager.
+## Coolant puzzle (patch 6): the AI's warning plays glitch, its turn plays zap,
+## each once; a skipped turn, a closed popup and a solved grid are silent.
 ## Run: godot --headless --path . --script res://scripts/tests/test_audio_communications.gd
 ## Exit 0 = all checks pass.
 
@@ -23,6 +25,7 @@ const GATE_PATH := "res://scripts/levels/rooms/communications/gate_communication
 const FINALE_PATH := "res://scripts/levels/rooms/communications/finale_communications.gd"
 const ROOM_PATH := "res://scripts/levels/rooms/communications/communications.gd"
 const MODULE_DIR := "res://scripts/levels/rooms/communications/"
+const PIPES_PATH := "res://scripts/levels/rooms/communications/pipes_communications.gd"
 const ROOM_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/communications.tscn")
 ## The sound names the room asks for; the real AudioManager must know each.
 const SOUNDS := {"turn": "click", "tap": "blip", "gate": "hydraulic", "solved": "chime", "glitch": "glitch"}
@@ -92,6 +95,66 @@ func _module_sound_names() -> Array:
 					names.append(literal)
 	names.sort()
 	return names
+
+
+## The pipe grid's hand-made layout: a trunk along row 1 and a T feeding the
+## three valves; with `broken` the piece at (2, 1) is one quarter turn from right.
+func _pipes_layout(pipes: Control, broken: bool) -> void:
+	for i in pipes.COLS * pipes.ROWS:
+		pipes.set_piece(i, 0, 0)
+	for c in pipes.COLS:
+		pipes.set_piece(pipes.cell_index(c, 1), 0, 1)
+	pipes.set_piece(pipes.cell_index(4, 1), 2, 3)
+	pipes.set_piece(pipes.cell_index(4, 0), 1, 1)
+	pipes.set_piece(pipes.cell_index(4, 2), 2, 1)
+	pipes.set_piece(pipes.cell_index(4, 3), 1, 0)
+	if broken:
+		pipes.set_piece(pipes.cell_index(2, 1), 0, 0)
+
+
+## The AI's warning and turn in the pipe grid, and what they sound like. Five
+## checks, always.
+func _test_pipes_ai_sounds() -> void:
+	var recorder3: Node = _make_recorder()
+	var pipes: Control = (load(PIPES_PATH) as GDScript).new()
+	root.add_child(pipes)
+	pipes.size = Vector2(416, 180)
+	await process_frame
+	pipes.set_process(false)
+	var turns := [0]
+	pipes.interfered.connect(func(_cell): turns[0] += 1)
+	_pipes_layout(pipes, true)
+	pipes.begin_session()
+	pipes.step(pipes.AI_FIRST_DELAY + 0.1)
+	assert_eq(recorder3.played, [pipes.AI_WARN_SOUND], "the AI's warning plays one glitch, after the grace")
+	pipes.step(0.3)
+	pipes.step(pipes.AI_WARN_TIME)
+	assert_eq([recorder3.played, turns[0]], [[pipes.AI_WARN_SOUND, pipes.AI_TURN_SOUND], 1], "its turn plays one zap, once")
+	recorder3.played.clear()
+	_pipes_layout(pipes, true)
+	pipes.warn_cell = pipes.cell_index(2, 1)
+	pipes.ai_left = 0.01
+	pipes.step(0.02)
+	assert_eq([recorder3.played, turns[0]], [[], 1], "a turn that would complete the path is skipped, silently")
+	pipes.begin_session()
+	pipes.active = false
+	pipes.step(100.0)
+	pipes.active = true
+	pipes.locked = true
+	pipes.step(100.0)
+	assert_eq([recorder3.played, turns[0]], [[], 1], "a closed popup and a solved grid are silent")
+	recorder3.queue_free()
+	await process_frame
+	pipes.locked = false
+	_pipes_layout(pipes, true)
+	pipes.begin_session()
+	var tries := 0
+	while turns[0] < 2 and tries < 100:
+		pipes.step(0.5)
+		tries += 1
+	assert_eq([get_nodes_in_group("audio").size(), turns[0]], [0, 2], "without an AudioManager the AI still turns a pipe and nothing fails")
+	pipes.queue_free()
+	await process_frame
 
 
 func _run() -> void:
@@ -300,5 +363,10 @@ func _run() -> void:
 		var at: int = src.find(pair[1])
 		on_top.append(at >= 0 and at < src.find("\nfunc "))
 	assert_eq(on_top, [true, true, true, true], "the ring, tap, gate and glitch sound names are constants at the top of their files")
+	var pipes_before: int = _passed + _failed
+	await _test_pipes_ai_sounds()
+	var pipes_ran: int = _passed + _failed - pipes_before
+	if pipes_ran != 5:
+		_check(false, "_test_pipes_ai_sounds ran all its checks", "ran %d, expected 5" % pipes_ran)
 	print("test_audio_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
