@@ -12,6 +12,9 @@ extends SceneTree
 ## once. No sound without an AudioManager.
 ## Coolant puzzle (patch 6): the AI's warning plays glitch, its turn plays zap,
 ## each once; a skipped turn, a closed popup and a solved grid are silent.
+## Core console (patch 7): the AI's warning before it cuts the guide plays one
+## glitch (from round two on); cutting the guide, a closed popup and round one
+## are silent.
 ## Run: godot --headless --path . --script res://scripts/tests/test_audio_communications.gd
 ## Exit 0 = all checks pass.
 
@@ -26,6 +29,7 @@ const FINALE_PATH := "res://scripts/levels/rooms/communications/finale_communica
 const ROOM_PATH := "res://scripts/levels/rooms/communications/communications.gd"
 const MODULE_DIR := "res://scripts/levels/rooms/communications/"
 const PIPES_PATH := "res://scripts/levels/rooms/communications/pipes_communications.gd"
+const BEAT_PATH := "res://scripts/levels/rooms/communications/beat_communications.gd"
 const ROOM_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/communications.tscn")
 ## The sound names the room asks for; the real AudioManager must know each.
 const SOUNDS := {"turn": "click", "tap": "blip", "gate": "hydraulic", "solved": "chime", "glitch": "glitch"}
@@ -154,6 +158,65 @@ func _test_pipes_ai_sounds() -> void:
 		tries += 1
 	assert_eq([get_nodes_in_group("audio").size(), turns[0]], [0, 2], "without an AudioManager the AI still turns a pipe and nothing fails")
 	pipes.queue_free()
+	await process_frame
+
+
+## Steps the heartbeat puzzle until it waits for the player.
+func _beat_to_input(beat: Control) -> void:
+	for i in 2000:
+		if beat.phase == beat.PHASE_INPUT:
+			return
+		beat.step(0.1)
+
+
+## Steps the puzzle by `seconds` in small chunks, with the player "present"
+## (the idle replay never fires).
+func _beat_wait(beat: Control, seconds: float) -> void:
+	var left: float = seconds
+	while left > 0.0:
+		var chunk: float = minf(0.25, left)
+		beat._idle = 0.0
+		beat.step(chunk)
+		left -= chunk
+
+
+## The AI's jam in the heartbeat puzzle, and what it sounds like. Five checks,
+## always.
+func _test_beat_jam_sounds() -> void:
+	var recorder4: Node = _make_recorder()
+	var beat: Control = (load(BEAT_PATH) as GDScript).new()
+	root.add_child(beat)
+	beat.size = Vector2(416, 180)
+	await process_frame
+	beat.set_process(false)
+	var hid := [0]
+	beat.guide_hidden.connect(func(): hid[0] += 1)
+	beat.reset()
+	_beat_to_input(beat)
+	_beat_wait(beat, 20.0)
+	assert_eq([recorder4.played, hid[0]], [[], 0], "round one is never jammed, so it is silent")
+	beat.reset()
+	beat.round_index = 1
+	beat.begin_session()
+	_beat_to_input(beat)
+	beat.jam_left = beat.JAM_WARN_TIME + 1.0
+	_beat_wait(beat, 1.05)
+	assert_eq([recorder4.played, beat.jam_warning], [[beat.JAM_WARN_SOUND], true], "the AI's warning plays one glitch")
+	_beat_wait(beat, beat.JAM_WARN_TIME + 0.01)
+	assert_eq([recorder4.played, beat.hidden_left > 0.0, hid[0]], [[beat.JAM_WARN_SOUND], true, 1], "cutting the guide is silent, one warning and one glitch only")
+	recorder4.played.clear()
+	beat.active = false
+	beat.step(100.0)
+	beat.active = true
+	assert_eq(recorder4.played, [], "a closed popup is silent")
+	recorder4.queue_free()
+	await process_frame
+	beat.jam_left = 100.0
+	_beat_wait(beat, beat.JAM_HIDE_TIME + 0.05)
+	beat.jam_left = beat.JAM_WARN_TIME + 0.5
+	_beat_wait(beat, 0.6 + beat.JAM_WARN_TIME + 0.05)
+	assert_eq([get_nodes_in_group("audio").size(), hid[0]], [0, 2], "without an AudioManager the AI still jams the guide and nothing fails")
+	beat.queue_free()
 	await process_frame
 
 
@@ -368,5 +431,10 @@ func _run() -> void:
 	var pipes_ran: int = _passed + _failed - pipes_before
 	if pipes_ran != 5:
 		_check(false, "_test_pipes_ai_sounds ran all its checks", "ran %d, expected 5" % pipes_ran)
+	var beat_before: int = _passed + _failed
+	await _test_beat_jam_sounds()
+	var beat_ran: int = _passed + _failed - beat_before
+	if beat_ran != 5:
+		_check(false, "_test_beat_jam_sounds ran all its checks", "ran %d, expected 5" % beat_ran)
 	print("test_audio_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)

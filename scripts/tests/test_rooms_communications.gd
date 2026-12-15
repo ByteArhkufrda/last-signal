@@ -186,6 +186,7 @@ func _run() -> void:
 	await _guarded(_test_ai_parts_dark, "_test_ai_parts_dark", 3)
 	await _guarded(_test_gate_doors, "_test_gate_doors", 11)
 	await _guarded(_test_pipes_popup_ui, "_test_pipes_popup_ui", 8)
+	await _guarded(_test_beat_ai_and_ui, "_test_beat_ai_and_ui", 13)
 	print("test_rooms_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -3343,5 +3344,136 @@ func _test_pipes_popup_ui() -> void:
 	assert_eq(grid.ai_left, frozen_at, "the AI's clock stands still while the popup is closed")
 	coolant.interact()
 	assert_eq([popup.is_open, grid.ai_left, grid.warn_cell], [true, grid.AI_FIRST_DELAY + grid.AI_WARN_TIME, -1], "opening the popup again starts the AI's clock over with the grace")
+	popup.close()
+	await _free_play(play)
+
+
+## ---- Patch 7: the core console's AI jamming, narrower windows, popup look ---
+## Steps the puzzle by `seconds` in small chunks, with the player "present":
+## the idle replay never fires.
+func _beat_wait(beat: Control, seconds: float) -> void:
+	var left: float = seconds
+	while left > 0.0:
+		var chunk: float = minf(0.25, left)
+		beat._idle = 0.0
+		beat.step(chunk)
+		left -= chunk
+
+
+## The error window narrows round by round; from round two the AI warns (the
+## core flashes, the status line says so) and then cuts the guide for a while,
+## with no failure, and its clock runs only while the popup is open; the popup
+## has the stage number in its title, a status line and a hint line, fonts of
+## 12 or more, and sits within 80% of the viewport. Thirteen checks, always.
+func _test_beat_ai_and_ui() -> void:
+	var beat: Control = (load(BEAT_SCRIPT_PATH) as GDScript).new()
+	root.add_child(beat)
+	beat.size = Vector2(416, 180)
+	var warned := [0]
+	var hid := [0]
+	var mistakes := [0]
+	beat.jam_warned.connect(func(): warned[0] += 1)
+	beat.guide_hidden.connect(func(): hid[0] += 1)
+	beat.mistake.connect(func(): mistakes[0] += 1)
+	var status_label: Label = beat.get_node("StatusLabel")
+	assert_eq([beat.ROUND_WINDOWS, beat.TIMING_WINDOW == beat.ROUND_WINDOWS[0], beat.window_of(0), beat.window_of(1), beat.window_of(2), beat.window_of(9)], [[0.35, 0.32, 0.30], true, 0.35, 0.32, 0.30, 0.30], "the error window is 0.35, 0.32 and 0.30 seconds in rounds one to three")
+	var pattern: Array = [0.0, 0.5, 1.6]
+	var late33: Array = _beat_presses(pattern, 0.0)
+	late33[2] = float(late33[2]) + 0.33
+	var late31: Array = _beat_presses(pattern, 0.0)
+	late31[2] = float(late31[2]) + 0.31
+	var by_round_33: Array = []
+	var by_round_31: Array = []
+	for r in 3:
+		by_round_33.append(beat.judge(pattern, late33, beat.window_of(r)))
+		by_round_31.append(beat.judge(pattern, late31, beat.window_of(r)))
+	assert_eq([by_round_33, by_round_31], [[true, false, false], [true, true, false]], "the same late tap passes in round one and fails in the later rounds, as the window narrows")
+	beat.reset()
+	beat.round_index = 0
+	beat.presses = [0.0, 0.5, 1.6 + 0.33]
+	var ok_round_one: bool = beat.press_ok(2)
+	beat.round_index = 1
+	beat.presses = [0.0, 0.5, 1.5 + 0.33]
+	var ok_round_two: bool = beat.press_ok(2)
+	beat.round_index = 2
+	beat.presses = [0.0, 0.45, 1.25 + 0.31]
+	assert_eq([ok_round_one, ok_round_two, beat.press_ok(2)], [true, false, false], "the live puzzle colours a tap with its own round's window")
+	# Round one is never jammed; the grace is in place after a reset.
+	beat.reset()
+	var fresh_state: Array = [beat.jam_left, beat.jam_warning, beat.hidden_left]
+	_beat_to_input(beat)
+	_beat_wait(beat, 20.0)
+	assert_eq([fresh_state, beat.jam_warning, beat.hidden_left, warned[0], beat.jam_left], [[beat.JAM_FIRST_DELAY + beat.JAM_WARN_TIME, false, 0.0], false, 0.0, 0, beat.JAM_FIRST_DELAY + beat.JAM_WARN_TIME], "a fresh puzzle starts with the grace, and round one is never jammed")
+	# Round two: the warning (core flashes, status line says so) ...
+	beat.reset()
+	beat.round_index = 1
+	beat.begin_session()
+	_beat_to_input(beat)
+	beat.jam_left = beat.JAM_WARN_TIME + 2.0
+	_beat_wait(beat, 1.9)
+	var before_warn: Array = [beat.jam_warning, warned[0]]
+	_beat_wait(beat, 0.2)
+	assert_eq([before_warn, beat.jam_warning, status_label.text, warned[0], beat.hidden_left], [[false, 0], true, beat.JAM_WARN_TEXT, 1, 0.0], "from round two the AI warns first: a status line and one warning, the guide still there")
+	# ... then the guide is cut for JAM_HIDE_TIME; nothing fails.
+	_beat_wait(beat, beat.JAM_WARN_TIME + 0.01)
+	var hidden_now: bool = beat.hidden_left > beat.JAM_HIDE_TIME - 0.1 and beat.hidden_left <= beat.JAM_HIDE_TIME
+	var next_jam_set: bool = beat.jam_left <= beat.JAM_INTERVAL and beat.jam_left > beat.JAM_INTERVAL - 0.1
+	assert_eq([beat.jam_warning, hid[0], beat.guide_visible(), status_label.text, hidden_now, next_jam_set], [false, 1, false, beat.JAM_HIDE_TEXT, true, true], "then the AI cuts the guide: the dots vanish, the status line says so, the next jam is JAM_INTERVAL away")
+	beat.jam_left = 100.0
+	_beat_wait(beat, beat.JAM_HIDE_TIME + 0.05)
+	assert_eq([beat.hidden_left, beat.guide_visible(), mistakes[0], beat.phase == beat.PHASE_INPUT, status_label.text], [0.0, true, 0, true, beat.INPUT_TEXT], "the guide comes back after JAM_HIDE_TIME, with no mistake and the same round")
+	# Finishing the round while the guide is cut brings it back; judging ignores the jam.
+	beat.jam_left = beat.JAM_WARN_TIME + 0.05
+	_beat_wait(beat, 0.2)
+	_beat_wait(beat, beat.JAM_WARN_TIME + 0.01)
+	var cut_before_play: bool = beat.hidden_left > 0.0
+	_beat_play(beat, beat.offsets_of(1))
+	assert_eq([cut_before_play, beat.phase == beat.PHASE_OK, beat.hidden_left, beat.guide_visible(), beat.jam_warning, mistakes[0]], [true, true, 0.0, true, false, 0], "a right repeat while the guide is cut still clears the round, and the guide is back")
+	# The clock runs only while the popup is open and starts over when it opens.
+	beat.reset()
+	beat.round_index = 1
+	beat.begin_session()
+	_beat_to_input(beat)
+	beat.active = false
+	var left_before: float = beat.jam_left
+	beat.step(100.0)
+	assert_eq([beat.jam_left, beat.jam_warning, beat.hidden_left], [left_before, false, 0.0], "a closed popup does not move the AI's clock")
+	beat.begin_session()
+	assert_eq([beat.jam_left, beat.jam_warning, beat.hidden_left, beat.phase == beat.PHASE_SHOW], [beat.JAM_FIRST_DELAY + beat.JAM_WARN_TIME, false, 0.0, true], "opening again starts the clock over with the grace and shows the pattern first")
+	beat.queue_free()
+	# The popup: title with the stage number, status line, hint line, fonts, frame.
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var console: Node2D = room.get_node_or_null("CoreConsole")
+	if console == null:
+		await _free_play(play)
+		return
+	room.get_node("Panel").is_solved = true
+	room.get_node("CoolantPanel").is_solved = true
+	console.interact()
+	var popup: CanvasLayer = console.popup
+	var live: Control = console.beat
+	var hint_label: Label = live.get_node("StoryLabel")
+	var live_status: Label = live.get_node("StatusLabel")
+	var hint_at_start: String = hint_label.text
+	live.story_text = "تست"
+	live._refresh_labels()
+	var hint_with_story: String = hint_label.text
+	live.story_text = ""
+	live._refresh_labels()
+	assert_eq([console.POPUP_TITLE.contains("۳/۳"), popup.current_title, hint_at_start, hint_with_story, hint_label.text, live_status.text != ""], [true, console.POPUP_TITLE, live.HINT_TEXT, "تست", live.HINT_TEXT, true], "the title bar carries the stage number (3/3); one status line, one hint line (the story line takes its place for a moment)")
+	var small_fonts := 0
+	for label in popup.find_children("*", "Label", true, false):
+		if (label as Label).get_theme_font_size("font_size") < 12:
+			small_fonts += 1
+	var view := Vector2(float(ProjectSettings.get_setting("display/window/size/viewport_width", 640)), float(ProjectSettings.get_setting("display/window/size/viewport_height", 360)))
+	assert_true(small_fonts == 0 and popup.FRAME_SIZE.x <= view.x * 0.8 and popup.FRAME_SIZE.y <= view.y * 0.8, "no label has a font smaller than 12 and the frame is at most 80% of the viewport")
+	var content: Vector2 = popup.FRAME_SIZE - Vector2(popup.CONTENT_MARGIN.x + popup.CONTENT_MARGIN.z, popup.CONTENT_MARGIN.y + popup.CONTENT_MARGIN.w)
+	var area := Rect2(Vector2.ZERO, content)
+	var halo: float = live.CORE_RADIUS + float(live.GLOW_LAYERS) * live.GLOW_STEP
+	var layout_ok: bool = area.encloses(live.ROUND_LABEL_RECT) and area.encloses(live.STATUS_LABEL_RECT) and area.encloses(live.STORY_LABEL_RECT) and area.encloses(live.ECG_RECT)
+	layout_ok = layout_ok and live.STORY_LABEL_RECT.position.y >= live.STATUS_LABEL_RECT.end.y and live.STATUS_LABEL_RECT.position.y >= live.TIMELINE_Y + live.DOT_RADIUS
+	layout_ok = layout_ok and live.CORE_CENTER.y - halo >= 0.0 and live.TIMELINE_X_FROM - 10.0 >= 0.0 and live.TIMELINE_X_TO + 10.0 <= content.x
+	assert_true(layout_ok, "the labels, the heartbeat line, the core and the timeline all sit inside the content area, the hint line under the status line")
 	popup.close()
 	await _free_play(play)

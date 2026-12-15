@@ -40,7 +40,7 @@ signal finale_started
 const POPUP_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/popup_communications.tscn")
 const BEAT_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/beat_communications.gd")
 const FINALE_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/finale_communications.gd")
-const POPUP_TITLE := "ضرب‌آهنگ هسته"
+const POPUP_TITLE := "ضرب‌آهنگ هسته (۳/۳)"
 const LOCKED_TEXT := "هسته قفل است"
 const DONE_TEXT := "هسته خاموش شده است"
 const OPEN_TEXT := "دروازه‌ی سوم باز شد. به هسته نزدیک شو."

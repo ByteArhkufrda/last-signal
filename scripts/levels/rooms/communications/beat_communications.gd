@@ -19,6 +19,24 @@ extends Control
 ## they fall where the pattern wants them, red when not. Each tap also
 ## lights the core.
 ##
+## The AI's jamming (patch 7; no failure, no countdown): from round two on
+## (JAM_FIRST_ROUND) the AI cuts the guide now and then. While the player is
+## listening and repeating, a clock runs (jam_left; it runs only while the
+## popup is open and it starts over, with the grace JAM_FIRST_DELAY, each time
+## the popup opens). When the player is repeating and the clock is down to
+## JAM_WARN_TIME, the core flashes red, the status line says "parazit" and
+## the AI's warning sound plays; JAM_WARN_TIME seconds later the timeline's
+## dots vanish for JAM_HIDE_TIME seconds (the player's taps still show, and
+## nothing else changes: the judging does not look at the guide). The next
+## jam comes JAM_INTERVAL seconds after the last one. Ending the round
+## (cleared or wrong) brings the guide back. The error window is narrower
+## round by round (ROUND_WINDOWS).
+##
+## Layout (inside the popup's 416 x 180 content area): the round label at the
+## top left, the core and the timeline, one status line, one hint line at the
+## bottom (the story line takes its place for a moment between rounds).
+## Fonts are 12 or more.
+##
 ## Story: from the second round a heartbeat line (ECG) runs in the corner
 ## of the popup, and between the rounds a short sentence appears
 ## (STORY_LINES). Nothing says it out loud, but the core's rhythm is the
@@ -44,6 +62,9 @@ const TAP_SOUND := "blip"
 signal completed
 signal round_cleared(round_index: int)
 signal mistake
+## The AI starts to jam: the warning begins / the guide vanishes.
+signal jam_warned
+signal guide_hidden
 
 ## Time of each beat in seconds after the first one (which is always 0).
 const ROUND_PATTERNS := [
@@ -54,8 +75,27 @@ const ROUND_PATTERNS := [
 ## No two beats of a pattern are closer than this (seconds).
 const MIN_BEAT_GAP := 0.4
 ## Error window: how far (seconds) a press may be from its ideal time,
-## measured from the first press.
+## measured from the first press. TIMING_WINDOW is the widest one (round one);
+## ROUND_WINDOWS has the window of each round, narrower round by round.
 const TIMING_WINDOW := 0.35
+const ROUND_WINDOWS := [0.35, 0.32, 0.30]
+## The AI's jamming (seconds). JAM_FIRST_ROUND is the index of the first round
+## it jams in (1 = round two). The grace is the time after the popup opens
+## before the first warning; the interval is the time from one jam to the
+## next. The clock runs while the player listens to and repeats the pattern.
+const JAM_FIRST_ROUND := 1
+const JAM_FIRST_DELAY := 6.0
+const JAM_INTERVAL := 6.0
+const JAM_WARN_TIME := 1.0
+const JAM_HIDE_TIME := 2.5
+## Sound (AudioManager name) of the warning; the hiding itself is silent.
+const JAM_WARN_SOUND := "glitch"
+const JAM_WARN_TEXT := "پارازیت…"
+const JAM_HIDE_TEXT := "راهنما قطع شد…"
+const JAM_FLASH_RATE := 6.0
+const JAM_COLOR := Color(1.0, 0.3, 0.25)
+const HINT_TEXT := "ضربه‌ی سریع: Space، Enter یا کلیک چپ — بستن: Esc"
+const HINT_COLOR := Color(0.65, 0.72, 0.8)
 ## How long a beat stays lit while the pattern plays.
 const PULSE_TIME := 0.15
 const START_DELAY := 0.9
@@ -136,6 +176,12 @@ var glow: float = 0.0
 var ecg_phase: float = 0.0
 var message: String = ""
 var story_text: String = ""
+## Seconds until the AI's next jam (see the header); the warning is on at
+## JAM_WARN_TIME or less.
+var jam_left: float = JAM_FIRST_DELAY + JAM_WARN_TIME
+var jam_warning: bool = false
+## Seconds the guide is still gone.
+var hidden_left: float = 0.0
 
 var _show_time: float = 0.0
 var _phase_time: float = 0.0
@@ -165,21 +211,26 @@ func _ready() -> void:
 ## TIMING_WINDOW away from where the pattern puts it. With a different
 ## number of presses the index where they stop agreeing is returned (the
 ## first missing or extra press).
-static func first_error(offsets: Array, presses: Array) -> int:
+static func first_error(offsets: Array, presses: Array, window: float = TIMING_WINDOW) -> int:
 	if presses.size() != offsets.size():
 		return mini(presses.size(), offsets.size())
 	if offsets.is_empty():
 		return -1
 	var first_time: float = float(presses[0])
 	for i in offsets.size():
-		if absf((float(presses[i]) - first_time) - float(offsets[i])) > TIMING_WINDOW:
+		if absf((float(presses[i]) - first_time) - float(offsets[i])) > window:
 			return i
 	return -1
 
 
 ## True when `presses` repeat the pattern `offsets`.
-static func judge(offsets: Array, presses: Array) -> bool:
-	return first_error(offsets, presses) == -1
+static func judge(offsets: Array, presses: Array, window: float = TIMING_WINDOW) -> bool:
+	return first_error(offsets, presses, window) == -1
+
+
+## The error window of round `index` (the last one's for any later round).
+static func window_of(index: int) -> float:
+	return float(ROUND_WINDOWS[clampi(index, 0, ROUND_WINDOWS.size() - 1)])
 
 
 ## Persian digits of a number.
@@ -243,7 +294,7 @@ func press_ok(i: int) -> bool:
 	var offsets: Array = offsets_of(round_index)
 	if i < 0 or i >= presses.size() or i >= offsets.size():
 		return false
-	return absf((float(presses[i]) - float(presses[0])) - float(offsets[i])) <= TIMING_WINDOW
+	return absf((float(presses[i]) - float(presses[0])) - float(offsets[i])) <= window_of(round_index)
 
 
 func ecg_visible() -> bool:
@@ -262,9 +313,17 @@ func reset() -> void:
 ## Called each time the popup opens: the current round starts again.
 func begin_session() -> void:
 	active = true
+	jam_left = JAM_FIRST_DELAY + JAM_WARN_TIME
+	_clear_jam_effect()
 	if locked:
 		return
 	_start_show()
+
+
+## The AI stops jamming for now: no warning, the guide is back.
+func _clear_jam_effect() -> void:
+	jam_warning = false
+	hidden_left = 0.0
 
 
 func _start_show() -> void:
@@ -275,6 +334,7 @@ func _start_show() -> void:
 	glow = 0.0
 	story_text = ""
 	message = SHOW_TEXT
+	_clear_jam_effect()
 	_refresh_labels()
 	queue_redraw()
 
@@ -303,13 +363,14 @@ func press() -> bool:
 
 
 func _evaluate() -> void:
-	if judge(offsets_of(round_index), presses):
+	if judge(offsets_of(round_index), presses, window_of(round_index)):
 		_succeed()
 	else:
 		_fail()
 
 
 func _succeed() -> void:
+	_clear_jam_effect()
 	round_cleared.emit(round_index)
 	if round_index >= ROUND_PATTERNS.size() - 1:
 		phase = PHASE_DONE
@@ -327,6 +388,7 @@ func _succeed() -> void:
 
 
 func _fail() -> void:
+	_clear_jam_effect()
 	phase = PHASE_BAD
 	_phase_time = 0.0
 	message = BAD_TEXT
@@ -339,6 +401,7 @@ func step(delta: float) -> void:
 	if not active:
 		return
 	ecg_phase = fposmod(ecg_phase + delta / ECG_SECONDS_PER_BEAT, 1.0)
+	_step_jam(delta)
 	match phase:
 		PHASE_SHOW:
 			_show_time += delta
@@ -375,6 +438,49 @@ func _process(delta: float) -> void:
 	step(delta)
 
 
+## The AI's jamming clock (see the header). It runs while the player listens
+## to or repeats the pattern of a round from JAM_FIRST_ROUND on; the warning
+## and the hiding happen only while the player is repeating.
+func _step_jam(delta: float) -> void:
+	if hidden_left > 0.0:
+		hidden_left = maxf(0.0, hidden_left - delta)
+		if hidden_left == 0.0:
+			_refresh_labels()
+	if locked or round_index < JAM_FIRST_ROUND:
+		return
+	if phase != PHASE_SHOW and phase != PHASE_INPUT:
+		return
+	jam_left -= delta
+	if phase == PHASE_INPUT and not jam_warning and hidden_left <= 0.0 and jam_left <= JAM_WARN_TIME:
+		jam_warning = true
+		jam_left = JAM_WARN_TIME
+		_play_sound(JAM_WARN_SOUND)
+		jam_warned.emit()
+		_refresh_labels()
+	if jam_warning and jam_left <= 0.0:
+		jam_warning = false
+		hidden_left = JAM_HIDE_TIME
+		jam_left = JAM_INTERVAL
+		guide_hidden.emit()
+		_refresh_labels()
+
+
+## True while the timeline shows the pattern's dots (not while the AI has
+## cut the guide).
+func guide_visible() -> bool:
+	return not (phase == PHASE_INPUT and hidden_left > 0.0)
+
+
+## The status line: the AI's warning, then the note that the guide is gone,
+## otherwise the puzzle's own message.
+func status_text() -> String:
+	if jam_warning:
+		return JAM_WARN_TEXT
+	if hidden_left > 0.0 and phase == PHASE_INPUT:
+		return JAM_HIDE_TEXT
+	return message
+
+
 # --- input -------------------------------------------------------------
 
 func _gui_input(event: InputEvent) -> void:
@@ -402,22 +508,35 @@ func _refresh_labels() -> void:
 	if _round_label == null:
 		return
 	_round_label.text = ROUND_TEXT % [fa_digits(round_index + 1), fa_digits(ROUND_PATTERNS.size())]
-	_status_label.text = message
-	_story_label.text = story_text
+	_status_label.text = status_text()
+	_status_label.add_theme_color_override("font_color", JAM_COLOR if (jam_warning or (hidden_left > 0.0 and phase == PHASE_INPUT)) else STATUS_COLOR)
+	# The bottom line is the hint; the story line takes its place for a moment.
+	_story_label.text = story_text if story_text != "" else HINT_TEXT
+	_story_label.add_theme_color_override("font_color", STORY_COLOR if story_text != "" else HINT_COLOR)
 
 
 func _draw() -> void:
 	for k in range(GLOW_LAYERS, 0, -1):
 		var halo := Color(CORE_LIT_COLOR, glow * GLOW_ALPHA / float(k))
 		draw_circle(CORE_CENTER, CORE_RADIUS + float(k) * GLOW_STEP, halo)
-	draw_circle(CORE_CENTER, CORE_RADIUS, CORE_DIM_COLOR.lerp(CORE_LIT_COLOR, glow))
-	draw_arc(CORE_CENTER, CORE_RADIUS, 0.0, TAU, 48, CORE_RING_COLOR, 2.0)
+	var core_color: Color = CORE_DIM_COLOR.lerp(CORE_LIT_COLOR, glow)
+	var ring_color: Color = CORE_RING_COLOR
+	if jam_warning:
+		# The AI is about to cut the guide: the core flashes red.
+		var flash_on: bool = int(maxf(jam_left, 0.0) * JAM_FLASH_RATE) % 2 == 0
+		core_color = core_color.lerp(JAM_COLOR, 0.8 if flash_on else 0.3)
+		ring_color = JAM_COLOR
+	draw_circle(CORE_CENTER, CORE_RADIUS, core_color)
+	draw_arc(CORE_CENTER, CORE_RADIUS, 0.0, TAU, 48, ring_color, 2.0)
 	# Timeline: the pattern's dots (the lit one while it plays), then the
 	# player's taps on the same line.
 	var offsets: Array = offsets_of(round_index)
 	draw_line(Vector2(TIMELINE_X_FROM - 10.0, TIMELINE_Y), Vector2(TIMELINE_X_TO + 10.0, TIMELINE_Y), LINE_COLOR, 2.0)
 	var lit: int = lit_beat(round_index, _show_time) if phase == PHASE_SHOW else -1
+	var show_guide: bool = guide_visible()
 	for i in offsets.size():
+		if not show_guide:
+			break
 		var at := Vector2(timeline_x(float(offsets[i])), TIMELINE_Y)
 		if i == lit:
 			draw_circle(at, DOT_RADIUS, DOT_LIT_COLOR)
