@@ -15,6 +15,8 @@ extends SceneTree
 ## Core console (patch 7): the AI's warning before it cuts the guide plays one
 ## glitch (from round two on); cutting the guide, a closed popup and round one
 ## are silent.
+## Gate rings (patch 8): the AI's warning plays one glitch, its slip one zap
+## (and no click); the player's own turns still click; a closed popup is silent.
 ## Run: godot --headless --path . --script res://scripts/tests/test_audio_communications.gd
 ## Exit 0 = all checks pass.
 
@@ -217,6 +219,47 @@ func _test_beat_jam_sounds() -> void:
 	_beat_wait(beat, 0.6 + beat.JAM_WARN_TIME + 0.05)
 	assert_eq([get_nodes_in_group("audio").size(), hid[0]], [0, 2], "without an AudioManager the AI still jams the guide and nothing fails")
 	beat.queue_free()
+	await process_frame
+
+
+## The AI's warning and slip in the gate rings, and what they sound like. Five
+## checks, always.
+func _test_rings_ai_sounds() -> void:
+	var recorder5: Node = _make_recorder()
+	var rings: Control = (load(RINGS_PATH) as GDScript).new()
+	root.add_child(rings)
+	rings.size = Vector2(416, 180)
+	await process_frame
+	rings.set_process(false)
+	var slips := [0]
+	rings.slipped.connect(func(): slips[0] += 1)
+	rings.reset(5)
+	rings.step(rings.SLIP_FIRST_DELAY + 0.1)
+	assert_eq([recorder5.played, rings.warning], [[rings.SLIP_WARN_SOUND], true], "the AI's warning plays one glitch, after the grace")
+	rings.step(0.3)
+	rings.step(rings.SLIP_WARN_TIME)
+	assert_eq([recorder5.played, slips[0]], [[rings.SLIP_WARN_SOUND, rings.SLIP_SOUND], 1], "its slip plays one zap and no click")
+	recorder5.played.clear()
+	rings.rotate_ring(0, 1)
+	assert_eq(recorder5.played, [rings.TURN_SOUND], "the player's own turn still clicks")
+	recorder5.played.clear()
+	rings.begin_session()
+	rings.active = false
+	rings.step(100.0)
+	rings.active = true
+	rings.locked = true
+	rings.step(100.0)
+	assert_eq([recorder5.played, slips[0]], [[], 1], "a closed popup and a solved puzzle are silent")
+	recorder5.queue_free()
+	await process_frame
+	rings.locked = false
+	rings.begin_session()
+	var tries := 0
+	while slips[0] < 2 and tries < 100:
+		rings.step(0.5)
+		tries += 1
+	assert_eq([get_nodes_in_group("audio").size(), slips[0]], [0, 2], "without an AudioManager the AI still slides the ring and nothing fails")
+	rings.queue_free()
 	await process_frame
 
 
@@ -436,5 +479,10 @@ func _run() -> void:
 	var beat_ran: int = _passed + _failed - beat_before
 	if beat_ran != 5:
 		_check(false, "_test_beat_jam_sounds ran all its checks", "ran %d, expected 5" % beat_ran)
+	var rings_before: int = _passed + _failed
+	await _test_rings_ai_sounds()
+	var rings_ran: int = _passed + _failed - rings_before
+	if rings_ran != 5:
+		_check(false, "_test_rings_ai_sounds ran all its checks", "ran %d, expected 5" % rings_ran)
 	print("test_audio_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)

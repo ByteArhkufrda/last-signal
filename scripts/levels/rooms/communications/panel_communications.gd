@@ -32,7 +32,7 @@ signal denied
 const POPUP_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/popup_communications.tscn")
 const RINGS_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/rings_communications.gd")
 const REQUIRED_ITEM := "keycard"
-const POPUP_TITLE := "هم‌ترازی حلقه‌های دروازه"
+const POPUP_TITLE := "هم‌ترازی حلقه‌های دروازه (۱/۳)"
 const DENIED_TEXT := "کارت دسترسی لازم است"
 const DONE_TEXT := "دروازه باز است"
 const GLITCH_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/glitch_communications.gd")

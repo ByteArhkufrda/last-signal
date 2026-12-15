@@ -187,6 +187,7 @@ func _run() -> void:
 	await _guarded(_test_gate_doors, "_test_gate_doors", 11)
 	await _guarded(_test_pipes_popup_ui, "_test_pipes_popup_ui", 8)
 	await _guarded(_test_beat_ai_and_ui, "_test_beat_ai_and_ui", 13)
+	await _guarded(_test_rings_ai_and_ui, "_test_rings_ai_and_ui", 14)
 	print("test_rooms_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -475,13 +476,13 @@ func _test_rings() -> void:
 	rings.locked = false
 	rings.begin_session()
 	var ticks: Array = []
-	rings.step(rings.SLIP_INTERVAL - 0.5)
+	rings.step(rings.SLIP_FIRST_DELAY + rings.SLIP_WARN_TIME - 0.5)
 	ticks.append(slip_count[0])
 	rings.step(1.0)
 	ticks.append(slip_count[0])
 	rings.step(rings.SLIP_INTERVAL + 0.1)
 	ticks.append(slip_count[0])
-	assert_eq(ticks, [0, 1, 2], "the slip fires every SLIP_INTERVAL seconds")
+	assert_eq(ticks, [0, 1, 2], "the first slip comes after the grace and the warning, then one every SLIP_INTERVAL seconds")
 	rings.active = false
 	rings.step(100.0)
 	assert_eq(slip_count[0], 2, "no slip while the popup is closed")
@@ -3475,5 +3476,119 @@ func _test_beat_ai_and_ui() -> void:
 	layout_ok = layout_ok and live.STORY_LABEL_RECT.position.y >= live.STATUS_LABEL_RECT.end.y and live.STATUS_LABEL_RECT.position.y >= live.TIMELINE_Y + live.DOT_RADIUS
 	layout_ok = layout_ok and live.CORE_CENTER.y - halo >= 0.0 and live.TIMELINE_X_FROM - 10.0 >= 0.0 and live.TIMELINE_X_TO + 10.0 <= content.x
 	assert_true(layout_ok, "the labels, the heartbeat line, the core and the timeline all sit inside the content area, the hint line under the status line")
+	popup.close()
+	await _free_play(play)
+
+
+## ---- Patch 8: the gate rings' AI slip, easier start, popup look -----------
+## The easiest task: seven scramble moves, a warning before each slip of the
+## outer ring (the status line says so, the ring blinks), the first one after
+## a grace, then one every SLIP_INTERVAL seconds; the slip never completes the
+## alignment and the clock runs only while the popup is open. The popup has
+## the stage number (1/3) in its title, a status line and a hint line, fonts
+## of 12 or more, and sits within 80% of the viewport. Fourteen checks, always.
+func _test_rings_ai_and_ui() -> void:
+	var rings: Control = (load(RINGS_SCRIPT_PATH) as GDScript).new()
+	root.add_child(rings)
+	rings.size = Vector2(416, 180)
+	var warned := [0]
+	var slips := [0]
+	rings.warned.connect(func(): warned[0] += 1)
+	rings.slipped.connect(func(): slips[0] += 1)
+	var status_label: Label = rings.get_node("StatusLabel")
+	# Seven scramble moves (one more only when a scramble came out solved).
+	var sizes_ok := rings.SCRAMBLE_MOVES == 7
+	for seed_value in range(1, GATE_SEEDS + 1):
+		rings.scramble(seed_value)
+		var logged: int = rings.scramble_log.size()
+		if logged < rings.SCRAMBLE_MOVES or logged > rings.SCRAMBLE_MOVES + 1:
+			sizes_ok = false
+	assert_true(sizes_ok, "every start is built from seven scramble moves")
+	# The grace, then the first warning.
+	rings.reset(4)
+	var fresh_state: Array = [rings.active, rings.slip_left, rings.warning]
+	rings.step(rings.SLIP_FIRST_DELAY - 0.1)
+	var quiet: Array = [rings.warning, warned[0], slips[0]]
+	var start_units: Array = _units(rings)
+	rings.step(0.2)
+	assert_eq([fresh_state, quiet, rings.warning, warned[0], slips[0], status_label.text, _units(rings) == start_units], [[true, rings.SLIP_FIRST_DELAY + rings.SLIP_WARN_TIME, false], [false, 0, 0], true, 1, 0, rings.SLIP_WARN_TEXT, true], "no warning during the grace; then one warning, the status line says so and nothing has moved yet")
+	# The slip: the outer ring moves one key step, the next ring half of it.
+	rings.step(rings.SLIP_WARN_TIME)
+	var after_units: Array = _units(rings)
+	var outer_moved: int = posmod(int(after_units[0]) - int(start_units[0]), rings.UNITS_PER_TURN)
+	var next_moved: int = posmod(int(after_units[1]) - int(start_units[1]), rings.UNITS_PER_TURN)
+	var half_step: int = int(rings.KEY_STEP_UNITS * rings.COUPLING)
+	var step_ok: bool = (outer_moved == rings.KEY_STEP_UNITS and next_moved == half_step) or (outer_moved == rings.UNITS_PER_TURN - rings.KEY_STEP_UNITS and next_moved == rings.UNITS_PER_TURN - half_step)
+	assert_eq([slips[0], step_ok, after_units[2] == start_units[2], rings.warning, rings.slip_left, rings.reachable(after_units)], [1, true, true, false, rings.SLIP_INTERVAL, true], "after the warning the AI slides the outer ring one key step (the next ring half of it); the puzzle stays solvable")
+	var after_text: String = status_label.text
+	rings.step(rings.SLIP_MESSAGE_TIME + 0.1)
+	assert_eq([after_text, status_label.text], [rings.SLIP_MESSAGE, rings.STATUS_TEXT % rings.fa_digits(rings.aligned_count())], "the status line tells that the AI slid the ring, then shows how many rings are aligned")
+	rings.step(rings.SLIP_INTERVAL - rings.SLIP_WARN_TIME - (rings.SLIP_MESSAGE_TIME + 0.1) - 0.1)
+	var before_next: bool = rings.warning
+	rings.step(0.2)
+	assert_eq([before_next, rings.warning, warned[0]], [false, true, 2], "the next warning comes SLIP_INTERVAL seconds after the slip")
+	# The slip never completes the alignment.
+	var never_solved := true
+	var slips_before: int = slips[0]
+	for n in 30:
+		rings.locked = false
+		_set_units(rings, 22, 23, 0)
+		rings.slip_outer()
+		if rings.is_solved() or rings.locked:
+			never_solved = false
+	assert_eq([never_solved, slips[0] - slips_before], [true, 30], "a slip that would align the rings goes the other way: the AI never completes the puzzle")
+	# A closed popup and a solved puzzle freeze the clock.
+	rings.locked = false
+	rings.begin_session()
+	var frozen_before: Array = [rings.slip_left, rings.warning, slips[0]]
+	rings.active = false
+	rings.step(100.0)
+	rings.active = true
+	rings.locked = true
+	rings.step(100.0)
+	assert_eq([rings.slip_left, rings.warning, slips[0]], frozen_before, "a closed popup and a solved puzzle do not move the AI's clock")
+	rings.locked = false
+	rings.step(4.0)
+	rings.reset(6)
+	assert_eq([rings.slip_left, rings.warning, rings.selected, rings.active], [rings.SLIP_FIRST_DELAY + rings.SLIP_WARN_TIME, false, 0, true], "a new session starts the AI's clock over with the grace")
+	rings.queue_free()
+	# The popup: title with the stage number, status line, hint line, fonts, frame.
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var panel: Node2D = room.get_node_or_null("Panel")
+	if panel == null:
+		await _free_play(play)
+		return
+	play.player.inventory[panel.REQUIRED_ITEM] = 1
+	panel.interact()
+	var popup: CanvasLayer = panel.popup
+	var live: Control = panel.rings
+	var live_status: Label = live.get_node("StatusLabel")
+	var live_hint: Label = live.get_node("HintLabel")
+	assert_eq([panel.POPUP_TITLE.contains("۱/۳"), popup.current_title, live_status.text != "", live_hint.text], [true, panel.POPUP_TITLE, true, live.HINT_TEXT], "the title bar carries the stage number (1/3), with a status line and one hint line")
+	var small_fonts := 0
+	for label in popup.find_children("*", "Label", true, false):
+		if (label as Label).get_theme_font_size("font_size") < 12:
+			small_fonts += 1
+	var view := Vector2(float(ProjectSettings.get_setting("display/window/size/viewport_width", 640)), float(ProjectSettings.get_setting("display/window/size/viewport_height", 360)))
+	assert_true(small_fonts == 0 and popup.FRAME_SIZE.x <= view.x * 0.8 and popup.FRAME_SIZE.y <= view.y * 0.8, "no label has a font smaller than 12 and the frame is at most 80% of the viewport")
+	var content: Vector2 = popup.FRAME_SIZE - Vector2(popup.CONTENT_MARGIN.x + popup.CONTENT_MARGIN.z, popup.CONTENT_MARGIN.y + popup.CONTENT_MARGIN.w)
+	var center := Vector2(content.x * live.CENTER_X_FRACTION, content.y * 0.5 + live.CENTER_Y_OFFSET)
+	var outer: float = live.RING_RADII[0]
+	var reach_up: float = outer + live.RING_WIDTH * 0.5 + 4.0 + 11.0
+	var reach_down: float = outer + (live.RING_WIDTH + 3.0) * 0.5 + live.SHAKE_AMPLITUDE
+	var reach_side: float = outer + (live.RING_WIDTH + 3.0) * 0.5 + live.SHAKE_AMPLITUDE
+	assert_true(center.y - reach_up >= live.STATUS_HEIGHT and center.y + reach_down <= content.y - live.HINT_HEIGHT and center.x - reach_side >= 0.0 and center.x + reach_side <= content.x, "the rings and the marker sit between the status line and the hint line, inside the content area")
+	var running_from: float = live.slip_left
+	for i in 3:
+		await process_frame
+	assert_true(live.slip_left < running_from, "the AI's clock runs while the popup is open")
+	popup.close()
+	var frozen_at: float = live.slip_left
+	for i in 3:
+		await process_frame
+	assert_eq(live.slip_left, frozen_at, "the AI's clock stands still while the popup is closed")
+	panel.interact()
+	assert_eq([popup.is_open, live.slip_left, live.warning], [true, live.SLIP_FIRST_DELAY + live.SLIP_WARN_TIME, false], "opening the popup again starts the AI's clock over with the grace")
 	popup.close()
 	await _free_play(play)
