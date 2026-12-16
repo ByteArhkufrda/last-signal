@@ -3497,7 +3497,7 @@ func _test_rings_ai_and_ui() -> void:
 	rings.slipped.connect(func(): slips[0] += 1)
 	var status_label: Label = rings.get_node("StatusLabel")
 	# Seven scramble moves (one more only when a scramble came out solved).
-	var sizes_ok := rings.SCRAMBLE_MOVES == 7
+	var sizes_ok: bool = rings.SCRAMBLE_MOVES == 7
 	for seed_value in range(1, GATE_SEEDS + 1):
 		rings.scramble(seed_value)
 		var logged: int = rings.scramble_log.size()
