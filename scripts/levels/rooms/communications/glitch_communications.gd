@@ -12,9 +12,11 @@ extends CanvasLayer
 ## tests call it directly), and the flicker is a fixed pattern.
 
 const LAYER_NUMBER := 11
-## Sound (AudioManager name) when the AI's broken-off message appears (it
-## plays on the AI bus).
-const GLITCH_SOUND := "glitch"
+## Sound (AudioManager name) when the AI's broken-off message appears. It is a
+## soft short beep on purpose: this banner shows when a task is opened, and a
+## task must not start with a frightening sound (the AI's real "glitch" voice
+## is kept for the AI's warnings and for the end of the finale).
+const GLITCH_SOUND := "beep_s"
 const SHOW_TIME := 3.2
 const FLICKER_RATE := 6.0
 const FLICKER_LOW_ALPHA := 0.35

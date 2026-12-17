@@ -76,7 +76,15 @@ const AI_TURN_SOUND := "zap"
 const AI_WARN_TEXT := "هوش مصنوعی… یک لوله را می‌بندد…"
 const AI_TURN_TEXT := "هوش مصنوعی یک لوله را چرخاند!"
 const STATUS_TEXT := "شیرهای وصل‌شده: %s از ۳"
-const HINT_TEXT := "انتخاب: جهت‌ها یا WASD — چرخاندن: Space یا کلیک موس"
+const HINT_TEXT := "WASD: انتخاب لوله — Space یا کلیک: چرخاندن — راست‌کلیک: برعکس"
+## The keys that act on the selected pipe, written at the left of the grid
+## (Latin text only), and the turn arrow drawn on the selected cell.
+const KEY_CAPTION_TEXTS := ["Space / Enter", "Click: turn", "R-click: back"]
+const KEY_CAPTION_X := 4.0
+const KEY_CAPTION_TOP := 112.0
+const KEY_CAPTION_STEP := 16.0
+const KEY_CAPTION_FONT_SIZE := 12
+const TURN_ARROW_RADIUS := 4.5
 
 # Drawing (pixels inside the popup's content area, 416 x 180).
 const CELL := 34.0
@@ -695,6 +703,7 @@ func _draw() -> void:
 		var flash_on: bool = int(maxf(ai_left, 0.0) * 6.0) % 2 == 0
 		draw_rect(warn_rect, AI_WARN_FILL if flash_on else AI_WARN_FILL_DIM)
 		draw_rect(warn_rect, AI_WARN_BORDER, false, 2.0)
+	_draw_key_caption()
 	# Cursor.
 	var cc: Vector2 = cell_center(cursor.x, cursor.y)
 	draw_rect(Rect2(cc - Vector2(CELL, CELL) * 0.5 + Vector2(1, 1), Vector2(CELL - 2, CELL - 2)), CURSOR_COLOR, false, 2.0)
@@ -710,3 +719,16 @@ func _make_label(label_name: String, font_size: int, color: Color, align: Horizo
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	return label
+
+
+## The keys that act on the selected pipe, at the left of the grid, and a
+## small turn arrow in the corner of the selected cell.
+func _draw_key_caption() -> void:
+	var font: Font = ThemeDB.fallback_font
+	for i in KEY_CAPTION_TEXTS.size():
+		draw_string(font, Vector2(KEY_CAPTION_X, KEY_CAPTION_TOP + KEY_CAPTION_STEP * float(i)), str(KEY_CAPTION_TEXTS[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, KEY_CAPTION_FONT_SIZE, CURSOR_COLOR)
+	var cell_c: Vector2 = cell_center(cursor.x, cursor.y)
+	var arrow_c: Vector2 = cell_c + Vector2(CELL * 0.5 - 8.0, -CELL * 0.5 + 8.0)
+	draw_arc(arrow_c, TURN_ARROW_RADIUS, -PI * 0.8, PI * 0.5, 14, CURSOR_COLOR, 1.5)
+	var tip: Vector2 = arrow_c + Vector2(0, TURN_ARROW_RADIUS)
+	draw_colored_polygon(PackedVector2Array([tip + Vector2(-3, -3), tip + Vector2(3, 0), tip + Vector2(-3, 3)]), CURSOR_COLOR)

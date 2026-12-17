@@ -28,12 +28,15 @@ extends CanvasLayer
 ## when they are all the way down (SHAKE_START seconds after the start), and
 ## that is the one heavy moment.
 ##
-## Sound (AudioManager names only, patches 4 and 5): nothing at the start;
+## Sound (AudioManager names only, patches 4, 5 and 9): nothing at the start;
 ## JOLT_SOUND at the moment the shake begins, SHAKE_SOUND once, SHAKE_SOUND_DELAY
-## seconds after that (the delay keeps the two off the same frame), and
-## END_SOUND when the lights come back (not at the very end: the third gate
-## opens with its own hydraulic sound at that moment). Each plays once per
-## run. The tree is paused meanwhile; the AudioManager runs in
+## seconds after that (the delay keeps the two off the same frame). The last
+## letter of the message is the heavy, frightening moment: the AI's own voice
+## (MESSAGE_END_SOUND, on the AI bus with its reverb and distortion) at once and
+## a crash of static (MESSAGE_END_TAIL_SOUND) MESSAGE_END_TAIL_DELAY seconds
+## later. END_SOUND plays when the lights come back (not at the very end: the
+## third gate opens with its own hydraulic sound at that moment). Each plays
+## once per run. The tree is paused meanwhile; the AudioManager runs in
 ## PROCESS_MODE_ALWAYS.
 
 signal finished
@@ -44,6 +47,9 @@ const JOLT_SOUND := "sting"
 const SHAKE_SOUND := "zap"
 const END_SOUND := "sting"
 const SHAKE_SOUND_DELAY := 0.25
+const MESSAGE_END_SOUND := "glitch"
+const MESSAGE_END_TAIL_SOUND := "noise"
+const MESSAGE_END_TAIL_DELAY := 0.3
 const PROCESS_PRIORITY := 1000
 const FINAL_MESSAGE := "اگر می‌خواهی انسان‌ها در امان بمانند، پیام را ارسال نکن."
 const DIM_COLOR := Color(0.0, 0.0, 0.04)
@@ -82,6 +88,7 @@ var shake_offset: Vector2 = Vector2.ZERO
 
 var _shake_started: bool = false
 var _zap_played: bool = false
+var _tail_played: bool = true
 var _t: float = 0.0
 var _total_time: float = 0.0
 var _was_paused: bool = false
@@ -123,6 +130,7 @@ func start(camera: Camera2D = null) -> bool:
 	visible = true
 	_shake_started = false
 	_zap_played = false
+	_tail_played = true
 	return true
 
 
@@ -150,7 +158,12 @@ func step(delta: float) -> void:
 			if typed_count >= FINAL_MESSAGE.length():
 				phase = PHASE_HOLD
 				_t = 0.0
+				_tail_played = false
+				_play_sound(MESSAGE_END_SOUND)
 		PHASE_HOLD:
+			if not _tail_played and _t >= MESSAGE_END_TAIL_DELAY:
+				_tail_played = true
+				_play_sound(MESSAGE_END_TAIL_SOUND)
 			if _t >= HOLD_TIME:
 				phase = PHASE_LIGHTS
 				_t = 0.0

@@ -15,6 +15,9 @@ extends SceneTree
 ## Core console (patch 7): the AI's warning before it cuts the guide plays one
 ## glitch (from round two on); cutting the guide, a closed popup and round one
 ## are silent.
+## Patch 9: opening a task is quiet (the banner is a soft beep); the heavy,
+## frightening moment is the end of the finale's message (the AI's voice, then a
+## crash of static), once.
 ## Gate rings (patch 8): the AI's warning plays one glitch, its slip one zap
 ## (and no click); the player's own turns still click; a closed popup is silent.
 ## Run: godot --headless --path . --script res://scripts/tests/test_audio_communications.gd
@@ -31,12 +34,13 @@ const FINALE_PATH := "res://scripts/levels/rooms/communications/finale_communica
 const ROOM_PATH := "res://scripts/levels/rooms/communications/communications.gd"
 const MODULE_DIR := "res://scripts/levels/rooms/communications/"
 const PIPES_PATH := "res://scripts/levels/rooms/communications/pipes_communications.gd"
-const BEAT_PATH := "res://scripts/levels/rooms/communications/beat_communications.gd"
 const ROOM_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/communications.tscn")
 ## The sound names the room asks for; the real AudioManager must know each.
-const SOUNDS := {"turn": "click", "tap": "blip", "gate": "hydraulic", "solved": "chime", "glitch": "glitch"}
+const SOUNDS := {"turn": "click", "tap": "blip", "gate": "hydraulic", "solved": "chime", "glitch": "beep_s"}
 ## The finale's sounds (all existing AudioManager names).
 const FINALE_SOUNDS := {"jolt": "sting", "shake": "zap", "end": "sting", "shutdown": "sting"}
+## The heavy, frightening moment at the end of the message (patch 9).
+const MESSAGE_END_SOUNDS := ["glitch", "noise"]
 const RECORDER_SOURCE := "extends Node\nvar played: Array = []\nfunc play(sound_name: String) -> void:\n\tplayed.append(sound_name)\n"
 
 var _passed := 0
@@ -263,6 +267,34 @@ func _test_rings_ai_sounds() -> void:
 	await process_frame
 
 
+## The end of the finale's message: the AI's voice and a crash of static, once,
+## and never at the start of the finale. The banner of a task is soft. Three
+## checks, always.
+func _test_message_end_sounds() -> void:
+	var recorder6: Node = _make_recorder()
+	var finale: CanvasLayer = (load(FINALE_PATH) as GDScript).new()
+	root.add_child(finale)
+	await process_frame
+	finale.start()
+	var guard := 0
+	while finale.phase != finale.PHASE_HOLD and guard < 4000:
+		finale.step(0.05)
+		guard += 1
+	var before_tail: Array = recorder6.played.duplicate()
+	var heavy_before_end: bool = before_tail.has(MESSAGE_END_SOUNDS[1])
+	finale.step(finale.MESSAGE_END_TAIL_DELAY + 0.05)
+	assert_eq([before_tail.back(), heavy_before_end, recorder6.played.back()], [MESSAGE_END_SOUNDS[0], false, MESSAGE_END_SOUNDS[1]], "the last letter plays the AI's voice at once and the crash of static a moment later, not earlier")
+	while finale.running and guard < 8000:
+		finale.step(0.05)
+		guard += 1
+	assert_eq([_count_of(recorder6.played, MESSAGE_END_SOUNDS[0]), _count_of(recorder6.played, MESSAGE_END_SOUNDS[1]), recorder6.played.find(MESSAGE_END_SOUNDS[0]) > recorder6.played.find("zap")], [1, 1, true], "each of the two plays once, after the shake")
+	var glitch_script: GDScript = load(GLITCH_PATH)
+	assert_eq([glitch_script.GLITCH_SOUND, MESSAGE_END_SOUNDS.has(glitch_script.GLITCH_SOUND)], [SOUNDS["glitch"], false], "the banner shown when a task opens is a soft beep, not the heavy sounds")
+	finale.queue_free()
+	recorder6.queue_free()
+	await process_frame
+
+
 func _run() -> void:
 	await process_frame
 	paused = false
@@ -340,7 +372,7 @@ func _run() -> void:
 	root.add_child(glitch)
 	await process_frame
 	glitch.show_text("آزمایش… [قطع شد]")
-	assert_eq(recorder.played, ["glitch"], "the broken-off message plays glitch")
+	assert_eq(recorder.played, [SOUNDS["glitch"]], "the broken-off message plays its soft beep")
 	glitch.queue_free()
 	recorder.played.clear()
 
@@ -360,7 +392,7 @@ func _run() -> void:
 	play.player.inventory["keycard"] = 1
 	panel.interact()
 	assert_true(panel.popup != null and panel.popup.is_open, "the gate panel opens its popup")
-	assert_true(recorder.played.has("glitch") and not recorder.played.has("chime"), "opening the puzzle plays the AI's message, not the solved chime")
+	assert_true(recorder.played.has(SOUNDS["glitch"]) and not recorder.played.has("chime") and not recorder.played.has("glitch") and not recorder.played.has("sting") and not recorder.played.has("zap"), "opening the puzzle plays the AI's message as a soft beep: no chime and nothing heavy")
 	panel.popup.close()
 	recorder.played.clear()
 	panel.solved.emit()
@@ -393,12 +425,12 @@ func _run() -> void:
 	while finale.phase != finale.PHASE_LIGHTS and guard < 4000:
 		finale.step(0.05)
 		guard += 1
-	assert_eq([finale.phase == finale.PHASE_LIGHTS, recorder2.played], [true, ["sting", "zap", "sting"]], "the lights coming back play the end sting, once")
+	assert_eq([finale.phase == finale.PHASE_LIGHTS, recorder2.played], [true, ["sting", "zap", "glitch", "noise", "sting"]], "the end of the message plays the AI's voice and a crash of static, then the lights coming back play the end sting, each once")
 	while finale.running and guard < 8000:
 		finale.step(0.05)
 		guard += 1
 	finale.step(1.0)
-	assert_eq([finale.phase == finale.PHASE_DONE, finale.running, paused, recorder2.played], [true, false, false, ["sting", "zap", "sting"]], "the finale ends without a further sound and plays nothing afterwards")
+	assert_eq([finale.phase == finale.PHASE_DONE, finale.running, paused, recorder2.played], [true, false, false, ["sting", "zap", "glitch", "noise", "sting"]], "the finale ends without a further sound and plays nothing afterwards")
 	finale.queue_free()
 	recorder2.played.clear()
 	# In the room: a solved puzzle chimes once, the core's shutdown is one sting.
@@ -484,5 +516,10 @@ func _run() -> void:
 	var rings_ran: int = _passed + _failed - rings_before
 	if rings_ran != 5:
 		_check(false, "_test_rings_ai_sounds ran all its checks", "ran %d, expected 5" % rings_ran)
+	var end_before: int = _passed + _failed
+	await _test_message_end_sounds()
+	var end_ran: int = _passed + _failed - end_before
+	if end_ran != 3:
+		_check(false, "_test_message_end_sounds ran all its checks", "ran %d, expected 3" % end_ran)
 	print("test_audio_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)

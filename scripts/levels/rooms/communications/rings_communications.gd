@@ -18,14 +18,17 @@ extends Control
 ## too (one key step of the outer ring), so a slipped puzzle is still
 ## solvable. reachable() checks that independently.
 ##
-## The AI's slip (patch 8; nothing is ever lost and nothing can fail): while
-## the popup is open the AI slides the outer ring one key step, the first
-## time SLIP_FIRST_DELAY seconds after the popup opened (the grace) plus the
-## warning, then every SLIP_INTERVAL seconds. It warns first: for
-## SLIP_WARN_TIME seconds the outer ring blinks and the status line says so.
-## The slip never completes the alignment (it takes the other direction when
-## one would) and a locked puzzle is left alone. Its clock runs only while
-## the popup is open (`active`) and starts over each time the popup opens.
+## The AI's slip (patches 8 and 9; nothing is ever lost and nothing can
+## fail): while the popup is open the AI slides the outer ring one key step,
+## the first time SLIP_FIRST_DELAY seconds after the popup opened (the grace)
+## plus the warning, then every SLIP_INTERVAL seconds. Every SLIP_EXTRA_EVERY-th
+## slip it slides the middle ring (SLIP_EXTRA_RING) too, in the same direction.
+## It warns first: for SLIP_WARN_TIME seconds the ring (or both rings) blinks
+## and the status line says so. The slip never completes the alignment (it
+## takes the other direction when one would) and a locked puzzle is left
+## alone. Both rings move by legal moves, so the puzzle stays solvable. Its
+## clock runs only while the popup is open (`active`) and starts over each
+## time the popup opens.
 ##
 ## Layout (inside the popup's 416 x 180 content area): a status line on top
 ## (how many rings are aligned, or the AI's warning), the rings in the middle,
@@ -57,21 +60,33 @@ const KEY_STEP_UNITS := 2
 const COUPLING := 0.5
 ## A ring counts as aligned within this many degrees of the marker.
 const TOLERANCE_DEG := 4.0
-const SCRAMBLE_MOVES := 7
+const SCRAMBLE_MOVES := 11
 ## The AI's slip (seconds, while open). The grace is the time after the popup
 ## opens before the first warning; the interval is the time from one slip to
 ## the next one. SLIP_RING is the ring it moves (0 = the outer one).
-const SLIP_FIRST_DELAY := 6.0
-const SLIP_INTERVAL := 12.0
+const SLIP_FIRST_DELAY := 5.0
+const SLIP_INTERVAL := 8.0
 const SLIP_WARN_TIME := 1.2
 const SLIP_RING := 0
+## Every this many slips the AI also slides the SLIP_EXTRA_RING (0 = never).
+const SLIP_EXTRA_EVERY := 3
+const SLIP_EXTRA_RING := 1
 const SHAKE_TIME := 0.35
 const SHAKE_AMPLITUDE := 4.0
 const SLIP_WARN_TEXT := "هوش مصنوعی… حلقه‌ی بیرونی را می‌لغزاند…"
 const SLIP_MESSAGE := "هوش مصنوعی حلقه‌ی بیرونی را لغزاند!"
+const SLIP_WARN_TEXT_TWO := "هوش مصنوعی… دو حلقه را می‌لغزاند…"
+const SLIP_MESSAGE_TWO := "هوش مصنوعی دو حلقه را لغزاند!"
 const SLIP_MESSAGE_TIME := 2.0
 const STATUS_TEXT := "حلقه‌های هم‌تراز: %s از ۳"
-const HINT_TEXT := "چرخاندن: A / D یا فلش‌ها — انتخاب حلقه: W / S — موس: کلیک و کشیدن"
+const HINT_TEXT := "A / D: چرخاندن — W / S: انتخاب حلقه — موس: کلیک، کشیدن، چرخ"
+## The keys, written at the right of the rings (Latin text only): which ring is
+## selected (the numbered boxes, 1 = outer) and what each key does to it.
+const LEGEND_X_OFFSET := 78.0
+const LEGEND_FONT_SIZE := 12
+const LEGEND_TITLE := "W / S: select"
+const LEGEND_RING_NAMES := ["outer", "middle", "inner"]
+const LEGEND_TURN_TEXTS := ["A / D: turn", "Arrows also work", "Mouse: drag / wheel"]
 const FA_DIGITS := "۰۱۲۳۴۵۶۷۸۹"
 
 # Drawing (pixels inside the popup's content area, 416 x 180).
@@ -111,10 +126,15 @@ var scramble_log: Array[Vector2i] = []
 ## Seconds until the AI's next slip (counted down only while `active`); the
 ## warning is on at SLIP_WARN_TIME or less.
 var slip_left: float = SLIP_FIRST_DELAY + SLIP_WARN_TIME
-## True while the AI is warning (the outer ring blinks).
+## True while the AI is warning (the ring or rings it is about to slide blink).
 var warning: bool = false
+## The rings the AI is warning about (ring indexes), and how many slips it
+## has made since the popup opened.
+var warn_rings: Array[int] = []
+var slip_count: int = 0
 
 var _slip_message_left: float = 0.0
+var _message_two: bool = false
 var _slip_rng := RandomNumberGenerator.new()
 var _drag_ring: int = -1
 var _drag_last_deg: float = 0.0
@@ -261,36 +281,58 @@ func begin_session() -> void:
 	active = true
 	slip_left = SLIP_FIRST_DELAY + SLIP_WARN_TIME
 	warning = false
+	warn_rings = []
+	slip_count = 0
 	_slip_message_left = 0.0
 	_update_status()
 	queue_redraw()
 
 
 ## The AI slides the outer ring one key step (a normal legal move, with its
-## own sound instead of a click). It never completes the alignment: when the
-## chosen direction would, it takes the other one.
+## own sound instead of a click). See _slip().
 func slip_outer() -> void:
+	_slip([SLIP_RING])
+
+
+## The rings the next slip will move: the outer one, plus the middle one on
+## every SLIP_EXTRA_EVERY-th slip.
+func rings_for_next_slip() -> Array[int]:
+	var targets: Array[int] = [SLIP_RING]
+	if SLIP_EXTRA_EVERY > 0 and (slip_count + 1) % SLIP_EXTRA_EVERY == 0:
+		targets.append(SLIP_EXTRA_RING)
+	return targets
+
+
+## Slides every ring of `targets` one key step in one direction. It never
+## completes the alignment: when the chosen direction would, it takes the
+## other one; when both would, nothing moves.
+func _slip(targets: Array) -> void:
 	if locked:
 		return
 	var dir: int = 1 if _slip_rng.randi_range(0, 1) == 1 else -1
-	if would_solve(SLIP_RING, dir):
+	if would_solve(targets, dir):
 		dir = -dir
-	if would_solve(SLIP_RING, dir):
+	if would_solve(targets, dir):
 		return
-	_apply_move(SLIP_RING, dir)
+	for ring in targets:
+		_apply_move(int(ring), dir)
+	slip_count += 1
 	_play_sound(SLIP_SOUND)
 	changed.emit()
 	shake_left = SHAKE_TIME
 	_slip_message_left = SLIP_MESSAGE_TIME
+	_message_two = targets.size() > 1
 	_update_status()
 	queue_redraw()
 	slipped.emit()
 
 
-## True when moving ring `i` by `dir` key steps would align all three gaps.
-func would_solve(i: int, dir: int) -> bool:
+## True when moving every ring of `targets` by `dir` key steps would align all
+## three gaps.
+func would_solve(targets: Array, dir: int) -> bool:
 	var saved: Array[int] = angles.duplicate()
-	_apply_move(i, dir)
+	for ring in targets:
+		_apply_move(int(ring), dir)
 	var solved_now: bool = is_solved()
 	angles = saved
 	return solved_now
@@ -317,9 +359,9 @@ static func fa_digits(value: int) -> String:
 ## otherwise how many rings are aligned.
 func status_text() -> String:
 	if warning:
-		return SLIP_WARN_TEXT
+		return SLIP_WARN_TEXT_TWO if warn_rings.size() > 1 else SLIP_WARN_TEXT
 	if _slip_message_left > 0.0:
-		return SLIP_MESSAGE
+		return SLIP_MESSAGE_TWO if _message_two else SLIP_MESSAGE
 	return STATUS_TEXT % fa_digits(aligned_count())
 
 
@@ -345,6 +387,7 @@ func step(delta: float) -> void:
 		slip_left -= delta
 		if not warning and slip_left <= SLIP_WARN_TIME:
 			warning = true
+			warn_rings = rings_for_next_slip()
 			slip_left = minf(slip_left, SLIP_WARN_TIME)
 			_play_sound(SLIP_WARN_SOUND)
 			warned.emit()
@@ -353,7 +396,8 @@ func step(delta: float) -> void:
 			if slip_left <= 0.0:
 				warning = false
 				slip_left = SLIP_INTERVAL
-				slip_outer()
+				_slip(warn_rings)
+				warn_rings = []
 	_update_status()
 
 
@@ -459,11 +503,30 @@ func _draw() -> void:
 		if i == selected:
 			color = color.lerp(RING_SELECTED_COLOR, 0.6) if not is_ring_aligned(i) else RING_ALIGNED_COLOR
 			width += 3.0
-		if warning and i == SLIP_RING and int(maxf(slip_left, 0.0) * WARN_FLASH_RATE) % 2 == 0:
+		if warning and warn_rings.has(i) and int(maxf(slip_left, 0.0) * WARN_FLASH_RATE) % 2 == 0:
 			color = SLIP_COLOR
 		draw_arc(c, RING_RADII[i], center_angle + half_gap, center_angle - half_gap + TAU, ARC_POINTS, color, width)
 	var apex: Vector2 = marker_pos + Vector2(0, -(outer + RING_WIDTH * 0.5 + 4.0))
 	draw_colored_polygon(PackedVector2Array([apex, apex + Vector2(-7, -11), apex + Vector2(7, -11)]), MARKER_COLOR)
+	_draw_key_legend()
+
+
+## The key legend at the right of the rings: the three numbered ring boxes
+## (the selected one is lit), then what A / D, the arrows and the mouse do.
+func _draw_key_legend() -> void:
+	var font: Font = ThemeDB.fallback_font
+	var c: Vector2 = ring_center()
+	var x: float = c.x + LEGEND_X_OFFSET
+	draw_string(font, Vector2(x, c.y - 52.0), LEGEND_TITLE, HORIZONTAL_ALIGNMENT_LEFT, -1, LEGEND_FONT_SIZE, HINT_COLOR)
+	for i in RING_COUNT:
+		var box := Rect2(Vector2(x, c.y - 46.0 + 19.0 * float(i)), Vector2(24, 16))
+		var lit: bool = i == selected
+		draw_rect(box, RING_SELECTED_COLOR if lit else Color(0.04, 0.06, 0.09, 0.8))
+		draw_rect(box, RING_SELECTED_COLOR if lit else RING_COLOR, false, 1.5)
+		draw_string(font, box.position + Vector2(0, 12), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, LEGEND_FONT_SIZE, Color(0.02, 0.04, 0.06) if lit else HINT_COLOR)
+		draw_string(font, box.position + Vector2(30, 12), str(LEGEND_RING_NAMES[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, LEGEND_FONT_SIZE, RING_SELECTED_COLOR if lit else HINT_COLOR)
+	for i in LEGEND_TURN_TEXTS.size():
+		draw_string(font, Vector2(x, c.y + 26.0 + 16.0 * float(i)), str(LEGEND_TURN_TEXTS[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, LEGEND_FONT_SIZE, MARKER_COLOR if i == 0 else HINT_COLOR)
 
 
 func _make_label(label_name: String, font_size: int, color: Color, align: HorizontalAlignment) -> Label:

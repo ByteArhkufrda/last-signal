@@ -36,7 +36,7 @@ const POPUP_SCENE: PackedScene = preload("res://scenes/levels/rooms/communicatio
 const PIPES_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/pipes_communications.gd")
 const REQUIRED_ITEM := "coolant_chip"
 const POPUP_TITLE := "مدار خنک‌کننده‌ی هسته (۲/۳)"
-const DENIED_TEXT := "تراشه‌ی تنظیم‌کننده لازم است"
+const DENIED_TEXT := "تراشه لازم است — رادار (Q) را بزن"
 const DONE_TEXT := "مدار خنک‌کننده فعال است"
 const GLITCH_SCRIPT: GDScript = preload("res://scripts/levels/rooms/communications/glitch_communications.gd")
 ## The AI's message that breaks off, shown the first time this puzzle opens.

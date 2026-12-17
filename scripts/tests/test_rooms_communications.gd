@@ -108,7 +108,7 @@ const PROPS_COUNTS := {"floor": 18, "wall": 11, "vault": 7, "glows": 18, "steam"
 const PROPS_TILE_STEP := 2.0
 const PIPES_SCRIPT_PATH := "res://scripts/levels/rooms/communications/pipes_communications.gd"
 const PIPES_SEEDS := 40
-const PIPES_DENIED_TEXT := "تراشه‌ی تنظیم‌کننده لازم است"
+const PIPES_DENIED_TEXT := "تراشه لازم است — رادار (Q) را بزن"
 const PIPES_CHIP_NAME := "تراشه‌ی خنک‌کننده"
 const BEAT_SCRIPT_PATH := "res://scripts/levels/rooms/communications/beat_communications.gd"
 const BEAT_LOCKED_TEXT := "هسته قفل است"
@@ -188,6 +188,7 @@ func _run() -> void:
 	await _guarded(_test_pipes_popup_ui, "_test_pipes_popup_ui", 8)
 	await _guarded(_test_beat_ai_and_ui, "_test_beat_ai_and_ui", 13)
 	await _guarded(_test_rings_ai_and_ui, "_test_rings_ai_and_ui", 14)
+	await _guarded(_test_patch9_feel, "_test_patch9_feel", 10)
 	print("test_rooms_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -3481,7 +3482,7 @@ func _test_beat_ai_and_ui() -> void:
 
 
 ## ---- Patch 8: the gate rings' AI slip, easier start, popup look -----------
-## The easiest task: seven scramble moves, a warning before each slip of the
+## The easiest task (but not a pushover): eleven scramble moves, a warning before each slip of the
 ## outer ring (the status line says so, the ring blinks), the first one after
 ## a grace, then one every SLIP_INTERVAL seconds; the slip never completes the
 ## alignment and the clock runs only while the popup is open. The popup has
@@ -3496,14 +3497,14 @@ func _test_rings_ai_and_ui() -> void:
 	rings.warned.connect(func(): warned[0] += 1)
 	rings.slipped.connect(func(): slips[0] += 1)
 	var status_label: Label = rings.get_node("StatusLabel")
-	# Seven scramble moves (one more only when a scramble came out solved).
-	var sizes_ok: bool = rings.SCRAMBLE_MOVES == 7
+	# Eleven scramble moves (one more only when a scramble came out solved).
+	var sizes_ok: bool = rings.SCRAMBLE_MOVES == 11
 	for seed_value in range(1, GATE_SEEDS + 1):
 		rings.scramble(seed_value)
 		var logged: int = rings.scramble_log.size()
 		if logged < rings.SCRAMBLE_MOVES or logged > rings.SCRAMBLE_MOVES + 1:
 			sizes_ok = false
-	assert_true(sizes_ok, "every start is built from seven scramble moves")
+	assert_true(sizes_ok, "every start is built from eleven scramble moves")
 	# The grace, then the first warning.
 	rings.reset(4)
 	var fresh_state: Array = [rings.active, rings.slip_left, rings.warning]
@@ -3591,4 +3592,115 @@ func _test_rings_ai_and_ui() -> void:
 	panel.interact()
 	assert_eq([popup.is_open, live.slip_left, live.warning], [true, live.SLIP_FIRST_DELAY + live.SLIP_WARN_TIME, false], "opening the popup again starts the AI's clock over with the grace")
 	popup.close()
+	await _free_play(play)
+
+
+## ---- Patch 9: the rings' second slip, the key hints on every popup ----------
+## The width of `text` at font size `size`, in the font the labels use.
+func _text_width(text: String, size: int) -> float:
+	var font: Font = ThemeDB.fallback_font
+	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+
+
+func _has_all(text: String, parts: Array) -> bool:
+	for part in parts:
+		if not text.contains(str(part)):
+			return false
+	return true
+
+
+## Every SLIP_EXTRA_EVERY-th slip of the AI moves the middle ring too (with a
+## warning for both and no way to complete the puzzle); each popup's hint line
+## names its keys, everything drawn for the keys fits its area, the next beat
+## is ringed, and the destiny-board hints and the coolant denial name E and Q.
+## Ten checks, always.
+func _test_patch9_feel() -> void:
+	var rings: Control = (load(RINGS_SCRIPT_PATH) as GDScript).new()
+	root.add_child(rings)
+	rings.size = Vector2(416, 180)
+	var status_label: Label = rings.get_node("StatusLabel")
+	rings.reset(4)
+	var sequence: Array = []
+	var expected: Array = []
+	for n in 6:
+		rings.slip_count = n
+		sequence.append(rings.rings_for_next_slip().size())
+		expected.append(2 if (rings.SLIP_EXTRA_EVERY > 0 and (n + 1) % rings.SLIP_EXTRA_EVERY == 0) else 1)
+	assert_eq(sequence, expected, "every SLIP_EXTRA_EVERY-th slip moves two rings, the others one")
+	rings.reset(4)
+	rings.slip_count = rings.SLIP_EXTRA_EVERY - 1
+	rings.slip_left = rings.SLIP_WARN_TIME + 0.1
+	var before_units: Array = _units(rings)
+	rings.step(0.2)
+	var two_warned: bool = rings.warn_rings.size() == 2 and rings.warn_rings[0] == 0 and rings.warn_rings[1] == 1
+	assert_eq([rings.warning, two_warned, status_label.text], [true, true, rings.SLIP_WARN_TEXT_TWO], "the warning names two rings, and both blink")
+	rings.step(rings.SLIP_WARN_TIME)
+	var after_units: Array = _units(rings)
+	var diffs: Array = []
+	for i in 3:
+		diffs.append(posmod(int(after_units[i]) - int(before_units[i]), rings.UNITS_PER_TURN))
+	var step_units: int = rings.KEY_STEP_UNITS
+	var half_units: int = int(step_units * rings.COUPLING)
+	var plus: Array = [step_units, half_units + step_units, half_units]
+	var minus: Array = [rings.UNITS_PER_TURN - step_units, rings.UNITS_PER_TURN - half_units - step_units, rings.UNITS_PER_TURN - half_units]
+	assert_eq([diffs == plus or diffs == minus, status_label.text, rings.reachable(after_units), rings.slip_count], [true, rings.SLIP_MESSAGE_TWO, true, rings.SLIP_EXTRA_EVERY], "the slip moves both rings in one direction (each with the coupling), says so, and the puzzle stays solvable")
+	var never_solved := true
+	for n in 30:
+		rings.locked = false
+		_set_units(rings, rings.UNITS_PER_TURN - step_units, rings.UNITS_PER_TURN - half_units - step_units, rings.UNITS_PER_TURN - half_units)
+		rings._slip([0, 1])
+		if rings.is_solved() or rings.locked:
+			never_solved = false
+	assert_true(never_solved, "a two-ring slip that would align the rings goes the other way")
+	# The hint lines name their keys.
+	var pipes: Control = (load(PIPES_SCRIPT_PATH) as GDScript).new()
+	root.add_child(pipes)
+	pipes.size = Vector2(416, 180)
+	var beat: Control = (load(BEAT_SCRIPT_PATH) as GDScript).new()
+	root.add_child(beat)
+	beat.size = Vector2(416, 180)
+	var keys_ok: bool = _has_all(rings.HINT_TEXT, ["A / D", "W / S"]) and _has_all(pipes.HINT_TEXT, ["WASD", "Space"]) and _has_all(beat.HINT_TEXT, ["Space", "Enter", "Esc"])
+	assert_true(keys_ok, "each hint line names its keys in Latin letters: A / D and W / S for the rings, WASD and Space for the pipes, Space and Enter for the beat")
+	var widest: float = maxf(_text_width(rings.HINT_TEXT, 12), maxf(_text_width(pipes.HINT_TEXT, 12), _text_width(beat.HINT_TEXT, 12)))
+	assert_true(widest <= 416.0 and widest > 0.0, "every hint line fits the 416 px width of the popup content on one line")
+	# The key legend of the rings.
+	var content := Vector2(416, 180)
+	var center := Vector2(content.x * rings.CENTER_X_FRACTION, content.y * 0.5 + rings.CENTER_Y_OFFSET)
+	var legend_texts: Array = [rings.LEGEND_TITLE] + rings.LEGEND_TURN_TEXTS
+	var legend_right: float = 0.0
+	for text in legend_texts:
+		legend_right = maxf(legend_right, center.x + rings.LEGEND_X_OFFSET + _text_width(str(text), rings.LEGEND_FONT_SIZE))
+	var legend_top: float = center.y - 52.0 - float(rings.LEGEND_FONT_SIZE)
+	var legend_bottom: float = center.y + 26.0 + 16.0 * float(rings.LEGEND_TURN_TEXTS.size() - 1) + 4.0
+	assert_true(legend_right <= content.x and legend_top >= rings.STATUS_HEIGHT and legend_bottom <= content.y - rings.HINT_HEIGHT and center.x + rings.LEGEND_X_OFFSET > center.x + rings.RING_RADII[0] + rings.RING_WIDTH, "the rings' key legend sits to the right of the rings, between the status line and the hint line")
+	# The pipes' key caption.
+	var caption_right: float = 0.0
+	for text in pipes.KEY_CAPTION_TEXTS:
+		caption_right = maxf(caption_right, pipes.KEY_CAPTION_X + _text_width(str(text), pipes.KEY_CAPTION_FONT_SIZE))
+	var caption_bottom: float = pipes.KEY_CAPTION_TOP + pipes.KEY_CAPTION_STEP * float(pipes.KEY_CAPTION_TEXTS.size() - 1) + 4.0
+	assert_true(caption_right <= pipes.GRID_ORIGIN.x - pipes.STUB_LENGTH - pipes.END_RADIUS - 4.0 and pipes.KEY_CAPTION_TOP - float(pipes.KEY_CAPTION_FONT_SIZE) >= pipes.STATUS_HEIGHT and caption_bottom <= content.y - pipes.HINT_HEIGHT, "the pipes' key caption sits at the left of the grid, clear of the source")
+	# The beat's key caps and the ringed next dot.
+	var caps_bottom: float = beat.KEYCAP_POS.y + beat.KEYCAP_STEP * float(beat.KEYCAP_TEXTS.size() - 1) + beat.KEYCAP_SIZE.y
+	var halo: float = beat.CORE_RADIUS + float(beat.GLOW_LAYERS) * beat.GLOW_STEP
+	var caps_ok: bool = beat.KEYCAP_POS.y >= beat.ROUND_LABEL_RECT.end.y and caps_bottom <= beat.TIMELINE_Y - beat.DOT_RADIUS and beat.KEYCAP_POS.x + beat.KEYCAP_SIZE.x <= beat.CORE_CENTER.x - halo
+	beat.reset()
+	var no_dot_while_listening: bool = beat.next_dot() == -1
+	_beat_to_input(beat)
+	var first_dot: int = beat.next_dot()
+	beat.press()
+	var second_dot: int = beat.next_dot()
+	beat.hidden_left = 1.0
+	var none_when_cut: bool = beat.next_dot() == -1
+	assert_true(caps_ok and no_dot_while_listening and first_dot == 0 and second_dot == 1 and none_when_cut, "the beat's key caps sit left of the core, and the next dot to tap is ringed (none while listening or while the guide is cut)")
+	rings.queue_free()
+	pipes.queue_free()
+	beat.queue_free()
+	# The destiny board names the keys, and so does the coolant denial.
+	var play: Node2D = await _new_play()
+	var rows: Array = play.mission.get_objectives()
+	var coolant: Node2D = play.room.get_node_or_null("CoolantPanel")
+	var row_ok: bool = rows.size() == 3
+	if row_ok:
+		row_ok = str(rows[0]["hint"]).contains("(E)") and str(rows[1]["hint"]).contains("(Q)") and str(rows[1]["hint"]).contains("(E)") and str(rows[2]["hint"]).contains("(E)")
+	assert_true(row_ok and coolant != null and coolant.DENIED_TEXT.contains("Q"), "the destiny board hints say E (use) and Q (radar), and the coolant panel's denial says to use the radar (Q)")
 	await _free_play(play)

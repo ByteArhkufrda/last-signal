@@ -28,9 +28,9 @@ const BOARD_TITLE := "تابلوی سرنوشت — محوطه‌ی مخابرا
 ## The room's objectives, in board order. "node" is the name of the puzzle
 ## node (group "puzzles") whose `solved` signal ticks the row.
 const OBJECTIVES := [
-	{"id": "gate_rings", "title": "هم‌ترازی حلقه‌های دروازه", "hint": "کارت دسترسی را بردار و پنل دروازه را باز کن", "node": "Panel"},
-	{"id": "coolant_circuit", "title": "مدار خنک‌کننده", "hint": "با رادار تراشه‌ی مخفی را پیدا کن و پنل خنک‌کننده را باز کن", "node": "CoolantPanel"},
-	{"id": "core_beat", "title": "ضرب‌آهنگ هسته", "hint": "دو پازل قبلی را حل کن، کنسول هسته را باز کن و به هسته برس", "node": "CoreConsole"},
+	{"id": "gate_rings", "title": "هم‌ترازی حلقه‌های دروازه", "hint": "کارت دسترسی را بردار (E) و پنل دروازه را باز کن (E)", "node": "Panel"},
+	{"id": "coolant_circuit", "title": "مدار خنک‌کننده", "hint": "با رادار (Q) تراشه‌ی مخفی را پیدا کن، بردار (E) و پنل خنک‌کننده را باز کن (E)", "node": "CoolantPanel"},
+	{"id": "core_beat", "title": "ضرب‌آهنگ هسته", "hint": "دو پازل قبلی را حل کن، کنسول هسته را باز کن (E) و به هسته برس", "node": "CoreConsole"},
 ]
 
 var puzzles_solved: int = 0
