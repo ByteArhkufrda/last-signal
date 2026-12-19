@@ -115,9 +115,9 @@ const BEAT_LOCKED_TEXT := "هسته قفل است"
 const BEAT_FINAL_MESSAGE := "اگر می‌خواهی انسان‌ها در امان بمانند، پیام را ارسال نکن."
 const LOG_TITLES := ["لاگ خدمه — ناهنجاری", "لاگ هوش مرکزی", "پیام آخر خدمه"]
 const LOG_TEXTS := [
-	"ناهنجاری آروم شده. یه ضربان داره: دو تا نزدیک هم، بعد یه مکث. هوش مرکزی می‌گه داره یه چیزی رو ازش جدا می‌کنه. هر دفعه نزدیک‌تر می‌شیم، ضربانش واضح‌تر می‌شه.",
-	"گزارش هوش مرکزی: موضوع داخل سفینه پیدا شد. بیرون نیست، همین‌جاست. نباید به زمین برسه. دارم مسیرها رو می‌بندم.",
-	"یه نور شدید بود. بعدش همه‌جا ساکت شد. بقیه... نیستن. ولی هنوز یه ضربان می‌شنوم. خیلی نزدیکه.",
+	"ناهنجاری آروم شده. یه ضربان داره: دو تا نزدیک هم، بعد یه مکث. هوش مرکزی می‌گه داره یه چیزی رو ازش جدا می‌کنه. هر دفعه نزدیک‌تر می‌شیم، ضربانش واضح‌تر می‌شه.\nیادداشت برای بعدی‌ها: هر حلقه فقط با چرخوندن خودش هم‌تراز می‌شه. هوش مرکزی هر چند ثانیه، بعد از یه چشمک، حلقه‌ی بیرونی رو می‌لغزونه.",
+	"گزارش هوش مرکزی: موضوع داخل سفینه پیدا شد. بیرون نیست، همین‌جاست. نباید به زمین برسه. دارم مسیرها رو می‌بندم.\nیکی از ما زیرش نوشته: مایع باید به هر سه شیر برسه. دما که بره بالا، همه‌چیز به‌هم می‌ریزه. هوش مرکزی هر چند ثانیه یه لوله رو می‌چرخونه؛ قبلش اون خونه قرمز می‌زنه.",
+	"یه نور شدید بود. بعدش همه‌جا ساکت شد. بقیه... نیستن. ولی هنوز یه ضربان می‌شنوم. خیلی نزدیکه.\nاگه کسی رسید به کنسول: ریتم رو تکرار کن. از دور دوم، بعد از پارازیت، هوش مرکزی چند ثانیه راهنما رو پنهان می‌کنه؛ ضربه‌های خودت می‌مونن. هر دور جای خطا تنگ‌تر می‌شه.",
 ]
 const GLITCH_TEXTS := [
 	"دروازه… قفله… برگرد… بر… [قطع شد]",
@@ -192,6 +192,10 @@ func _run() -> void:
 	await _guarded(_test_pipes_heat, "_test_pipes_heat", 12)
 	await _guarded(_test_rings_independent, "_test_rings_independent", 5)
 	await _guarded(_test_log_dots, "_test_log_dots", 3)
+	await _guarded(_test_log_tips, "_test_log_tips", 7)
+	await _guarded(_test_board_pages, "_test_board_pages", 9)
+	await _guarded(_test_board_rows, "_test_board_rows", 5)
+	await _guarded(_test_patch11_hints, "_test_patch11_hints", 2)
 	print("test_rooms_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -3847,3 +3851,221 @@ func _test_log_dots() -> void:
 		names_after.append(str(tower.name))
 	assert_eq(names_after, ["Panel", "CoolantPanel", "CoreConsole", "CrewLog2", "CrewLog3"], "a log that has been read is taken off the minimap")
 	await _free_play(play)
+
+
+## ---- Patch 11: each crew log ends with one practical tip --------------------
+const LOG_SCRIPT_PATH := "res://scripts/levels/rooms/communications/log_communications.gd"
+## The story part of the three logs: what they said before the tips were added.
+const LOG_STORY_TEXTS := [
+	"ناهنجاری آروم شده. یه ضربان داره: دو تا نزدیک هم، بعد یه مکث. هوش مرکزی می‌گه داره یه چیزی رو ازش جدا می‌کنه. هر دفعه نزدیک‌تر می‌شیم، ضربانش واضح‌تر می‌شه.",
+	"گزارش هوش مرکزی: موضوع داخل سفینه پیدا شد. بیرون نیست، همین‌جاست. نباید به زمین برسه. دارم مسیرها رو می‌بندم.",
+	"یه نور شدید بود. بعدش همه‌جا ساکت شد. بقیه... نیستن. ولی هنوز یه ضربان می‌شنوم. خیلی نزدیکه.",
+]
+
+
+## The tip at the end of each log (rings, pipes, beat) is short, in the
+## crew's voice, gives nothing of the ending away, and the text fits the
+## popup. Seven checks, always.
+func _test_log_tips() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var log_script: GDScript = load(LOG_SCRIPT_PATH)
+	var popup_script: GDScript = load(POPUP_SCRIPT_PATH)
+	var font: Font = ThemeDB.fallback_font
+	var tips: Array = []
+	var stories_kept := true
+	var all_fit := true
+	var longest_text := 0
+	var longest_tip := 0
+	var tip_breaks := 0
+	var any_spoiler := false
+	var ship_word := false
+	for i in 3:
+		var full: String = str(room.LOG_TEXTS[i])
+		var story: String = str(LOG_STORY_TEXTS[i])
+		if not full.begins_with(story):
+			stories_kept = false
+		var tip: String = full.substr(story.length()).strip_edges()
+		tips.append(tip)
+		longest_tip = maxi(longest_tip, tip.length())
+		longest_text = maxi(longest_text, full.length())
+		tip_breaks += tip.count("\n")
+		if _has_any(tip, ["زمین", "انسان", "ارسال", "پیام", "موجود"]):
+			any_spoiler = true
+		if full.contains("کشتی"):
+			ship_word = true
+		if not log_script.text_fits(full, font, log_script.TEXT_MIN_FONT_SIZE, log_script.TEXT_RECT.size.x, log_script.TEXT_RECT.size.y):
+			all_fit = false
+	assert_true(stories_kept, "the story part of each log is the same as before: the tip is only added at the end")
+	var rings_ok: bool = _has_all(str(tips[0]), ["هر حلقه", "خودش", "چشمک", "بیرونی", "لغزون"])
+	var pipes_ok: bool = _has_all(str(tips[1]), ["سه شیر", "دما", "لوله", "قرمز"])
+	var beat_ok: bool = _has_all(str(tips[2]), ["ریتم", "تکرار", "دور دوم", "پارازیت", "پنهان", "خودت", "خطا"])
+	assert_eq([rings_ok, pipes_ok, beat_ok], [true, true, true], "log 1 tells about the rings, log 2 about the pipes and log 3 about the beat, each with its AI warning")
+	assert_eq([any_spoiler, ship_word], [false, false], "the tips give nothing of the ending away, and the word for the ship is always سفینه")
+	assert_true(longest_tip <= 200 and tip_breaks == 0, "each tip is one short paragraph (at most about two lines)")
+	assert_true(all_fit and longest_text <= 380, "every log text fits the popup's text rect, even at the smaller font size")
+	var logs: Array = []
+	for i in 3:
+		logs.append(room.get_node("CrewLog%d" % (i + 1)))
+	var shown_sizes: Array = []
+	var expected_sizes: Array = []
+	var clipped := true
+	var sizes_ok := true
+	for i in 3:
+		logs[i].open_log()
+		var label: Label = logs[i].text_label
+		var shown: int = label.get_theme_font_size("font_size")
+		shown_sizes.append(shown)
+		expected_sizes.append(log_script.fit_font_size(str(room.LOG_TEXTS[i]), label.get_theme_font("font")))
+		if not label.clip_text:
+			clipped = false
+		if shown < log_script.TEXT_MIN_FONT_SIZE or shown > log_script.TEXT_FONT_SIZE:
+			sizes_ok = false
+		logs[i].popup.close()
+	assert_eq([shown_sizes, clipped, sizes_ok], [expected_sizes, true, true], "an open log shows its text at the fitted font size (12 or 13), and the label clips what could still spill")
+	var content_w: float = popup_script.FRAME_SIZE.x - popup_script.CONTENT_MARGIN.x - popup_script.CONTENT_MARGIN.z
+	var content_h: float = popup_script.FRAME_SIZE.y - popup_script.CONTENT_MARGIN.y - popup_script.CONTENT_MARGIN.w
+	var rect: Rect2 = log_script.TEXT_RECT
+	var button_top: float = content_h - log_script.BUTTON_HEIGHT - 4.0
+	var inside: bool = rect.position.x >= 0.0 and rect.position.y >= 0.0 and rect.end.x <= content_w and rect.end.y <= button_top
+	var limit := Vector2(640, 360) * 0.8
+	assert_true(inside and popup_script.FRAME_SIZE.x <= limit.x and popup_script.FRAME_SIZE.y <= limit.y, "the text rect sits above the close button inside the popup, and the popup is at most 80% of the 640x360 viewport")
+	await _free_play(play)
+
+
+## ---- Patch 11: the destiny board's three pages -------------------------------
+const BOARD_SCRIPT_PATH := "res://scripts/levels/rooms/communications/destiny_board_communications.gd"
+const MINIMAP_SCRIPT_PATH := "res://scripts/ui/minimap.gd"
+
+
+## A / D or the arrows turn the board's pages (objectives, controls, room
+## status); the status follows the live room; the board always opens on the
+## first page; Esc closes it from any page. Nine checks, always.
+func _test_board_pages() -> void:
+	var play: Node2D = await _new_play()
+	var mission: Node = play.mission
+	var board: Control = mission.get("_board")
+	var player: CharacterBody2D = play.player
+	var room: Node2D = play.room
+	var header: Label = board.get_node("PageHeader")
+	mission._open_board()
+	await process_frame
+	assert_eq([board.page, header.text], [0, "صفحه ۱ از ۳ — " + str(board.PAGE_TITLES[0])], "the board opens on page 1 of 3 (the objectives) with its header line")
+	await _press_key(KEY_D)
+	assert_eq([board.page, header.text.begins_with("صفحه ۲ از ۳")], [1, true], "D turns to page 2 and the header says so")
+	var joined := ""
+	for row in board._page_rows:
+		joined += str(row["text"]) + "\n"
+	var keys_ok: bool = _has_all(joined, ["W A S D", "E:", "Q:", "B:", "Esc", "A / D", "W / S", "موس", "WASD", "Space", "کلیک", "خاکستری", "کهربایی", "سبز", "خوانده"])
+	assert_true(keys_ok, "the controls page names the game keys, the keys of the three tasks (rings with the mouse, pipes, beat) and the minimap dots")
+	var dot_colors: Array = []
+	for dot in board._dots:
+		dot_colors.append(dot["color"])
+	var minimap_script: GDScript = load(MINIMAP_SCRIPT_PATH)
+	var same_as_minimap: bool = board.DOT_LOCKED == minimap_script.COLOR_TOWER_OFF and board.DOT_READY == minimap_script.COLOR_TOWER_POWERED and board.DOT_DONE == minimap_script.COLOR_TOWER_ONLINE
+	assert_eq([dot_colors, same_as_minimap], [[board.DOT_LOCKED, board.DOT_READY, board.DOT_DONE, board.DOT_LOCKED], true], "the legend dots are grey, amber, green, grey: the minimap's own colours")
+	await _press_key(KEY_D)
+	var status_rows: Array = board._page_rows
+	assert_eq([board.page, str(status_rows[3]["text"]).contains("۰ از ۳"), str(status_rows[5]["text"]).contains("کارت دسترسی"), str(status_rows[0]["text"]).ends_with("قفل"), board._dots.size()], [2, true, true, true, 3], "page 3 at the start: nothing read, the gate panel locked (the card comes first), a dot for each of the three tasks")
+	mission._close_board()
+	player.inventory[room.get_node("Panel").REQUIRED_ITEM] = 1
+	var crew_log: Node2D = room.get_node("CrewLog1")
+	crew_log.open_log()
+	crew_log.popup.close()
+	mission._open_board()
+	assert_eq(board.page, 0, "the board always opens on the first page again")
+	board.show_page(2)
+	var later_rows: Array = board._page_rows
+	assert_eq([str(later_rows[0]["text"]).ends_with("آماده"), str(later_rows[3]["text"]).contains("۱ از ۳"), str(later_rows[5]["text"]).begins_with("مقصد بعدی"), str(later_rows[5]["text"]).contains("آماده است")], [true, true, true, true], "with the card and one log read the status page shows the gate panel ready, one log of three and the next destination")
+	var pages: Array = []
+	board.show_page(0)
+	await _press_key(KEY_A)
+	pages.append(board.page)
+	await _press_key(KEY_RIGHT)
+	pages.append(board.page)
+	await _press_key(KEY_LEFT)
+	pages.append(board.page)
+	await _press_key(KEY_D)
+	pages.append(board.page)
+	assert_eq(pages, [2, 0, 2, 0], "A and the left arrow go back, D and the right arrow go forward, and the pages wrap round")
+	await _press_key(KEY_D)
+	await _press_key(KEY_ESCAPE)
+	await create_timer(0.1).timeout
+	assert_eq([board.visible, player.input_frozen], [false, false], "Esc closes the board from any page and unfreezes the player")
+	await _free_play(play)
+
+
+## The rows of the controls and status pages: the branches of the next
+## destination, the words, RTL labels, the layout and the widths. Five
+## checks, always.
+func _test_board_rows() -> void:
+	var board_script: GDScript = load(BOARD_SCRIPT_PATH)
+	var board: Control = board_script.new()
+	root.add_child(board)
+	await process_frame
+	var results: Array = [
+		board.next_destination({"panel": 1}),
+		board.next_destination({"panel": 2, "coolant": 0}),
+		board.next_destination({"panel": 2, "coolant": 1}),
+		board.next_destination({"panel": 2, "coolant": 2, "console": 1}),
+		board.next_destination({"panel": 2, "coolant": 2, "console": 2}),
+		board.next_destination({"panel": 2, "coolant": 2, "console": 2, "core_off": true}),
+	]
+	var branches: Array = [
+		str(results[0]).contains("حلقه") and str(results[0]).contains("آماده"),
+		str(results[1]).contains("تراشه"),
+		str(results[2]).contains("خنک") and str(results[2]).contains("آماده"),
+		str(results[3]).contains("کنسول") and str(results[3]).contains("آماده"),
+		str(results[4]).contains("هسته"),
+		results[5],
+	]
+	assert_eq(branches, [true, true, true, true, true, "مرکز فرماندهی"], "the next destination follows the order of the room: gate panel, coolant panel, console, core, then the command center")
+	var words: Array = [board.core_text({}), board.core_text({"core_armed": true}), board.core_text({"core_armed": true, "core_off": true}), board.state_word(0), board.state_word(1), board.state_word(2)]
+	assert_eq(words, ["روشن", "راه باز است", "خاموش", "قفل", "آماده", "تمام"], "the core reads on, way open or off; a task reads locked, ready or done")
+	board.open("t", [])
+	var labels: Array = board.find_children("*", "Label", true, false)
+	var rtl_count := 0
+	for label in labels:
+		if (label as Label).text_direction == Control.TEXT_DIRECTION_RTL:
+			rtl_count += 1
+	assert_eq([labels.size() == board.ROW_POOL + 1, rtl_count == labels.size()], [true, true], "the header and every row label of the board are explicit RTL")
+	var statuses: Array = [
+		{},
+		{"panel": 2},
+		{"panel": 2, "coolant": 2},
+		{"panel": 2, "coolant": 2, "console": 2},
+		{"panel": 2, "coolant": 2, "console": 2, "core_off": true},
+	]
+	var page_sets: Array = [board.controls_rows()]
+	for status in statuses:
+		page_sets.append(board.status_rows(status))
+	var layout_ok := true
+	var widest := 0.0
+	var width_limit: float = board.PANEL_SIZE.x - board.SIDE_MARGIN * 2.0 - board.DOT_SPACE
+	var bottom_limit: float = board.PANEL_SIZE.y - 44.0
+	for rows in page_sets:
+		var tops: Array = board.layout_tops(rows)
+		if rows.size() > board.ROW_POOL or float(tops[tops.size() - 1]) + board.ROW_HEIGHT > bottom_limit:
+			layout_ok = false
+		for row in rows:
+			widest = maxf(widest, _text_width(str(row["text"]), board.ROW_FONT_SIZE))
+	assert_true(layout_ok, "each new page has at most ROW_POOL rows and its last row ends above the close button")
+	assert_true(widest > 0.0 and widest <= width_limit, "every row of the controls and status pages fits one line of the panel")
+	board.queue_free()
+	await process_frame
+
+
+## The popup hint lines are down to the two or three main keys (the controls
+## page has the rest). Two checks, always.
+func _test_patch11_hints() -> void:
+	var rings_script: GDScript = load(RINGS_SCRIPT_PATH)
+	var pipes_script: GDScript = load(PIPES_SCRIPT_PATH)
+	var beat_script: GDScript = load(BEAT_SCRIPT_PATH)
+	var hints: Array = [rings_script.HINT_TEXT, pipes_script.HINT_TEXT, beat_script.HINT_TEXT]
+	assert_eq(hints, ["A / D: چرخاندن — W / S: حلقه", "WASD: حرکت — Space: چرخاندن", "Space: ضربه — Esc: بستن"], "the three popups keep one very short hint line each")
+	var longest := 0
+	var widest := 0.0
+	for hint in hints:
+		longest = maxi(longest, str(hint).length())
+		widest = maxf(widest, _text_width(str(hint), 12))
+	assert_true(longest <= 30 and widest > 0.0 and widest <= 300.0, "each hint line is at most about 30 letters and fits one line")

@@ -94,7 +94,7 @@ const JAM_WARN_TEXT := "پارازیت…"
 const JAM_HIDE_TEXT := "راهنما قطع شد…"
 const JAM_FLASH_RATE := 6.0
 const JAM_COLOR := Color(1.0, 0.3, 0.25)
-const HINT_TEXT := "Space / کلیک: ضربه — Esc: بستن"
+const HINT_TEXT := "Space: ضربه — Esc: بستن"
 const HINT_COLOR := Color(0.65, 0.72, 0.8)
 ## How long a beat stays lit while the pattern plays.
 const PULSE_TIME := 0.15

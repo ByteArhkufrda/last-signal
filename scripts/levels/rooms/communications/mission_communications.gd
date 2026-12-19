@@ -5,6 +5,8 @@
 ## unchanged. The board only works in the standalone launcher (the
 ## mission needs the room's Player as a sibling); in the reassembled
 ## level the corridor owns the single mission.
+## Patch 11: the board also has a status page; get_room_status() reads the
+## live room (the launcher's `room`) for it.
 extends Node
 ## Last Signal — Mission tracker (Phase 8).
 ##
@@ -23,6 +25,7 @@ const TOTAL_PUZZLES := 3
 const TOTAL_TOWERS := 3
 
 const DestinyBoard := preload("res://scripts/levels/rooms/communications/destiny_board_communications.gd")
+const STATE: GDScript = preload("res://scripts/levels/rooms/communications/state_communications.gd")
 ## The destiny board's title (the board itself holds no room strings).
 const BOARD_TITLE := "تابلوی سرنوشت — محوطه‌ی مخابرات"
 ## The room's objectives, in board order. "node" is the name of the puzzle
@@ -41,6 +44,8 @@ var is_complete: bool = false
 var _stage: int = 0
 
 var _player: CharacterBody2D = null
+## The room the launcher built (null when the level has none): the status page reads it.
+var _room: Node2D = null
 var _board: Control = null
 var _board_shown: bool = false
 ## Puzzle node name -> true once that puzzle is solved.
@@ -54,6 +59,7 @@ func _ready() -> void:
 	_player = level.get_node_or_null("Player") as CharacterBody2D
 	if _player == null:
 		return  # no Player to freeze: stay dormant, never crash
+	_room = level.get("room") as Node2D
 	_build_board()
 	for puzzle in get_tree().get_nodes_in_group("puzzles"):
 		if level.is_ancestor_of(puzzle) and puzzle.has_signal("solved"):
@@ -68,6 +74,44 @@ func get_objectives() -> Array:
 	for row in OBJECTIVES:
 		rows.append({"id": row["id"], "title": row["title"], "hint": row["hint"], "done": bool(_done.get(str(row["node"]), false))})
 	return rows
+
+
+## The status page's data, from the live room: the state of the three tasks
+## (their get_state()), the crew logs read and in the room, and whether the
+## core is open to touch or shut down. Without a room: all locked, no logs.
+func get_room_status() -> Dictionary:
+	var status := {
+		"panel": STATE.STATE_LOCKED,
+		"coolant": STATE.STATE_LOCKED,
+		"console": STATE.STATE_LOCKED,
+		"logs_read": 0,
+		"logs_total": 0,
+		"core_armed": false,
+		"core_off": false,
+	}
+	if _room == null:
+		return status
+	status["panel"] = _task_state(str(OBJECTIVES[0]["node"]))
+	status["coolant"] = _task_state(str(OBJECTIVES[1]["node"]))
+	status["console"] = _task_state(str(OBJECTIVES[2]["node"]))
+	status["logs_read"] = int(_room.get("logs_read"))
+	status["logs_total"] = _room.find_children("CrewLog*", "", false, false).size()
+	var core: Node = _room.get_node_or_null("Core")
+	if core != null:
+		status["core_armed"] = core.get("armed") == true
+		status["core_off"] = core.get("shut_down") == true
+	return status
+
+
+## The get_state() of the task node called `node_name` in the room (locked
+## when there is no such node).
+func _task_state(node_name: String) -> int:
+	if _room == null:
+		return STATE.STATE_LOCKED
+	var task: Node = _room.get_node_or_null(node_name)
+	if task != null and task.has_method("get_state"):
+		return int(task.get_state())
+	return STATE.STATE_LOCKED
 
 
 func is_board_open() -> bool:
@@ -107,6 +151,7 @@ func _show_board_once() -> void:
 func _open_board() -> void:
 	if _board == null:
 		return
+	_board.set_status(get_room_status())
 	_board.open(BOARD_TITLE, get_objectives())
 	if _player != null:
 		_player.input_frozen = true
@@ -133,6 +178,7 @@ func _on_puzzle_node_solved(puzzle: Node) -> void:
 	_done[str(puzzle.name)] = true
 	if _board != null:
 		_board.refresh(get_objectives())
+		_board.set_status(get_room_status())
 
 
 func current_text() -> String:

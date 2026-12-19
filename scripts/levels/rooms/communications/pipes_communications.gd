@@ -95,7 +95,7 @@ const AI_TURN_SOUND := "zap"
 const AI_WARN_TEXT := "هوش مصنوعی… یک لوله را می‌بندد…"
 const AI_TURN_TEXT := "هوش مصنوعی یک لوله را چرخاند!"
 const STATUS_TEXT := "شیرهای وصل‌شده: %s از ۳ — دما: %s٪"
-const HINT_TEXT := "WASD: انتخاب — Space / کلیک: چرخاندن"
+const HINT_TEXT := "WASD: حرکت — Space: چرخاندن"
 
 # Drawing (pixels inside the popup's content area, 416 x 180).
 const CELL := 32.0

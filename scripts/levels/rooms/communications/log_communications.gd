@@ -12,6 +12,12 @@ extends Node2D
 ## interact_label / interact() / set_highlighted(), and an `interacted`
 ## signal with `message` for the wiring's HUD message. The title and text
 ## are set by the room (communications.gd keeps the texts).
+##
+## Patch 11: the end of each log carries one practical tip for the task of
+## its zone, in the crew's own voice (the story part is unchanged and says
+## nothing of the ending). The text must stay inside its rect: it is shown
+## at TEXT_FONT_SIZE, or at TEXT_MIN_FONT_SIZE when it would not fit at the
+## larger size (fit_font_size), and the label clips whatever is left over.
 
 signal interacted(node: Node2D)
 signal first_read(node: Node2D)
@@ -19,8 +25,12 @@ signal first_read(node: Node2D)
 const POPUP_SCENE: PackedScene = preload("res://scenes/levels/rooms/communications/popup_communications.tscn")
 const CLOSE_TEXT := "بستن"
 const TEXT_FONT_SIZE := 13
+## The smaller size the text falls back to when it does not fit at TEXT_FONT_SIZE.
+const TEXT_MIN_FONT_SIZE := 12
 const TEXT_COLOR := Color(0.85, 0.95, 1.0)
-const TEXT_RECT := Rect2(8, 2, 400, 132)
+## Inside the popup's 416 x 180 content area, above the close button (which
+## starts at y = 146).
+const TEXT_RECT := Rect2(8, 2, 400, 140)
 const BUTTON_HALF_WIDTH := 55.0
 const BUTTON_HEIGHT := 30.0
 ## The look (patch 2): a small datapad drawn with _draw, bright while unread
@@ -65,6 +75,7 @@ func open_log() -> bool:
 	if not popup.open(log_title):
 		return false
 	text_label.text = log_text
+	text_label.add_theme_font_size_override("font_size", fit_font_size(log_text, text_label.get_theme_font("font")))
 	if not was_read:
 		was_read = true
 		_request_redraw()
@@ -83,6 +94,23 @@ static func pad_line_color(read: bool) -> Color:
 	if not read:
 		return PAD_LINE_COLOR
 	return Color(PAD_LINE_COLOR.r * PAD_READ_DIM, PAD_LINE_COLOR.g * PAD_READ_DIM, PAD_LINE_COLOR.b * PAD_READ_DIM, 1.0)
+
+
+## True when `text` fits `width` x `height` in `font` at `font_size` (wrapped
+## at `width`). Without a font there is nothing to measure: true. Pure helper.
+static func text_fits(text: String, font: Font, font_size: int, width: float, height: float) -> bool:
+	if font == null:
+		return true
+	var measured: Vector2 = font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width, font_size)
+	return measured.y <= height
+
+
+## The font size the log's text is shown at: TEXT_FONT_SIZE, or
+## TEXT_MIN_FONT_SIZE when it does not fit TEXT_RECT at the larger size.
+static func fit_font_size(text: String, font: Font) -> int:
+	if text_fits(text, font, TEXT_FONT_SIZE, TEXT_RECT.size.x, TEXT_RECT.size.y):
+		return TEXT_FONT_SIZE
+	return TEXT_MIN_FONT_SIZE
 
 
 func _request_redraw() -> void:
@@ -113,6 +141,7 @@ func _ensure_popup() -> void:
 	text_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	text_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text_label.clip_text = true
 	text_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text_label.add_theme_font_size_override("font_size", TEXT_FONT_SIZE)
 	text_label.add_theme_color_override("font_color", TEXT_COLOR)

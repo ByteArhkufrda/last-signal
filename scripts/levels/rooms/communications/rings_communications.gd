@@ -80,7 +80,7 @@ const SLIP_WARN_TEXT_TWO := "هوش مصنوعی… دو حلقه را می‌ل
 const SLIP_MESSAGE_TWO := "هوش مصنوعی دو حلقه را لغزاند!"
 const SLIP_MESSAGE_TIME := 2.0
 const STATUS_TEXT := "حلقه‌های هم‌تراز: %s از ۳"
-const HINT_TEXT := "A / D: چرخاندن — W / S: انتخاب حلقه"
+const HINT_TEXT := "A / D: چرخاندن — W / S: حلقه"
 const FA_DIGITS := "۰۱۲۳۴۵۶۷۸۹"
 
 # Drawing (pixels inside the popup's content area, 416 x 180).
