@@ -25,6 +25,10 @@ var _puzzles_solved: int = 0
 ## (the regulator chip). The array is the one the minimap holds: a picked-up
 ## object is taken out of it.
 var _hidden_dots: Array = []
+## The nodes the minimap shows as dots: the three tasks, then the crew logs
+## that are not read yet (grey, the dimmest dot: they have no is_active or
+## power_restored). A log that is read is taken out of this array.
+var _dot_nodes: Array = []
 
 
 ## Wire `root` (a standalone room's play root). The launcher passes its
@@ -86,7 +90,11 @@ func _setup_minimap() -> void:
 	var areas: Array = [{"name": MapData.AREA_NAME, "rect": MapData.AREA_RECT, "tint": Color(0, 0, 0, 0)}]
 	var no_walls: Array[Rect2] = []
 	_hidden_dots = hidden_dot_nodes()
-	hud.setup_minimap(areas, no_walls, _player, task_dot_nodes(), _hidden_dots, [])
+	_dot_nodes = task_dot_nodes()
+	for log_node in log_dot_nodes():
+		_dot_nodes.append(log_node)
+		log_node.first_read.connect(_on_log_read)
+	hud.setup_minimap(areas, no_walls, _player, _dot_nodes, _hidden_dots, [])
 	hud.set_minimap_outline(MapData.floor_polygons(), MapData.hole_polygons())
 	hud.set_minimap_area(str(_root.get("current_area")))
 
@@ -228,6 +236,20 @@ func task_dot_nodes() -> Array:
 				nodes.append(node)
 				break
 	return nodes
+
+
+## The crew logs that are not read yet, in the room's order: the minimap shows
+## each as a faint grey dot until it is read.
+func log_dot_nodes() -> Array:
+	var nodes: Array = []
+	for node in _root.get_tree().get_nodes_in_group("interactable"):
+		if _root.is_ancestor_of(node) and node is Node2D and node.has_signal("first_read") and node.get("was_read") != true:
+			nodes.append(node)
+	return nodes
+
+
+func _on_log_read(node: Node2D) -> void:
+	_dot_nodes.erase(node)
 
 
 ## The room's hidden objects (the chip). The minimap draws one only after

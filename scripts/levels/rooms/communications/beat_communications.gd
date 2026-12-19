@@ -94,19 +94,8 @@ const JAM_WARN_TEXT := "پارازیت…"
 const JAM_HIDE_TEXT := "راهنما قطع شد…"
 const JAM_FLASH_RATE := 6.0
 const JAM_COLOR := Color(1.0, 0.3, 0.25)
-const HINT_TEXT := "Space / Enter / کلیک چپ: ضربه‌ی سریع — Esc: بستن"
+const HINT_TEXT := "Space / کلیک: ضربه — Esc: بستن"
 const HINT_COLOR := Color(0.65, 0.72, 0.8)
-## The keys that tap, drawn as key caps at the left of the core (Latin text
-## only): they light up while the player is repeating, and the next dot of
-## the guide is ringed.
-const KEYCAP_TEXTS := ["Space", "Enter", "Click"]
-const KEYCAP_POS := Vector2(8, 40)
-const KEYCAP_SIZE := Vector2(60, 17)
-const KEYCAP_STEP := 21.0
-const KEYCAP_FONT_SIZE := 12
-const KEYCAP_ACTIVE_COLOR := Color(1.0, 0.85, 0.3)
-const KEYCAP_IDLE_COLOR := Color(0.35, 0.42, 0.5)
-const NEXT_DOT_COLOR := Color(1.0, 0.85, 0.3)
 ## How long a beat stays lit while the pattern plays.
 const PULSE_TIME := 0.15
 const START_DELAY := 0.9
@@ -476,17 +465,6 @@ func _step_jam(delta: float) -> void:
 		_refresh_labels()
 
 
-## The index of the dot the player has to tap next (ringed on the timeline),
-## or -1 when there is none to show (not repeating, the guide is cut, or all
-## the dots are done).
-func next_dot() -> int:
-	if phase != PHASE_INPUT or not guide_visible():
-		return -1
-	if presses.size() >= offsets_of(round_index).size():
-		return -1
-	return presses.size()
-
-
 ## True while the timeline shows the pattern's dots (not while the AI has
 ## cut the guide).
 func guide_visible() -> bool:
@@ -564,12 +542,6 @@ func _draw() -> void:
 			draw_circle(at, DOT_RADIUS, DOT_LIT_COLOR)
 		else:
 			draw_arc(at, DOT_RADIUS, 0.0, TAU, 20, DOT_GUIDE_COLOR, 2.0)
-	# The next dot to tap is ringed while the player is repeating.
-	var next_index: int = next_dot()
-	if next_index >= 0:
-		var next_at := Vector2(timeline_x(float(offsets[next_index])), TIMELINE_Y)
-		draw_arc(next_at, DOT_RADIUS + 4.0, 0.0, TAU, 24, NEXT_DOT_COLOR, 2.0)
-	_draw_keycaps()
 	if phase == PHASE_INPUT or phase == PHASE_BAD or phase == PHASE_OK or phase == PHASE_DONE:
 		for i in presses.size():
 			var seconds: float = float(presses[i]) - float(presses[0])
@@ -586,18 +558,6 @@ func _draw() -> void:
 			var u: float = fposmod(x / ECG_PERIOD_PX + ecg_phase, 1.0)
 			points.append(Vector2(ECG_RECT.position.x + x, base_y - ecg_wave(u) * amplitude))
 		draw_polyline(points, ECG_COLOR, 1.5)
-
-
-## The keys that tap, as key caps (Latin text): amber while the player is
-## repeating the pattern, grey otherwise.
-func _draw_keycaps() -> void:
-	var font: Font = ThemeDB.fallback_font
-	var color: Color = KEYCAP_ACTIVE_COLOR if phase == PHASE_INPUT else KEYCAP_IDLE_COLOR
-	for i in KEYCAP_TEXTS.size():
-		var cap := Rect2(KEYCAP_POS + Vector2(0, KEYCAP_STEP * float(i)), KEYCAP_SIZE)
-		draw_rect(cap, Color(0.04, 0.06, 0.09, 0.8))
-		draw_rect(cap, color, false, 1.5)
-		draw_string(font, cap.position + Vector2(0, 13), str(KEYCAP_TEXTS[i]), HORIZONTAL_ALIGNMENT_CENTER, KEYCAP_SIZE.x, KEYCAP_FONT_SIZE, color)
 
 
 func _make_label(label_name: String, font_size: int, color: Color, align: HorizontalAlignment, rect: Rect2) -> Label:

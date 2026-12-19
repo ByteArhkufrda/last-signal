@@ -5,18 +5,19 @@ extends Control
 ## Three concentric rings, each with a gap, drawn with _draw (coded
 ## shapes, no art). Goal: all three gaps under the marker at the top.
 ##
-## Coupling: turning ring i by one key step (KEY_STEP_UNITS) also turns
-## the NEXT ring by half of that step (COUPLING); the innermost ring has
-## no next one and turns alone. Angles are whole units of UNIT_DEG, so
-## every state is exact (no float drift) and the key step of the next
-## ring is a whole number of units.
+## The rings are independent (patch 10): turning a ring by one key step
+## (KEY_STEP_UNITS) moves that ring and no other, so a ring can only be
+## aligned by turning that very ring: the player must turn all three. Angles
+## are whole units of UNIT_DEG, so every state is exact (no float drift).
 ##
 ## Always solvable: the start state is built by applying random legal
 ## moves to the solved state (scramble, SCRAMBLE_MOVES of them: this is the
-## easiest of the three tasks); the solution is those moves undone in
-## reverse order (solution_moves). The AI's slip is a normal legal move
-## too (one key step of the outer ring), so a slipped puzzle is still
-## solvable. reachable() checks that independently.
+## easiest of the three tasks); then every ring that came out aligned gets one
+## more move of its own, so each of the three rings starts out of line and
+## needs at least one turn by the player. The solution is those moves undone
+## in reverse order (solution_moves). The AI's slip is a normal legal move
+## too (one key step), so a slipped puzzle is still solvable. reachable()
+## checks that independently.
 ##
 ## The AI's slip (patches 8 and 9; nothing is ever lost and nothing can
 ## fail): while the popup is open the AI slides the outer ring one key step,
@@ -24,11 +25,12 @@ extends Control
 ## plus the warning, then every SLIP_INTERVAL seconds. Every SLIP_EXTRA_EVERY-th
 ## slip it slides the middle ring (SLIP_EXTRA_RING) too, in the same direction.
 ## It warns first: for SLIP_WARN_TIME seconds the ring (or both rings) blinks
-## and the status line says so. The slip never completes the alignment (it
-## takes the other direction when one would) and a locked puzzle is left
-## alone. Both rings move by legal moves, so the puzzle stays solvable. Its
-## clock runs only while the popup is open (`active`) and starts over each
-## time the popup opens.
+## and the status line says so. A slip never puts a ring that is out of line
+## into line (it takes the other direction, or slides the outer ring alone,
+## or does nothing), so the AI never solves the puzzle or does the player's
+## work; a locked puzzle is left alone. The rings move by legal moves, so the
+## puzzle stays solvable. Its clock runs only while the popup is open
+## (`active`) and starts over each time the popup opens.
 ##
 ## Layout (inside the popup's 416 x 180 content area): a status line on top
 ## (how many rings are aligned, or the AI's warning), the rings in the middle,
@@ -57,7 +59,6 @@ const RING_COUNT := 3
 const UNITS_PER_TURN := 24
 const UNIT_DEG := 15.0
 const KEY_STEP_UNITS := 2
-const COUPLING := 0.5
 ## A ring counts as aligned within this many degrees of the marker.
 const TOLERANCE_DEG := 4.0
 const SCRAMBLE_MOVES := 11
@@ -79,14 +80,7 @@ const SLIP_WARN_TEXT_TWO := "هوش مصنوعی… دو حلقه را می‌ل
 const SLIP_MESSAGE_TWO := "هوش مصنوعی دو حلقه را لغزاند!"
 const SLIP_MESSAGE_TIME := 2.0
 const STATUS_TEXT := "حلقه‌های هم‌تراز: %s از ۳"
-const HINT_TEXT := "A / D: چرخاندن — W / S: انتخاب حلقه — موس: کلیک، کشیدن، چرخ"
-## The keys, written at the right of the rings (Latin text only): which ring is
-## selected (the numbered boxes, 1 = outer) and what each key does to it.
-const LEGEND_X_OFFSET := 78.0
-const LEGEND_FONT_SIZE := 12
-const LEGEND_TITLE := "W / S: select"
-const LEGEND_RING_NAMES := ["outer", "middle", "inner"]
-const LEGEND_TURN_TEXTS := ["A / D: turn", "Arrows also work", "Mouse: drag / wheel"]
+const HINT_TEXT := "A / D: چرخاندن — W / S: انتخاب حلقه"
 const FA_DIGITS := "۰۱۲۳۴۵۶۷۸۹"
 
 # Drawing (pixels inside the popup's content area, 416 x 180).
@@ -187,7 +181,7 @@ func is_solved() -> bool:
 
 
 ## One legal move: ring i by `dir` key steps (+1 clockwise, -1 counter-
-## clockwise); the next ring (if any) turns by COUPLING of that.
+## clockwise); no other ring moves.
 ## Returns false when ignored (locked or bad ring).
 func rotate_ring(i: int, dir: int) -> bool:
 	if locked or i < 0 or i >= RING_COUNT or dir == 0:
@@ -236,9 +230,13 @@ func scramble(seed_value: int = 0) -> void:
 		var dir: int = 1 if rng.randi_range(0, 1) == 1 else -1
 		_apply_move(ring, dir)
 		scramble_log.append(Vector2i(ring, dir))
-	if is_solved():
-		_apply_move(0, 1)
-		scramble_log.append(Vector2i(0, 1))
+	# Every ring starts out of line: one that came out aligned gets a move of
+	# its own (so each ring needs at least one turn by the player).
+	for ring in RING_COUNT:
+		if is_ring_aligned(ring):
+			var extra_dir: int = 1 if rng.randi_range(0, 1) == 1 else -1
+			_apply_move(ring, extra_dir)
+			scramble_log.append(Vector2i(ring, extra_dir))
 	_update_status()
 	queue_redraw()
 
@@ -252,19 +250,15 @@ func solution_moves() -> Array[Vector2i]:
 
 
 ## Whether `units` (one int per ring) can be turned into the solved state
-## with legal moves: exhaustive over the move counts, tiny search.
+## with legal moves: the rings are independent and a move is KEY_STEP_UNITS,
+## so every ring must stand on a whole number of key steps.
 static func reachable(units: Array) -> bool:
-	var half: int = int(KEY_STEP_UNITS * COUPLING)
-	for a in UNITS_PER_TURN:
-		if posmod(KEY_STEP_UNITS * a - int(units[0]), UNITS_PER_TURN) != 0:
-			continue
-		for b in UNITS_PER_TURN:
-			if posmod(half * a + KEY_STEP_UNITS * b - int(units[1]), UNITS_PER_TURN) != 0:
-				continue
-			for c in UNITS_PER_TURN:
-				if posmod(half * b + KEY_STEP_UNITS * c - int(units[2]), UNITS_PER_TURN) == 0:
-					return true
-	return false
+	if units.size() != RING_COUNT:
+		return false
+	for u in units:
+		if posmod(int(u), KEY_STEP_UNITS) != 0:
+			return false
+	return true
 
 
 ## Fresh start: new scramble, first ring selected, timers rewound.
@@ -304,38 +298,45 @@ func rings_for_next_slip() -> Array[int]:
 
 
 ## Slides every ring of `targets` one key step in one direction. It never
-## completes the alignment: when the chosen direction would, it takes the
-## other one; when both would, nothing moves.
+## puts a ring that is out of line into line: it tries the random direction,
+## then the other one, then the first ring alone in either direction; when
+## nothing is safe nothing moves.
 func _slip(targets: Array) -> void:
-	if locked:
+	if locked or targets.is_empty():
 		return
-	var dir: int = 1 if _slip_rng.randi_range(0, 1) == 1 else -1
-	if would_solve(targets, dir):
-		dir = -dir
-	if would_solve(targets, dir):
+	var first_dir: int = 1 if _slip_rng.randi_range(0, 1) == 1 else -1
+	var moved: Array = []
+	var dir: int = 0
+	for attempt in [targets, [targets[0]]]:
+		for candidate in [first_dir, -first_dir]:
+			if dir == 0 and not slip_aligns(attempt, candidate):
+				moved = attempt
+				dir = candidate
+		if dir != 0:
+			break
+	if dir == 0:
 		return
-	for ring in targets:
+	for ring in moved:
 		_apply_move(int(ring), dir)
 	slip_count += 1
 	_play_sound(SLIP_SOUND)
 	changed.emit()
 	shake_left = SHAKE_TIME
 	_slip_message_left = SLIP_MESSAGE_TIME
-	_message_two = targets.size() > 1
+	_message_two = moved.size() > 1
 	_update_status()
 	queue_redraw()
 	slipped.emit()
 
 
-## True when moving every ring of `targets` by `dir` key steps would align all
-## three gaps.
-func would_solve(targets: Array, dir: int) -> bool:
-	var saved: Array[int] = angles.duplicate()
+## True when moving every ring of `targets` by `dir` key steps would put a ring
+## that is out of line into line.
+func slip_aligns(targets: Array, dir: int) -> bool:
 	for ring in targets:
-		_apply_move(int(ring), dir)
-	var solved_now: bool = is_solved()
-	angles = saved
-	return solved_now
+		var after: int = posmod(angles[int(ring)] + dir * KEY_STEP_UNITS, UNITS_PER_TURN)
+		if after == 0 and not is_ring_aligned(int(ring)):
+			return true
+	return false
 
 
 ## How many rings are under the marker now.
@@ -407,9 +408,6 @@ func _process(delta: float) -> void:
 
 func _apply_move(i: int, dir: int) -> void:
 	angles[i] = posmod(angles[i] + dir * KEY_STEP_UNITS, UNITS_PER_TURN)
-	if i + 1 < RING_COUNT:
-		var half: int = int(KEY_STEP_UNITS * COUPLING)
-		angles[i + 1] = posmod(angles[i + 1] + dir * half, UNITS_PER_TURN)
 
 
 func _check_aligned() -> void:
@@ -508,25 +506,6 @@ func _draw() -> void:
 		draw_arc(c, RING_RADII[i], center_angle + half_gap, center_angle - half_gap + TAU, ARC_POINTS, color, width)
 	var apex: Vector2 = marker_pos + Vector2(0, -(outer + RING_WIDTH * 0.5 + 4.0))
 	draw_colored_polygon(PackedVector2Array([apex, apex + Vector2(-7, -11), apex + Vector2(7, -11)]), MARKER_COLOR)
-	_draw_key_legend()
-
-
-## The key legend at the right of the rings: the three numbered ring boxes
-## (the selected one is lit), then what A / D, the arrows and the mouse do.
-func _draw_key_legend() -> void:
-	var font: Font = ThemeDB.fallback_font
-	var c: Vector2 = ring_center()
-	var x: float = c.x + LEGEND_X_OFFSET
-	draw_string(font, Vector2(x, c.y - 52.0), LEGEND_TITLE, HORIZONTAL_ALIGNMENT_LEFT, -1, LEGEND_FONT_SIZE, HINT_COLOR)
-	for i in RING_COUNT:
-		var box := Rect2(Vector2(x, c.y - 46.0 + 19.0 * float(i)), Vector2(24, 16))
-		var lit: bool = i == selected
-		draw_rect(box, RING_SELECTED_COLOR if lit else Color(0.04, 0.06, 0.09, 0.8))
-		draw_rect(box, RING_SELECTED_COLOR if lit else RING_COLOR, false, 1.5)
-		draw_string(font, box.position + Vector2(0, 12), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, LEGEND_FONT_SIZE, Color(0.02, 0.04, 0.06) if lit else HINT_COLOR)
-		draw_string(font, box.position + Vector2(30, 12), str(LEGEND_RING_NAMES[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, LEGEND_FONT_SIZE, RING_SELECTED_COLOR if lit else HINT_COLOR)
-	for i in LEGEND_TURN_TEXTS.size():
-		draw_string(font, Vector2(x, c.y + 26.0 + 16.0 * float(i)), str(LEGEND_TURN_TEXTS[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, LEGEND_FONT_SIZE, MARKER_COLOR if i == 0 else HINT_COLOR)
 
 
 func _make_label(label_name: String, font_size: int, color: Color, align: HorizontalAlignment) -> Label:

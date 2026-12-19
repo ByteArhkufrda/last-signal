@@ -188,7 +188,10 @@ func _run() -> void:
 	await _guarded(_test_pipes_popup_ui, "_test_pipes_popup_ui", 8)
 	await _guarded(_test_beat_ai_and_ui, "_test_beat_ai_and_ui", 13)
 	await _guarded(_test_rings_ai_and_ui, "_test_rings_ai_and_ui", 14)
-	await _guarded(_test_patch9_feel, "_test_patch9_feel", 10)
+	await _guarded(_test_patch9_feel, "_test_patch9_feel", 7)
+	await _guarded(_test_pipes_heat, "_test_pipes_heat", 12)
+	await _guarded(_test_rings_independent, "_test_rings_independent", 5)
+	await _guarded(_test_log_dots, "_test_log_dots", 3)
 	print("test_rooms_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -413,19 +416,18 @@ func _test_rings() -> void:
 	rings.aligned.connect(func(): aligned_count[0] += 1)
 	rings.slipped.connect(func(): slip_count[0] += 1)
 
-	# Coupling: one key step turns the ring by 30 deg and the next ring by
-	# half of that (15 deg); the innermost ring has no next ring.
+	# Independent rings: one key step turns that ring by 30 deg and no other ring.
 	assert_true(rings.is_solved(), "fresh rings start in the solved state")
 	assert_eq(rings.rotate_ring(0, 1), true, "rotate_ring turns a ring")
-	assert_eq(_units(rings), [2, 1, 0], "turning ring 0 also turns ring 1 by half")
-	assert_eq([rings.angle_deg(0), rings.angle_deg(1)], [30.0, 15.0], "the coupled ring turns half as far in degrees")
+	assert_eq(_units(rings), [2, 0, 0], "turning ring 0 turns ring 0 only")
+	assert_eq([rings.angle_deg(0), rings.angle_deg(1)], [30.0, 0.0], "the other ring does not move")
 	rings.rotate_ring(1, 1)
-	assert_eq(_units(rings), [2, 3, 1], "turning ring 1 also turns ring 2 by half")
+	assert_eq(_units(rings), [2, 2, 0], "turning ring 1 turns ring 1 only")
 	rings.rotate_ring(2, 1)
-	assert_eq(_units(rings), [2, 3, 3], "the innermost ring turns alone")
+	assert_eq(_units(rings), [2, 2, 2], "turning ring 2 turns ring 2 only")
 	_set_units(rings, 0, 0, 0)
 	rings.rotate_ring(0, -1)
-	assert_eq(_units(rings), [22, 23, 0], "counter-clockwise turns wrap around")
+	assert_eq(_units(rings), [22, 0, 0], "counter-clockwise turns wrap around")
 	rings.rotate_ring(0, 1)
 	assert_true(rings.is_solved(), "a move and its opposite cancel out")
 	rings.locked = false
@@ -456,7 +458,7 @@ func _test_rings() -> void:
 	assert_true(all_reachable, "every scrambled start is solvable")
 	assert_true(all_solved_by_log, "undoing the scramble in reverse solves it")
 	assert_true(seen.size() >= 10, "different seeds give different starts")
-	assert_eq([rings.reachable([0, 0, 0]), rings.reachable([2, 1, 0]), rings.reachable([1, 0, 0]), rings.reachable([0, 0, 1])], [true, true, false, false], "reachable() knows solvable and unsolvable states")
+	assert_eq([rings.reachable([0, 0, 0]), rings.reachable([2, 4, 0]), rings.reachable([1, 0, 0]), rings.reachable([0, 0, 1])], [true, true, false, false], "reachable() knows solvable and unsolvable states")
 	rings.scramble(7)
 	var first: Array = _units(rings)
 	rings.scramble(7)
@@ -494,7 +496,7 @@ func _test_rings() -> void:
 
 	# Solved: aligned fires once, then the rings lock.
 	rings.locked = false
-	_set_units(rings, 2, 1, 0)
+	_set_units(rings, 2, 0, 0)
 	aligned_count[0] = 0
 	rings.rotate_ring(0, -1)
 	assert_eq([aligned_count[0], rings.locked], [1, true], "aligning all gaps emits aligned once and locks")
@@ -515,7 +517,7 @@ func _test_rings() -> void:
 	_set_units(rings, 6, 6, 6)
 	rings.select_ring(1)
 	rings.handle_direction(Vector2i.RIGHT)
-	assert_eq(_units(rings), [6, 8, 7], "right turns the selected ring clockwise (and the next by half)")
+	assert_eq(_units(rings), [6, 8, 6], "right turns the selected ring clockwise (and no other ring)")
 	rings.handle_direction(Vector2i.LEFT)
 	assert_eq(_units(rings), [6, 6, 6], "left turns it back")
 
@@ -536,7 +538,7 @@ func _test_rings() -> void:
 	_rings_motion(rings, center + Vector2(0, rings.RING_RADII[2]))
 	assert_eq(_units(rings), [6, 6, 8], "moving the mouse after releasing turns nothing")
 	_rings_wheel(rings, center + Vector2(rings.RING_RADII[1], 0), MOUSE_BUTTON_WHEEL_DOWN)
-	assert_eq([rings.selected, _units(rings)], [1, [6, 8, 9]], "the wheel selects the ring under the cursor and turns it")
+	assert_eq([rings.selected, _units(rings)], [1, [6, 8, 8]], "the wheel selects the ring under the cursor and turns it")
 
 	# Labels are explicit RTL; constants sit above the first function; no
 	# global class_name; nothing shared knows the new scripts.
@@ -1309,7 +1311,7 @@ func _test_pipes_grid() -> void:
 	assert_eq([turn_count[0], pipes.rots[ai_target], pipes.warn_cell, _pipes_wet(pipes) < wet_before, pipes.message_left], [1, posmod(target_turns + 1, 4), -1, true, pipes.AI_MESSAGE_TIME], "after the warning the AI turns that piece a quarter turn and the liquid retreats")
 	var after_turn_text: String = status_label.text
 	pipes.step(pipes.AI_MESSAGE_TIME + 0.1)
-	assert_eq([after_turn_text, status_label.text], [pipes.AI_TURN_TEXT, pipes.STATUS_TEXT % pipes.fa_digits(pipes.valves_filled())], "the status line tells that the AI turned a pipe, then shows the fed valves again")
+	assert_eq([after_turn_text, status_label.text], [pipes.AI_TURN_TEXT, pipes.STATUS_TEXT % [pipes.fa_digits(pipes.valves_filled()), pipes.fa_digits(pipes.temperature_percent())]], "the status line tells that the AI turned a pipe, then shows the fed valves and the temperature again")
 	pipes.step(pipes.AI_INTERVAL - pipes.AI_WARN_TIME - (pipes.AI_MESSAGE_TIME + 0.1) - 0.1)
 	var before_next: int = pipes.warn_cell
 	pipes.step(0.2)
@@ -1481,7 +1483,7 @@ func _test_pipes_room() -> void:
 	assert_eq([popup_labels.size(), popup_rtl], [5, 5], "every label of the open puzzle is explicit RTL")
 	var grid: Control = coolant.pipes
 	assert_eq(grid.get_parent(), popup.content, "the pipe grid lives inside the popup content")
-	assert_eq([grid.active, grid.is_solved(), grid.ai_left], [true, false, grid.AI_FIRST_DELAY + grid.AI_WARN_TIME], "the grid starts active, unsolved and with the AI's grace running")
+	assert_eq([grid.active, grid.is_solved(), grid.ai_left, grid.temperature], [true, false, grid.AI_FIRST_DELAY + grid.AI_WARN_TIME, 0.0], "the grid starts active, unsolved, cold and with the AI's grace running")
 
 	# Closing without solving: nothing opens, the AI's clock starts over next time.
 	grid.step(10.0)
@@ -1489,7 +1491,7 @@ func _test_pipes_room() -> void:
 	assert_eq([popup.is_open, grid.active, paused], [false, false, false], "closing stops the AI's clock and unfreezes the game")
 	assert_eq([gate2.is_open, play.mission.puzzles_solved, coolant.is_solved, coolant._fresh_needed], [false, 1, false, true], "an unsolved close opens nothing and asks for a fresh puzzle")
 	coolant.interact()
-	assert_eq([popup.is_open, grid.ai_left, coolant._fresh_needed], [true, grid.AI_FIRST_DELAY + grid.AI_WARN_TIME, false], "opening again gives a new puzzle and starts the AI's clock over with the grace")
+	assert_eq([popup.is_open, grid.ai_left, grid.temperature, coolant._fresh_needed], [true, grid.AI_FIRST_DELAY + grid.AI_WARN_TIME, 0.0, false], "opening again gives a new puzzle, a cold core and the AI's clock over with the grace")
 
 	# Solve it with the keys' own path: cursor + ui_accept.
 	var solution: Array = grid.solution_moves()
@@ -3043,7 +3045,7 @@ const TASK_WIRING_SCRIPT_PATH := "res://scripts/levels/rooms/communications/wiri
 ## The minimap's dot state of every node it was given: 0 grey, 1 amber, 2 green.
 func _dot_states(map: Control) -> Array:
 	var out: Array = []
-	for tower in map.towers:
+	for tower in map.towers.slice(0, 3):
 		out.append(map.tower_state(tower))
 	return out
 
@@ -3117,7 +3119,7 @@ func _test_task_looks() -> void:
 	var names: Array = []
 	for tower in map.towers:
 		names.append(str(tower.name))
-	assert_eq([names, map.hidden_objects.size(), chip.is_revealed], [["Panel", "CoolantPanel", "CoreConsole"], 1, false], "the minimap gets the three tasks in the room's order, and the chip only as a hidden object (no dot until it is revealed)")
+	assert_eq([names.slice(0, 3), map.hidden_objects.size(), chip.is_revealed], [["Panel", "CoolantPanel", "CoreConsole"], 1, false], "the minimap gets the three tasks first, in the room's order, and the chip only as a hidden object (no dot until it is revealed)")
 	assert_eq(trace, [[0, 0, 0], [1, 0, 0], [2, 1, 0], [2, 2, 1], [2, 2, 2]], "the dots follow the order: grey, amber for its turn, green when done")
 	assert_eq([panel.is_active, panel.power_restored, console.is_active, console.power_restored], [true, false, true, false], "done = is_active, not power_restored")
 	# The chip: revealed, then picked up: it leaves the minimap's list.
@@ -3334,7 +3336,8 @@ func _test_pipes_popup_ui() -> void:
 	var left_edge: float = grid.GRID_ORIGIN.x - grid.STUB_LENGTH - grid.END_RADIUS
 	var right_edge: float = grid.GRID_ORIGIN.x + float(grid.COLS) * grid.CELL + grid.STUB_LENGTH + grid.END_RADIUS
 	var bottom_edge: float = grid.GRID_ORIGIN.y + float(grid.ROWS) * grid.CELL
-	assert_true(left_edge >= 0.0 and right_edge <= content.x and grid.GRID_ORIGIN.y >= grid.STATUS_HEIGHT and bottom_edge <= content.y - grid.HINT_HEIGHT, "the grid, the source and the valves sit between the status line and the hint line, inside the content area")
+	var bar_ok: bool = grid.BAR_RECT.position.y >= grid.STATUS_HEIGHT and grid.BAR_RECT.end.y <= grid.GRID_ORIGIN.y and grid.BAR_RECT.end.x <= content.x
+	assert_true(bar_ok and left_edge >= 0.0 and right_edge <= content.x and grid.GRID_ORIGIN.y >= grid.STATUS_HEIGHT and bottom_edge <= content.y - grid.HINT_HEIGHT, "the temperature bar, the grid, the source and the valves sit between the status line and the hint line, inside the content area")
 	var running_from: float = grid.ai_left
 	for i in 3:
 		await process_frame
@@ -3518,9 +3521,8 @@ func _test_rings_ai_and_ui() -> void:
 	var after_units: Array = _units(rings)
 	var outer_moved: int = posmod(int(after_units[0]) - int(start_units[0]), rings.UNITS_PER_TURN)
 	var next_moved: int = posmod(int(after_units[1]) - int(start_units[1]), rings.UNITS_PER_TURN)
-	var half_step: int = int(rings.KEY_STEP_UNITS * rings.COUPLING)
-	var step_ok: bool = (outer_moved == rings.KEY_STEP_UNITS and next_moved == half_step) or (outer_moved == rings.UNITS_PER_TURN - rings.KEY_STEP_UNITS and next_moved == rings.UNITS_PER_TURN - half_step)
-	assert_eq([slips[0], step_ok, after_units[2] == start_units[2], rings.warning, rings.slip_left, rings.reachable(after_units)], [1, true, true, false, rings.SLIP_INTERVAL, true], "after the warning the AI slides the outer ring one key step (the next ring half of it); the puzzle stays solvable")
+	var step_ok: bool = (outer_moved == rings.KEY_STEP_UNITS or outer_moved == rings.UNITS_PER_TURN - rings.KEY_STEP_UNITS) and next_moved == 0
+	assert_eq([slips[0], step_ok, after_units[2] == start_units[2], rings.warning, rings.slip_left, rings.reachable(after_units)], [1, true, true, false, rings.SLIP_INTERVAL, true], "after the warning the AI slides the outer ring one key step and nothing else; the puzzle stays solvable")
 	var after_text: String = status_label.text
 	rings.step(rings.SLIP_MESSAGE_TIME + 0.1)
 	assert_eq([after_text, status_label.text], [rings.SLIP_MESSAGE, rings.STATUS_TEXT % rings.fa_digits(rings.aligned_count())], "the status line tells that the AI slid the ring, then shows how many rings are aligned")
@@ -3533,11 +3535,11 @@ func _test_rings_ai_and_ui() -> void:
 	var slips_before: int = slips[0]
 	for n in 30:
 		rings.locked = false
-		_set_units(rings, 22, 23, 0)
+		_set_units(rings, 2, 6, 6)
 		rings.slip_outer()
-		if rings.is_solved() or rings.locked:
+		if rings.angles[0] == 0 or rings.is_solved() or rings.locked:
 			never_solved = false
-	assert_eq([never_solved, slips[0] - slips_before], [true, 30], "a slip that would align the rings goes the other way: the AI never completes the puzzle")
+	assert_eq([never_solved, slips[0] - slips_before], [true, 30], "a slip never lines up a ring that is out of line: it goes the other way")
 	# A closed popup and a solved puzzle freeze the clock.
 	rings.locked = false
 	rings.begin_session()
@@ -3602,6 +3604,13 @@ func _text_width(text: String, size: int) -> float:
 	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 
 
+func _has_any(text: String, parts: Array) -> bool:
+	for part in parts:
+		if text.contains(str(part)):
+			return true
+	return false
+
+
 func _has_all(text: String, parts: Array) -> bool:
 	for part in parts:
 		if not text.contains(str(part)):
@@ -3610,10 +3619,9 @@ func _has_all(text: String, parts: Array) -> bool:
 
 
 ## Every SLIP_EXTRA_EVERY-th slip of the AI moves the middle ring too (with a
-## warning for both and no way to complete the puzzle); each popup's hint line
-## names its keys, everything drawn for the keys fits its area, the next beat
-## is ringed, and the destiny-board hints and the coolant denial name E and Q.
-## Ten checks, always.
+## warning for both rings, and never lining up a ring that is out of line); each
+## popup has one short hint line that names its main keys; the destiny-board
+## hints and the coolant denial name E and Q. Seven checks, always.
 func _test_patch9_feel() -> void:
 	var rings: Control = (load(RINGS_SCRIPT_PATH) as GDScript).new()
 	root.add_child(rings)
@@ -3628,6 +3636,7 @@ func _test_patch9_feel() -> void:
 		expected.append(2 if (rings.SLIP_EXTRA_EVERY > 0 and (n + 1) % rings.SLIP_EXTRA_EVERY == 0) else 1)
 	assert_eq(sequence, expected, "every SLIP_EXTRA_EVERY-th slip moves two rings, the others one")
 	rings.reset(4)
+	_set_units(rings, 6, 6, 6)
 	rings.slip_count = rings.SLIP_EXTRA_EVERY - 1
 	rings.slip_left = rings.SLIP_WARN_TIME + 0.1
 	var before_units: Array = _units(rings)
@@ -3640,61 +3649,23 @@ func _test_patch9_feel() -> void:
 	for i in 3:
 		diffs.append(posmod(int(after_units[i]) - int(before_units[i]), rings.UNITS_PER_TURN))
 	var step_units: int = rings.KEY_STEP_UNITS
-	var half_units: int = int(step_units * rings.COUPLING)
-	var plus: Array = [step_units, half_units + step_units, half_units]
-	var minus: Array = [rings.UNITS_PER_TURN - step_units, rings.UNITS_PER_TURN - half_units - step_units, rings.UNITS_PER_TURN - half_units]
-	assert_eq([diffs == plus or diffs == minus, status_label.text, rings.reachable(after_units), rings.slip_count], [true, rings.SLIP_MESSAGE_TWO, true, rings.SLIP_EXTRA_EVERY], "the slip moves both rings in one direction (each with the coupling), says so, and the puzzle stays solvable")
-	var never_solved := true
-	for n in 30:
-		rings.locked = false
-		_set_units(rings, rings.UNITS_PER_TURN - step_units, rings.UNITS_PER_TURN - half_units - step_units, rings.UNITS_PER_TURN - half_units)
-		rings._slip([0, 1])
-		if rings.is_solved() or rings.locked:
-			never_solved = false
-	assert_true(never_solved, "a two-ring slip that would align the rings goes the other way")
-	# The hint lines name their keys.
-	var pipes: Control = (load(PIPES_SCRIPT_PATH) as GDScript).new()
-	root.add_child(pipes)
-	pipes.size = Vector2(416, 180)
-	var beat: Control = (load(BEAT_SCRIPT_PATH) as GDScript).new()
-	root.add_child(beat)
-	beat.size = Vector2(416, 180)
-	var keys_ok: bool = _has_all(rings.HINT_TEXT, ["A / D", "W / S"]) and _has_all(pipes.HINT_TEXT, ["WASD", "Space"]) and _has_all(beat.HINT_TEXT, ["Space", "Enter", "Esc"])
-	assert_true(keys_ok, "each hint line names its keys in Latin letters: A / D and W / S for the rings, WASD and Space for the pipes, Space and Enter for the beat")
-	var widest: float = maxf(_text_width(rings.HINT_TEXT, 12), maxf(_text_width(pipes.HINT_TEXT, 12), _text_width(beat.HINT_TEXT, 12)))
-	assert_true(widest <= 416.0 and widest > 0.0, "every hint line fits the 416 px width of the popup content on one line")
-	# The key legend of the rings.
-	var content := Vector2(416, 180)
-	var center := Vector2(content.x * rings.CENTER_X_FRACTION, content.y * 0.5 + rings.CENTER_Y_OFFSET)
-	var legend_texts: Array = [rings.LEGEND_TITLE] + rings.LEGEND_TURN_TEXTS
-	var legend_right: float = 0.0
-	for text in legend_texts:
-		legend_right = maxf(legend_right, center.x + rings.LEGEND_X_OFFSET + _text_width(str(text), rings.LEGEND_FONT_SIZE))
-	var legend_top: float = center.y - 52.0 - float(rings.LEGEND_FONT_SIZE)
-	var legend_bottom: float = center.y + 26.0 + 16.0 * float(rings.LEGEND_TURN_TEXTS.size() - 1) + 4.0
-	assert_true(legend_right <= content.x and legend_top >= rings.STATUS_HEIGHT and legend_bottom <= content.y - rings.HINT_HEIGHT and center.x + rings.LEGEND_X_OFFSET > center.x + rings.RING_RADII[0] + rings.RING_WIDTH, "the rings' key legend sits to the right of the rings, between the status line and the hint line")
-	# The pipes' key caption.
-	var caption_right: float = 0.0
-	for text in pipes.KEY_CAPTION_TEXTS:
-		caption_right = maxf(caption_right, pipes.KEY_CAPTION_X + _text_width(str(text), pipes.KEY_CAPTION_FONT_SIZE))
-	var caption_bottom: float = pipes.KEY_CAPTION_TOP + pipes.KEY_CAPTION_STEP * float(pipes.KEY_CAPTION_TEXTS.size() - 1) + 4.0
-	assert_true(caption_right <= pipes.GRID_ORIGIN.x - pipes.STUB_LENGTH - pipes.END_RADIUS - 4.0 and pipes.KEY_CAPTION_TOP - float(pipes.KEY_CAPTION_FONT_SIZE) >= pipes.STATUS_HEIGHT and caption_bottom <= content.y - pipes.HINT_HEIGHT, "the pipes' key caption sits at the left of the grid, clear of the source")
-	# The beat's key caps and the ringed next dot.
-	var caps_bottom: float = beat.KEYCAP_POS.y + beat.KEYCAP_STEP * float(beat.KEYCAP_TEXTS.size() - 1) + beat.KEYCAP_SIZE.y
-	var halo: float = beat.CORE_RADIUS + float(beat.GLOW_LAYERS) * beat.GLOW_STEP
-	var caps_ok: bool = beat.KEYCAP_POS.y >= beat.ROUND_LABEL_RECT.end.y and caps_bottom <= beat.TIMELINE_Y - beat.DOT_RADIUS and beat.KEYCAP_POS.x + beat.KEYCAP_SIZE.x <= beat.CORE_CENTER.x - halo
-	beat.reset()
-	var no_dot_while_listening: bool = beat.next_dot() == -1
-	_beat_to_input(beat)
-	var first_dot: int = beat.next_dot()
-	beat.press()
-	var second_dot: int = beat.next_dot()
-	beat.hidden_left = 1.0
-	var none_when_cut: bool = beat.next_dot() == -1
-	assert_true(caps_ok and no_dot_while_listening and first_dot == 0 and second_dot == 1 and none_when_cut, "the beat's key caps sit left of the core, and the next dot to tap is ringed (none while listening or while the guide is cut)")
+	var plus: Array = [step_units, step_units, 0]
+	var minus: Array = [rings.UNITS_PER_TURN - step_units, rings.UNITS_PER_TURN - step_units, 0]
+	assert_eq([diffs == plus or diffs == minus, status_label.text, rings.reachable(after_units), rings.slip_count], [true, rings.SLIP_MESSAGE_TWO, true, rings.SLIP_EXTRA_EVERY], "the slip moves both rings in one direction, says so, and the puzzle stays solvable")
+	var pipes_script: GDScript = load(PIPES_SCRIPT_PATH)
+	var beat_script: GDScript = load(BEAT_SCRIPT_PATH)
+	var hints: Array = [rings.HINT_TEXT, pipes_script.HINT_TEXT, beat_script.HINT_TEXT]
+	var keys_ok: bool = _has_all(hints[0], ["A / D", "W / S"]) and _has_all(hints[1], ["WASD", "Space"]) and _has_all(hints[2], ["Space", "Esc"])
+	assert_true(keys_ok, "each hint line names its main keys in Latin letters: A / D and W / S, WASD and Space, Space and Esc")
+	var short_ok := true
+	var widest := 0.0
+	for hint in hints:
+		if str(hint).length() > 44:
+			short_ok = false
+		widest = maxf(widest, _text_width(str(hint), 12))
+	assert_true(short_ok and widest > 0.0 and widest <= 416.0, "every hint line is short (at most about 40 letters) and fits one line")
+	var legend_gone: bool = not _has_any(FileAccess.get_file_as_string(RINGS_SCRIPT_PATH), ["LEGEND_", "_draw_key_legend"]) and not _has_any(FileAccess.get_file_as_string(PIPES_SCRIPT_PATH), ["KEY_CAPTION", "TURN_ARROW", "_draw_key_caption"]) and not _has_any(FileAccess.get_file_as_string(BEAT_SCRIPT_PATH), ["KEYCAP", "NEXT_DOT", "next_dot", "_draw_keycaps"])
 	rings.queue_free()
-	pipes.queue_free()
-	beat.queue_free()
 	# The destiny board names the keys, and so does the coolant denial.
 	var play: Node2D = await _new_play()
 	var rows: Array = play.mission.get_objectives()
@@ -3703,4 +3674,176 @@ func _test_patch9_feel() -> void:
 	if row_ok:
 		row_ok = str(rows[0]["hint"]).contains("(E)") and str(rows[1]["hint"]).contains("(Q)") and str(rows[1]["hint"]).contains("(E)") and str(rows[2]["hint"]).contains("(E)")
 	assert_true(row_ok and coolant != null and coolant.DENIED_TEXT.contains("Q"), "the destiny board hints say E (use) and Q (radar), and the coolant panel's denial says to use the radar (Q)")
+	assert_true(legend_gone, "the side legends, the pipes' key caption and turn arrow, and the beat's key caps and ringed next dot are gone: the highlight of the selected ring or cell is all that is drawn")
+	await _free_play(play)
+
+
+## ---- Patch 10: the core temperature is back next to the AI ------------------
+## The temperature bar rises while the popup is open and overheats into a
+## reshuffle with a message (as before patch 6); each AI turn heats the core a
+## little, and an overheat drops the AI's warning and gives the grace back.
+## Twelve checks, always.
+func _test_pipes_heat() -> void:
+	var pipes: Control = (load(PIPES_SCRIPT_PATH) as GDScript).new()
+	root.add_child(pipes)
+	pipes.size = Vector2(416, 180)
+	var heats := [0]
+	var turns := [0]
+	pipes.overheated.connect(func(): heats[0] += 1)
+	pipes.interfered.connect(func(_cell): turns[0] += 1)
+	var status_label: Label = pipes.get_node("StatusLabel")
+	pipes.reset(5)
+	assert_eq([pipes.temperature, pipes.active, pipes.cursor, pipes.locked], [0.0, true, Vector2i(0, 1), false], "reset gives a cold core, an open session and the cursor on the source row")
+	pipes.ai_left = 100000.0
+	pipes.step(10.0)
+	assert_true(is_equal_approx(pipes.temperature, 10.0 * pipes.TEMP_RISE_PER_SECOND), "the core heats TEMP_RISE_PER_SECOND each second")
+	var before_rots: Array = pipes.rots.duplicate()
+	pipes.step(100.0)
+	assert_eq([heats[0], pipes.temperature], [1, 0.0], "a full bar overheats once and cools the core")
+	assert_true(pipes.rots != before_rots and not pipes.is_solved(), "overheating reshuffles the grid")
+	assert_eq([pipes.overheat_left, status_label.text], [pipes.OVERHEAT_MESSAGE_TIME, pipes.OVERHEAT_MESSAGE], "overheating shows the message on the status line")
+	pipes.step(pipes.OVERHEAT_MESSAGE_TIME + 0.1)
+	assert_eq([pipes.overheat_left, status_label.text], [0.0, pipes.STATUS_TEXT % [pipes.fa_digits(pipes.valves_filled()), pipes.fa_digits(pipes.temperature_percent())]], "the message goes away by itself and the status line shows the fed valves and the temperature again")
+	# build() never demands a change (same seed, same grid), the overheat
+	# reshuffle always does: 30 reshuffles, each differs from the grid before.
+	var shuffle_rng := RandomNumberGenerator.new()
+	shuffle_rng.seed = 3
+	var always_differs := true
+	for n in 30:
+		var previous: Array = pipes.rots.duplicate()
+		pipes.scramble_rotations(shuffle_rng, true)
+		if pipes.rots == previous or pipes.is_solved():
+			always_differs = false
+	assert_true(always_differs, "every overheat reshuffle differs from the grid before and is not solved")
+	var warm: float = pipes.temperature
+	pipes.active = false
+	pipes.step(100.0)
+	assert_eq([pipes.temperature, heats[0]], [warm, 1], "a closed popup does not heat the core")
+	pipes.active = true
+	pipes.locked = true
+	pipes.step(100.0)
+	assert_eq([pipes.temperature, heats[0]], [warm, 1], "a solved grid does not heat the core")
+	pipes.reset(6)
+	assert_eq(pipes.temperature, 0.0, "reset cools the core")
+	# Each AI turn heats the core by AI_HEAT (besides the seconds that passed).
+	_pipes_hand_layout(pipes, true)
+	pipes.begin_session()
+	pipes.temperature = 0.0
+	pipes.step(pipes.AI_FIRST_DELAY - 0.1)
+	pipes.step(0.2)
+	var heat_before: float = pipes.temperature
+	var turns_before: int = turns[0]
+	pipes.step(pipes.AI_WARN_TIME)
+	var expected_heat: float = pipes.AI_HEAT + pipes.TEMP_RISE_PER_SECOND * pipes.AI_WARN_TIME
+	assert_true(turns[0] - turns_before == 1 and is_equal_approx(pipes.temperature - heat_before, expected_heat), "an AI turn heats the core by AI_HEAT")
+	# An overheat while the AI is warning drops the warning and gives the grace back.
+	_pipes_hand_layout(pipes, true)
+	pipes.begin_session()
+	pipes.temperature = 0.0
+	pipes.step(pipes.AI_FIRST_DELAY + 0.1)
+	var was_warning: bool = pipes.warn_cell >= 0
+	var heats_before: int = heats[0]
+	pipes.temperature = pipes.TEMP_MAX - 0.0001
+	pipes.step(0.1)
+	assert_eq([was_warning, heats[0] - heats_before, pipes.warn_cell, pipes.ai_left, pipes.overheat_left > 0.0], [true, 1, -1, pipes.AI_FIRST_DELAY + pipes.AI_WARN_TIME, true], "an overheat drops the AI's warning and gives its grace back")
+	pipes.queue_free()
+
+
+## ---- Patch 10: the rings are independent -------------------------------------
+## Turning a ring moves that ring only, so every ring has to be turned by the
+## player: every start has all three rings out of line, no sequence of moves on
+## the other rings can line a ring up, the AI's slips never line up a ring that
+## is out of line (so never solve the puzzle), and the puzzle stays solvable.
+## Five checks, always.
+func _test_rings_independent() -> void:
+	var rings: Control = (load(RINGS_SCRIPT_PATH) as GDScript).new()
+	root.add_child(rings)
+	rings.size = Vector2(416, 180)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var all_out_of_line := true
+	var all_need_all_rings := true
+	var others_never_help := true
+	var slips_safe := true
+	for seed_value in range(1, GATE_SEEDS + 1):
+		rings.scramble(seed_value)
+		if rings.aligned_count() != 0 or rings.is_solved():
+			all_out_of_line = false
+		var touched: Dictionary = {}
+		for move in rings.solution_moves():
+			touched[move.x] = true
+		if touched.size() != rings.RING_COUNT:
+			all_need_all_rings = false
+		var start_units: Array = _units(rings)
+		for k in rings.RING_COUNT:
+			rings.locked = false
+			_set_units(rings, start_units[0], start_units[1], start_units[2])
+			for n in 40:
+				var other: int = (k + 1 + rng.randi_range(0, 1)) % rings.RING_COUNT
+				rings.rotate_ring(other, 1 if rng.randi_range(0, 1) == 1 else -1)
+				if rings.angles[k] != start_units[k] or rings.is_ring_aligned(k) or rings.is_solved():
+					others_never_help = false
+		rings.locked = false
+		_set_units(rings, start_units[0], start_units[1], start_units[2])
+		for n in 60:
+			var before_aligned: Array = []
+			for i in rings.RING_COUNT:
+				before_aligned.append(rings.is_ring_aligned(i))
+			if n % 2 == 0:
+				rings.slip_outer()
+			else:
+				rings._slip([0, 1])
+			if rings.is_solved() or rings.locked or not rings.reachable(_units(rings)):
+				slips_safe = false
+			for i in rings.RING_COUNT:
+				if not before_aligned[i] and rings.is_ring_aligned(i):
+					slips_safe = false
+	assert_true(all_out_of_line, "every start has all three rings out of line")
+	assert_true(all_need_all_rings, "the solution turns each of the three rings at least once")
+	assert_true(others_never_help, "turning the other rings never lines a ring up or solves the puzzle")
+	assert_true(slips_safe, "no slip, on any start, lines up a ring that is out of line, so none solves the puzzle, and the puzzle stays solvable")
+	_set_units(rings, 2, 22, 6)
+	var unsafe_both: bool = rings.slip_aligns([0, 1], 1) and rings.slip_aligns([0, 1], -1)
+	var outer_alone_ok: bool = rings.slip_aligns([0], -1) and not rings.slip_aligns([0], 1)
+	var fallback_ok := true
+	for n in 30:
+		rings.locked = false
+		_set_units(rings, 2, 22, 6)
+		rings._slip([0, 1])
+		if rings.angles[0] != 4 or rings.angles[1] != 22:
+			fallback_ok = false
+	assert_true(unsafe_both and outer_alone_ok and fallback_ok, "when moving two rings would line one up, the AI slides the outer ring alone, the safe way")
+	rings.queue_free()
+
+
+## ---- Patch 10: faint minimap dots for the unread crew logs ------------------
+## The logs ride on the minimap's towers array after the three tasks (grey, the
+## dimmest dot: they have neither is_active nor power_restored); a log that has
+## been read is taken out. Three checks, always.
+func _test_log_dots() -> void:
+	var play: Node2D = await _new_play()
+	var room: Node2D = play.room
+	var hud: CanvasLayer = play.get_node_or_null("HUD")
+	var crew_log: Node2D = room.get_node_or_null("CrewLog1")
+	var all_there: bool = hud != null and crew_log != null and room.get_node_or_null("CrewLog2") != null and room.get_node_or_null("CrewLog3") != null
+	if not all_there:
+		await _free_play(play)
+		return
+	var map: Control = hud.minimap
+	var names: Array = []
+	var log_states: Array = []
+	for tower in map.towers:
+		names.append(str(tower.name))
+		if str(tower.name).begins_with("CrewLog"):
+			log_states.append(map.tower_state(tower))
+	assert_eq([names, log_states], [["Panel", "CoolantPanel", "CoreConsole", "CrewLog1", "CrewLog2", "CrewLog3"], [0, 0, 0]], "the unread logs follow the three tasks on the minimap, all grey (the dimmest dot)")
+	var log_flags: Array = [crew_log.get("is_active"), crew_log.get("power_restored")]
+	assert_eq(log_flags, [null, null], "a log has neither is_active nor power_restored, so it can never turn amber or green")
+	crew_log.open_log()
+	if crew_log.popup != null:
+		crew_log.popup.close()
+	var names_after: Array = []
+	for tower in map.towers:
+		names_after.append(str(tower.name))
+	assert_eq(names_after, ["Panel", "CoolantPanel", "CoreConsole", "CrewLog2", "CrewLog3"], "a log that has been read is taken off the minimap")
 	await _free_play(play)

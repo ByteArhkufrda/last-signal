@@ -20,22 +20,33 @@ extends Control
 ## source feeds cell (0, SOURCE_ROW) through its LEFT opening; a valve is
 ## fed when its cell is filled and has its RIGHT opening.
 ##
-## The AI's interference (patch 6; it replaces the old core temperature bar
-## and its full reshuffle, so nothing is ever lost and nothing can fail): while
-## the popup is open, every AI_INTERVAL seconds the AI turns ONE piece by a
-## quarter turn. It warns first: for AI_WARN_TIME seconds the piece blinks red
-## and the status line says so. The piece is on the liquid's present path, one
+## Two pressures, both without a game over (patch 10 puts the core temperature
+## back next to the AI):
+##
+## The core temperature: a bar rises while the popup is open
+## (TEMP_RISE_PER_SECOND). When it is full the grid is shuffled again with a
+## message and the bar starts from zero.
+##
+## The AI's interference: while the popup is open, every AI_INTERVAL seconds the
+## AI turns ONE piece by a quarter turn, and each turn heats the core by
+## AI_HEAT. It warns first: for AI_WARN_TIME seconds the piece blinks red and
+## the status line says so. The piece is on the liquid's present path, one
 ## whose turn makes the liquid retreat; when no such piece exists it is one
 ## next to the liquid (next to the source while everything is dry), tree
 ## pieces first. The AI never completes the path: it skips a turn that would
-## solve the grid, and it does nothing at all once the grid is solved. Its
-## clock runs only while the popup is open (`active`), and starts again with
-## a grace of AI_FIRST_DELAY seconds (before the first warning) each time the
-## popup is opened.
+## solve the grid, and it does nothing at all once the grid is solved.
+## Balance: the heat of the bar alone would take 1 / TEMP_RISE_PER_SECOND
+## seconds; each AI turn takes AI_HEAT / TEMP_RISE_PER_SECOND seconds off
+## that, so with the AI at its pace the core is full after about 45 seconds
+## (the old bar alone took 40). An overheat reshuffle also gives the player the
+## grace back. Both clocks run only while the popup is open (`active`); the AI's
+## starts again with a grace of AI_FIRST_DELAY seconds (before the first
+## warning) each time the popup is opened.
 ##
 ## Layout (inside the popup's 416 x 180 content area): a status line on top
-## (the valves that are fed, or the AI's warning), the grid in the middle,
-## one hint line at the bottom. Fonts are 12 or more.
+## (the valves that are fed and the temperature, or the AI's warning, or the
+## overheat message), the temperature bar under it, the grid, one short hint
+## line at the bottom. Fonts are 12 or more.
 ##
 ## Controls: arrows / W A S D move the cursor (the popup reports them
 ## through direction_pressed and the panel calls handle_direction()), Space
@@ -44,6 +55,7 @@ extends Control
 
 signal completed
 signal turned
+signal overheated
 ## The AI starts to warn about a piece (cell index), and then turns it.
 signal warned(cell: int)
 signal interfered(cell: int)
@@ -66,8 +78,15 @@ const MAX_PATH_CELLS := 9
 
 ## The AI's interference (seconds). The grace is the time after the popup
 ## opens before the first warning; the interval is the time between two turns.
+## Core temperature (0 .. TEMP_MAX), rising TEMP_RISE_PER_SECOND each second
+## while the popup is open; each AI turn adds AI_HEAT.
+const TEMP_MAX := 1.0
+const TEMP_RISE_PER_SECOND := 0.018
+const AI_HEAT := 0.06
+const OVERHEAT_MESSAGE := "هسته داغ شد!"
+const OVERHEAT_MESSAGE_TIME := 2.0
 const AI_FIRST_DELAY := 6.0
-const AI_INTERVAL := 12.0
+const AI_INTERVAL := 15.0
 const AI_WARN_TIME := 1.2
 const AI_MESSAGE_TIME := 2.0
 ## Sounds (AudioManager names): the warning, and the turn itself.
@@ -75,20 +94,17 @@ const AI_WARN_SOUND := "glitch"
 const AI_TURN_SOUND := "zap"
 const AI_WARN_TEXT := "هوش مصنوعی… یک لوله را می‌بندد…"
 const AI_TURN_TEXT := "هوش مصنوعی یک لوله را چرخاند!"
-const STATUS_TEXT := "شیرهای وصل‌شده: %s از ۳"
-const HINT_TEXT := "WASD: انتخاب لوله — Space یا کلیک: چرخاندن — راست‌کلیک: برعکس"
-## The keys that act on the selected pipe, written at the left of the grid
-## (Latin text only), and the turn arrow drawn on the selected cell.
-const KEY_CAPTION_TEXTS := ["Space / Enter", "Click: turn", "R-click: back"]
-const KEY_CAPTION_X := 4.0
-const KEY_CAPTION_TOP := 112.0
-const KEY_CAPTION_STEP := 16.0
-const KEY_CAPTION_FONT_SIZE := 12
-const TURN_ARROW_RADIUS := 4.5
+const STATUS_TEXT := "شیرهای وصل‌شده: %s از ۳ — دما: %s٪"
+const HINT_TEXT := "WASD: انتخاب — Space / کلیک: چرخاندن"
 
 # Drawing (pixels inside the popup's content area, 416 x 180).
-const CELL := 34.0
-const GRID_ORIGIN := Vector2(123, 24)
+const CELL := 32.0
+const GRID_ORIGIN := Vector2(128, 33)
+## The temperature bar, between the status line and the grid.
+const BAR_RECT := Rect2(12, 22, 392, 8)
+const BAR_BG := Color(0.12, 0.14, 0.18)
+const TEMP_COLD := Color(0.3, 0.8, 1.0)
+const TEMP_HOT := Color(1.0, 0.3, 0.2)
 const PIPE_WIDTH := 8.0
 const STUB_LENGTH := 20.0
 const END_RADIUS := 7.0
@@ -117,6 +133,10 @@ var rots: Array[int] = []
 ## Openings the carved tree needs at each cell (0 = decoy cell).
 var tree_masks: Array[int] = []
 var cursor: Vector2i = Vector2i(0, SOURCE_ROW)
+## Core temperature (0 .. TEMP_MAX).
+var temperature: float = 0.0
+## Seconds the overheat message stays on the status line.
+var overheat_left: float = 0.0
 ## Seconds until the AI's next turn (counted down only while `active`); at
 ## AI_WARN_TIME or less the warning is on.
 var ai_left: float = AI_FIRST_DELAY + AI_WARN_TIME
@@ -331,13 +351,20 @@ func build(seed_value: int = 0) -> void:
 	scramble_rotations(rng)
 
 
-## Turns every piece to a random angle, never already solved.
-func scramble_rotations(rng: RandomNumberGenerator) -> void:
+## Turns every piece to a random angle, never already solved. With
+## require_change (the overheat reshuffle) the result also differs from the
+## current angles; a fresh build() leaves it off, so the same seed always
+## gives the same grid.
+func scramble_rotations(rng: RandomNumberGenerator, require_change: bool = false) -> void:
+	var before: Array[int] = rots.duplicate()
 	for attempt in 40:
 		for i in COLS * ROWS:
 			rots[i] = rng.randi_range(0, 3)
-		if not is_solved():
+		if (not require_change or rots != before) and not is_solved():
 			break
+	if require_change and rots == before:
+		# Practically unreachable: force a difference.
+		rots[0] = posmod(rots[0] + 1, 4)
 	if is_solved():
 		# Practically unreachable: break the first tree piece.
 		for i in COLS * ROWS:
@@ -450,10 +477,12 @@ func solution_turns() -> int:
 
 # --- session: the AI's interference ------------------------------------
 
-## Fresh start: new puzzle, the cursor on the source row, the AI's clock at
-## its grace.
+## Fresh start: new puzzle, cold core, the cursor on the source row, the AI's
+## clock at its grace.
 func reset(seed_value: int = 0) -> void:
 	locked = false
+	temperature = 0.0
+	overheat_left = 0.0
 	cursor = Vector2i(0, SOURCE_ROW)
 	build(seed_value)
 	begin_session()
@@ -466,6 +495,7 @@ func begin_session() -> void:
 	ai_left = AI_FIRST_DELAY + AI_WARN_TIME
 	warn_cell = -1
 	message_left = 0.0
+	overheat_left = 0.0
 	_update_status()
 	queue_redraw()
 
@@ -474,9 +504,30 @@ func begin_session() -> void:
 func step(delta: float) -> void:
 	if message_left > 0.0:
 		message_left = maxf(0.0, message_left - delta)
+	if overheat_left > 0.0:
+		overheat_left = maxf(0.0, overheat_left - delta)
 	if active and not locked:
+		temperature = minf(TEMP_MAX, temperature + TEMP_RISE_PER_SECOND * delta)
 		_step_ai(delta)
+		if temperature >= TEMP_MAX:
+			overheat()
+		queue_redraw()
 	_update_status()
+
+
+## The core got too hot: shuffle the grid again, cool down, say so. The AI's
+## warning is dropped and its clock gets the grace back.
+func overheat() -> void:
+	if locked:
+		return
+	temperature = 0.0
+	warn_cell = -1
+	ai_left = AI_FIRST_DELAY + AI_WARN_TIME
+	scramble_rotations(_rng, true)
+	overheat_left = OVERHEAT_MESSAGE_TIME
+	overheated.emit()
+	_update_status()
+	queue_redraw()
 
 
 func _process(delta: float) -> void:
@@ -509,6 +560,7 @@ func _ai_turn() -> void:
 	if locked or cell < 0 or would_solve(cell):
 		return
 	rots[cell] = posmod(rots[cell] + 1, 4)
+	temperature = minf(TEMP_MAX, temperature + AI_HEAT)
 	message_left = AI_MESSAGE_TIME
 	_play_sound(AI_TURN_SOUND)
 	interfered.emit(cell)
@@ -589,9 +641,16 @@ func _count_true(flags: Array[bool]) -> int:
 func status_text() -> String:
 	if warn_cell >= 0:
 		return AI_WARN_TEXT
+	if overheat_left > 0.0:
+		return OVERHEAT_MESSAGE
 	if message_left > 0.0:
 		return AI_TURN_TEXT
-	return STATUS_TEXT % fa_digits(valves_filled())
+	return STATUS_TEXT % [fa_digits(valves_filled()), fa_digits(temperature_percent())]
+
+
+## The core temperature as a whole percent (0 .. 100).
+func temperature_percent() -> int:
+	return int(round(clampf(temperature / TEMP_MAX, 0.0, 1.0) * 100.0))
 
 
 ## `n` written with Persian digits.
@@ -609,7 +668,7 @@ func _update_status() -> void:
 	if _status_label.text == text:
 		return
 	_status_label.text = text
-	var color: Color = MESSAGE_COLOR if (warn_cell >= 0 or message_left > 0.0) else STATUS_COLOR
+	var color: Color = MESSAGE_COLOR if (warn_cell >= 0 or message_left > 0.0 or overheat_left > 0.0) else STATUS_COLOR
 	_status_label.add_theme_color_override("font_color", color)
 
 
@@ -669,6 +728,9 @@ func _gui_input(event: InputEvent) -> void:
 # --- drawing -----------------------------------------------------------
 
 func _draw() -> void:
+	draw_rect(BAR_RECT, BAR_BG)
+	var heat: float = clampf(temperature / TEMP_MAX, 0.0, 1.0)
+	draw_rect(Rect2(BAR_RECT.position, Vector2(BAR_RECT.size.x * heat, BAR_RECT.size.y)), TEMP_COLD.lerp(TEMP_HOT, heat))
 	var filled: Array[bool] = fill_cells()
 	for row in ROWS:
 		for col in COLS:
@@ -703,7 +765,6 @@ func _draw() -> void:
 		var flash_on: bool = int(maxf(ai_left, 0.0) * 6.0) % 2 == 0
 		draw_rect(warn_rect, AI_WARN_FILL if flash_on else AI_WARN_FILL_DIM)
 		draw_rect(warn_rect, AI_WARN_BORDER, false, 2.0)
-	_draw_key_caption()
 	# Cursor.
 	var cc: Vector2 = cell_center(cursor.x, cursor.y)
 	draw_rect(Rect2(cc - Vector2(CELL, CELL) * 0.5 + Vector2(1, 1), Vector2(CELL - 2, CELL - 2)), CURSOR_COLOR, false, 2.0)
@@ -719,16 +780,3 @@ func _make_label(label_name: String, font_size: int, color: Color, align: Horizo
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	return label
-
-
-## The keys that act on the selected pipe, at the left of the grid, and a
-## small turn arrow in the corner of the selected cell.
-func _draw_key_caption() -> void:
-	var font: Font = ThemeDB.fallback_font
-	for i in KEY_CAPTION_TEXTS.size():
-		draw_string(font, Vector2(KEY_CAPTION_X, KEY_CAPTION_TOP + KEY_CAPTION_STEP * float(i)), str(KEY_CAPTION_TEXTS[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, KEY_CAPTION_FONT_SIZE, CURSOR_COLOR)
-	var cell_c: Vector2 = cell_center(cursor.x, cursor.y)
-	var arrow_c: Vector2 = cell_c + Vector2(CELL * 0.5 - 8.0, -CELL * 0.5 + 8.0)
-	draw_arc(arrow_c, TURN_ARROW_RADIUS, -PI * 0.8, PI * 0.5, 14, CURSOR_COLOR, 1.5)
-	var tip: Vector2 = arrow_c + Vector2(0, TURN_ARROW_RADIUS)
-	draw_colored_polygon(PackedVector2Array([tip + Vector2(-3, -3), tip + Vector2(3, 0), tip + Vector2(-3, 3)]), CURSOR_COLOR)

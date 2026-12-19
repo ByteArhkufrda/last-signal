@@ -156,6 +156,7 @@ func _test_pipes_ai_sounds() -> void:
 	recorder3.queue_free()
 	await process_frame
 	pipes.locked = false
+	pipes.temperature = 0.0
 	_pipes_layout(pipes, true)
 	pipes.begin_session()
 	var tries := 0
