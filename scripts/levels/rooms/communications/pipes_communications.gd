@@ -60,6 +60,9 @@ signal overheated
 signal warned(cell: int)
 signal interfered(cell: int)
 
+## Scales the AI's timing, the heat and the mess by the chosen difficulty (patch 12).
+const Difficulty := preload("res://scripts/levels/rooms/communications/difficulty_communications.gd")
+
 const COLS := 5
 const ROWS := 4
 const SOURCE_ROW := 1
@@ -492,12 +495,35 @@ func reset(seed_value: int = 0) -> void:
 ## grace before its first warning, and nothing is left from the last session.
 func begin_session() -> void:
 	active = true
-	ai_left = AI_FIRST_DELAY + AI_WARN_TIME
+	ai_left = ai_first_delay() + ai_warn_time()
 	warn_cell = -1
 	message_left = 0.0
 	overheat_left = 0.0
 	_update_status()
 	queue_redraw()
+
+
+## The AI's timing and the heat on the current difficulty (patch 12): the
+## constants above, scaled by difficulty_communications.gd (on normal they are
+## the constants).
+func ai_first_delay() -> float:
+	return Difficulty.scaled_time(AI_FIRST_DELAY)
+
+
+func ai_interval() -> float:
+	return Difficulty.scaled_time(AI_INTERVAL)
+
+
+func ai_warn_time() -> float:
+	return Difficulty.warn_time(AI_WARN_TIME)
+
+
+func temp_rise_per_second() -> float:
+	return Difficulty.heat(TEMP_RISE_PER_SECOND)
+
+
+func ai_heat() -> float:
+	return Difficulty.heat(AI_HEAT)
 
 
 ## Advances the timers (called from _process; tests call it directly).
@@ -507,7 +533,7 @@ func step(delta: float) -> void:
 	if overheat_left > 0.0:
 		overheat_left = maxf(0.0, overheat_left - delta)
 	if active and not locked:
-		temperature = minf(TEMP_MAX, temperature + TEMP_RISE_PER_SECOND * delta)
+		temperature = minf(TEMP_MAX, temperature + temp_rise_per_second() * delta)
 		_step_ai(delta)
 		if temperature >= TEMP_MAX:
 			overheat()
@@ -522,7 +548,7 @@ func overheat() -> void:
 		return
 	temperature = 0.0
 	warn_cell = -1
-	ai_left = AI_FIRST_DELAY + AI_WARN_TIME
+	ai_left = ai_first_delay() + ai_warn_time()
 	scramble_rotations(_rng, true)
 	overheat_left = OVERHEAT_MESSAGE_TIME
 	overheated.emit()
@@ -536,10 +562,10 @@ func _process(delta: float) -> void:
 
 func _step_ai(delta: float) -> void:
 	ai_left -= delta
-	if warn_cell < 0 and ai_left <= AI_WARN_TIME:
+	if warn_cell < 0 and ai_left <= ai_warn_time():
 		var target: int = pick_ai_target(_rng)
 		if target < 0:
-			ai_left = AI_INTERVAL
+			ai_left = ai_interval()
 			return
 		warn_cell = target
 		_play_sound(AI_WARN_SOUND)
@@ -555,12 +581,12 @@ func _step_ai(delta: float) -> void:
 func _ai_turn() -> void:
 	var cell: int = warn_cell
 	warn_cell = -1
-	ai_left = AI_INTERVAL
+	ai_left = ai_interval()
 	queue_redraw()
 	if locked or cell < 0 or would_solve(cell):
 		return
 	rots[cell] = posmod(rots[cell] + 1, 4)
-	temperature = minf(TEMP_MAX, temperature + AI_HEAT)
+	temperature = minf(TEMP_MAX, temperature + ai_heat())
 	message_left = AI_MESSAGE_TIME
 	_play_sound(AI_TURN_SOUND)
 	interfered.emit(cell)

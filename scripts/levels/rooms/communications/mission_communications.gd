@@ -7,6 +7,8 @@
 ## level the corridor owns the single mission.
 ## Patch 11: the board also has a status page; get_room_status() reads the
 ## live room (the launcher's `room`) for it.
+## Patch 12: the board's difficulty page tells the mission which level was
+## picked; the mission stores it in difficulty_communications.gd (static).
 extends Node
 ## Last Signal — Mission tracker (Phase 8).
 ##
@@ -26,6 +28,7 @@ const TOTAL_TOWERS := 3
 
 const DestinyBoard := preload("res://scripts/levels/rooms/communications/destiny_board_communications.gd")
 const STATE: GDScript = preload("res://scripts/levels/rooms/communications/state_communications.gd")
+const Difficulty := preload("res://scripts/levels/rooms/communications/difficulty_communications.gd")
 ## The destiny board's title (the board itself holds no room strings).
 const BOARD_TITLE := "تابلوی سرنوشت — محوطه‌ی مخابرات"
 ## The room's objectives, in board order. "node" is the name of the puzzle
@@ -139,6 +142,13 @@ func _build_board() -> void:
 	_board.visible = false
 	layer.add_child(_board)
 	_board.closed.connect(_on_board_closed)
+	_board.difficulty_chosen.connect(_on_difficulty_chosen)
+
+
+## The board's difficulty page picked a level: the task scripts read it the
+## next time they build a session or a start state.
+func _on_difficulty_chosen(level: int) -> void:
+	Difficulty.set_level(level)
 
 
 func _show_board_once() -> void:
@@ -152,6 +162,7 @@ func _open_board() -> void:
 	if _board == null:
 		return
 	_board.set_status(get_room_status())
+	_board.set_difficulty(Difficulty.level)
 	_board.open(BOARD_TITLE, get_objectives())
 	if _player != null:
 		_player.input_frozen = true

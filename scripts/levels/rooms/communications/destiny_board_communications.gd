@@ -30,14 +30,18 @@ extends Control
 ## button (Esc closes too). The mission freezes the player while the
 ## board is open, exactly like a puzzle panel.
 ##
-## Pages (patch 11): A / D or the left / right arrows turn the pages (they
-## wrap round), a header line under the title says "page N of 3" and the
+## Pages (patch 11; a fourth one in patch 12): A / D or the left / right arrows
+## turn the pages (they wrap round), a header line under the title says "page
+## N of 4" and the
 ## page's name, and the board always opens on the first page:
 ##   PAGE_OBJECTIVES  the objectives above (drawn as before),
 ##   PAGE_CONTROLS    the keys of the game and of the three tasks, and what
 ##                    the dots of the minimap mean,
 ##   PAGE_STATUS      the state of the three tasks, the crew logs read, the
 ##                    core, and the next destination.
+##   PAGE_DIFFICULTY  (patch 12) the difficulty: W / S or the up / down arrows
+##                    pick easy, normal or hard (the board emits
+##                    difficulty_chosen; the mission stores it).
 ## The two new pages are rows of RTL labels (a pool of ROW_POOL labels that
 ## is reused); a row with a "dot" also gets a coloured dot at its right end.
 ## The status page is a dumb view too: the mission hands it a Dictionary
@@ -45,6 +49,8 @@ extends Control
 ## state_communications.gd; logs_read, logs_total; core_armed, core_off).
 
 signal closed
+## The player picked a difficulty level (0 easy, 1 normal, 2 hard) on its page.
+signal difficulty_chosen(level: int)
 
 const BG := Color(0.02, 0.03, 0.06, 0.92)
 const PANEL_BG := Color(0.05, 0.08, 0.15)
@@ -61,6 +67,7 @@ const DOT_DONE := Color(0.2, 1.0, 0.4)
 const DOT_OUTLINE := Color(0, 0, 0, 0.8)
 
 const STATE: GDScript = preload("res://scripts/levels/rooms/communications/state_communications.gd")
+const DIFFICULTY: GDScript = preload("res://scripts/levels/rooms/communications/difficulty_communications.gd")
 
 const PANEL_SIZE := Vector2(560, 330)
 const FOOTER := "A / D: عوض کردن صفحه — B: باز کردن دوباره — Esc: بستن"
@@ -73,8 +80,9 @@ const ROW_TOP := 80.0
 const PAGE_OBJECTIVES := 0
 const PAGE_CONTROLS := 1
 const PAGE_STATUS := 2
-const PAGE_COUNT := 3
-const PAGE_TITLES := ["هدف‌های فعلی", "کنترل‌ها", "وضعیت اتاق"]
+const PAGE_DIFFICULTY := 3
+const PAGE_COUNT := 4
+const PAGE_TITLES := ["هدف‌های فعلی", "کنترل‌ها", "وضعیت اتاق", "سختی"]
 const HEADER_TEXT := "صفحه %s از %s — %s"
 ## Layout of the two new pages (pixels from the panel's top-left corner): the
 ## header line, then the rows from BODY_TOP down; a row with "gap" starts
@@ -97,6 +105,9 @@ var _close_button: Button
 ## The page on show (PAGE_OBJECTIVES .. PAGE_STATUS).
 var page: int = PAGE_OBJECTIVES
 var _status: Dictionary = {}
+## The difficulty level shown as picked on its page (the mission sets it
+## before the board opens; see set_difficulty()).
+var difficulty: int = 1
 var _header_label: Label = null
 var _row_labels: Array[Label] = []
 ## The rows of the page on show and the dots to draw for them.
@@ -188,6 +199,31 @@ func set_status(status: Dictionary) -> void:
 
 func room_status() -> Dictionary:
 	return _status.duplicate()
+
+
+## Shows `level` as the picked difficulty without telling anyone (the mission
+## hands the stored level in before the board opens).
+func set_difficulty(level: int) -> void:
+	difficulty = clampi(level, 0, DIFFICULTY.COUNT - 1)
+	if visible:
+		_apply_page()
+
+
+## The player picks `level`: it is shown, and difficulty_chosen is emitted
+## when it differs from the one picked before.
+func choose_difficulty(level: int) -> void:
+	var picked: int = clampi(level, 0, DIFFICULTY.COUNT - 1)
+	var changed: bool = picked != difficulty
+	difficulty = picked
+	if visible:
+		_apply_page()
+	if changed:
+		difficulty_chosen.emit(picked)
+
+
+## One level up (-1) or down (+1) the list; it stops at the ends.
+func move_difficulty(step: int) -> void:
+	choose_difficulty(difficulty + step)
 
 
 ## Shows page `index`; it wraps round (-1 is the last page, PAGE_COUNT the first).
@@ -296,13 +332,38 @@ static func status_rows(status: Dictionary) -> Array:
 	]
 
 
+## The rows of the difficulty page: the three levels (a green dot and bright
+## text on the picked one), what the picked one is, and when it takes effect.
+static func difficulty_rows(selected: int) -> Array:
+	var texts: Array = [
+		"آسان — AI کندتر، دما کندتر، پنجره‌ی ضرب‌آهنگ بازتر",
+		"عادی — همان حالت پیش‌فرض بازی",
+		"سخت — AI تندتر، دما سریع‌تر، پنجره‌ی ضرب‌آهنگ تنگ‌تر",
+	]
+	var rows: Array = [{"text": "W / S یا فلش بالا و پایین: انتخاب سختی", "color": DIM}]
+	for i in texts.size():
+		var picked: bool = i == selected
+		rows.append({
+			"text": str(texts[i]),
+			"gap": i == 0,
+			"dot": DOT_DONE if picked else DOT_LOCKED,
+			"color": TEXT if picked else DIM,
+		})
+	rows.append({"text": "سختی فعلی: %s" % DIFFICULTY.level_name(selected), "gap": true, "color": NEXT_COLOR})
+	rows.append({"text": "زمان و دما از دفعه‌ی بعدی که تسک را باز می‌کنی عوض می‌شود", "color": DIM})
+	rows.append({"text": "به‌هم‌ریختگی اولیه فقط برای تسکی که تازه شروع می‌شود", "color": DIM})
+	return rows
+
+
 ## The rows of page `index` (none for the objectives page: it is drawn).
-static func page_rows(index: int, status: Dictionary) -> Array:
+static func page_rows(index: int, status: Dictionary, selected: int) -> Array:
 	match index:
 		PAGE_CONTROLS:
 			return controls_rows()
 		PAGE_STATUS:
 			return status_rows(status)
+		PAGE_DIFFICULTY:
+			return difficulty_rows(selected)
 	return []
 
 
@@ -327,7 +388,7 @@ func _apply_page() -> void:
 	_header_label.text = HEADER_TEXT % [fa_digits(page + 1), fa_digits(PAGE_COUNT), PAGE_TITLES[page]]
 	_header_label.position = pr.position + Vector2(SIDE_MARGIN, HEADER_TOP)
 	_header_label.size = Vector2(pr.size.x - SIDE_MARGIN * 2.0, HEADER_HEIGHT)
-	_page_rows = page_rows(page, _status)
+	_page_rows = page_rows(page, _status, difficulty)
 	var tops: Array = layout_tops(_page_rows)
 	_dots.clear()
 	for i in ROW_POOL:
@@ -429,3 +490,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			KEY_D, KEY_RIGHT:
 				next_page()
 				get_viewport().set_input_as_handled()
+			KEY_W, KEY_UP:
+				if page == PAGE_DIFFICULTY:
+					move_difficulty(-1)
+					get_viewport().set_input_as_handled()
+			KEY_S, KEY_DOWN:
+				if page == PAGE_DIFFICULTY:
+					move_difficulty(1)
+					get_viewport().set_input_as_handled()

@@ -55,6 +55,9 @@ signal changed
 signal slipped
 signal warned
 
+## Scales the AI's timing, the heat and the mess by the chosen difficulty (patch 12).
+const Difficulty := preload("res://scripts/levels/rooms/communications/difficulty_communications.gd")
+
 const RING_COUNT := 3
 const UNITS_PER_TURN := 24
 const UNIT_DEG := 15.0
@@ -225,7 +228,7 @@ func scramble(seed_value: int = 0) -> void:
 	angles = [0, 0, 0]
 	scramble_log.clear()
 	locked = false
-	for n in SCRAMBLE_MOVES:
+	for n in Difficulty.scaled_count(SCRAMBLE_MOVES):
 		var ring: int = rng.randi_range(0, RING_COUNT - 1)
 		var dir: int = 1 if rng.randi_range(0, 1) == 1 else -1
 		_apply_move(ring, dir)
@@ -273,7 +276,7 @@ func reset(seed_value: int = 0) -> void:
 ## grace, and no warning or message is left.
 func begin_session() -> void:
 	active = true
-	slip_left = SLIP_FIRST_DELAY + SLIP_WARN_TIME
+	slip_left = slip_first_delay() + slip_warn_time()
 	warning = false
 	warn_rings = []
 	slip_count = 0
@@ -377,6 +380,20 @@ func _update_status() -> void:
 	_status_label.add_theme_color_override("font_color", color)
 
 
+## The AI's timing on the current difficulty (patch 12): the constants above,
+## scaled by difficulty_communications.gd (on normal they are the constants).
+func slip_first_delay() -> float:
+	return Difficulty.scaled_time(SLIP_FIRST_DELAY)
+
+
+func slip_interval() -> float:
+	return Difficulty.scaled_time(SLIP_INTERVAL)
+
+
+func slip_warn_time() -> float:
+	return Difficulty.warn_time(SLIP_WARN_TIME)
+
+
 ## Advances the timers (called from _process; tests call it directly).
 func step(delta: float) -> void:
 	if shake_left > 0.0:
@@ -386,17 +403,17 @@ func step(delta: float) -> void:
 		_slip_message_left = maxf(0.0, _slip_message_left - delta)
 	if active and not locked:
 		slip_left -= delta
-		if not warning and slip_left <= SLIP_WARN_TIME:
+		if not warning and slip_left <= slip_warn_time():
 			warning = true
 			warn_rings = rings_for_next_slip()
-			slip_left = minf(slip_left, SLIP_WARN_TIME)
+			slip_left = minf(slip_left, slip_warn_time())
 			_play_sound(SLIP_WARN_SOUND)
 			warned.emit()
 		if warning:
 			queue_redraw()
 			if slip_left <= 0.0:
 				warning = false
-				slip_left = SLIP_INTERVAL
+				slip_left = slip_interval()
 				_slip(warn_rings)
 				warn_rings = []
 	_update_status()

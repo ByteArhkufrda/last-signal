@@ -66,6 +66,9 @@ signal mistake
 signal jam_warned
 signal guide_hidden
 
+## Scales the AI's timing, the heat and the mess by the chosen difficulty (patch 12).
+const Difficulty := preload("res://scripts/levels/rooms/communications/difficulty_communications.gd")
+
 ## Time of each beat in seconds after the first one (which is always 0).
 const ROUND_PATTERNS := [
 	[0.0, 0.5, 1.6],
@@ -230,7 +233,7 @@ static func judge(offsets: Array, presses: Array, window: float = TIMING_WINDOW)
 
 ## The error window of round `index` (the last one's for any later round).
 static func window_of(index: int) -> float:
-	return float(ROUND_WINDOWS[clampi(index, 0, ROUND_WINDOWS.size() - 1)])
+	return Difficulty.window(float(ROUND_WINDOWS[clampi(index, 0, ROUND_WINDOWS.size() - 1)]))
 
 
 ## Persian digits of a number.
@@ -313,7 +316,7 @@ func reset() -> void:
 ## Called each time the popup opens: the current round starts again.
 func begin_session() -> void:
 	active = true
-	jam_left = JAM_FIRST_DELAY + JAM_WARN_TIME
+	jam_left = jam_first_delay() + jam_warn_time()
 	_clear_jam_effect()
 	if locked:
 		return
@@ -438,6 +441,24 @@ func _process(delta: float) -> void:
 	step(delta)
 
 
+## The AI's jamming on the current difficulty (patch 12): the constants above,
+## scaled by difficulty_communications.gd (on normal they are the constants).
+func jam_first_delay() -> float:
+	return Difficulty.scaled_time(JAM_FIRST_DELAY)
+
+
+func jam_interval() -> float:
+	return Difficulty.scaled_time(JAM_INTERVAL)
+
+
+func jam_warn_time() -> float:
+	return Difficulty.warn_time(JAM_WARN_TIME)
+
+
+func jam_hide_time() -> float:
+	return Difficulty.scaled_mess(JAM_HIDE_TIME)
+
+
 ## The AI's jamming clock (see the header). It runs while the player listens
 ## to or repeats the pattern of a round from JAM_FIRST_ROUND on; the warning
 ## and the hiding happen only while the player is repeating.
@@ -451,16 +472,16 @@ func _step_jam(delta: float) -> void:
 	if phase != PHASE_SHOW and phase != PHASE_INPUT:
 		return
 	jam_left -= delta
-	if phase == PHASE_INPUT and not jam_warning and hidden_left <= 0.0 and jam_left <= JAM_WARN_TIME:
+	if phase == PHASE_INPUT and not jam_warning and hidden_left <= 0.0 and jam_left <= jam_warn_time():
 		jam_warning = true
-		jam_left = JAM_WARN_TIME
+		jam_left = jam_warn_time()
 		_play_sound(JAM_WARN_SOUND)
 		jam_warned.emit()
 		_refresh_labels()
 	if jam_warning and jam_left <= 0.0:
 		jam_warning = false
-		hidden_left = JAM_HIDE_TIME
-		jam_left = JAM_INTERVAL
+		hidden_left = jam_hide_time()
+		jam_left = jam_interval()
 		guide_hidden.emit()
 		_refresh_labels()
 

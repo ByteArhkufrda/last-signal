@@ -196,6 +196,9 @@ func _run() -> void:
 	await _guarded(_test_board_pages, "_test_board_pages", 9)
 	await _guarded(_test_board_rows, "_test_board_rows", 5)
 	await _guarded(_test_patch11_hints, "_test_patch11_hints", 2)
+	await _guarded(_test_difficulty_scales, "_test_difficulty_scales", 4)
+	await _guarded(_test_difficulty_sessions, "_test_difficulty_sessions", 4)
+	await _guarded(_test_difficulty_page, "_test_difficulty_page", 4)
 	print("test_rooms_communications: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -3950,9 +3953,9 @@ func _test_board_pages() -> void:
 	var header: Label = board.get_node("PageHeader")
 	mission._open_board()
 	await process_frame
-	assert_eq([board.page, header.text], [0, "صفحه ۱ از ۳ — " + str(board.PAGE_TITLES[0])], "the board opens on page 1 of 3 (the objectives) with its header line")
+	assert_eq([board.page, header.text], [0, "صفحه ۱ از ۴ — " + str(board.PAGE_TITLES[0])], "the board opens on page 1 of 4 (the objectives) with its header line")
 	await _press_key(KEY_D)
-	assert_eq([board.page, header.text.begins_with("صفحه ۲ از ۳")], [1, true], "D turns to page 2 and the header says so")
+	assert_eq([board.page, header.text.begins_with("صفحه ۲ از ۴")], [1, true], "D turns to page 2 of 4 and the header says so")
 	var joined := ""
 	for row in board._page_rows:
 		joined += str(row["text"]) + "\n"
@@ -3987,7 +3990,7 @@ func _test_board_pages() -> void:
 	pages.append(board.page)
 	await _press_key(KEY_D)
 	pages.append(board.page)
-	assert_eq(pages, [2, 0, 2, 0], "A and the left arrow go back, D and the right arrow go forward, and the pages wrap round")
+	assert_eq(pages, [3, 0, 3, 0], "A and the left arrow go back, D and the right arrow go forward, and the four pages wrap round")
 	await _press_key(KEY_D)
 	await _press_key(KEY_ESCAPE)
 	await create_timer(0.1).timeout
@@ -4036,7 +4039,7 @@ func _test_board_rows() -> void:
 		{"panel": 2, "coolant": 2, "console": 2},
 		{"panel": 2, "coolant": 2, "console": 2, "core_off": true},
 	]
-	var page_sets: Array = [board.controls_rows()]
+	var page_sets: Array = [board.controls_rows(), board.difficulty_rows(0), board.difficulty_rows(1), board.difficulty_rows(2)]
 	for status in statuses:
 		page_sets.append(board.status_rows(status))
 	var layout_ok := true
@@ -4049,8 +4052,8 @@ func _test_board_rows() -> void:
 			layout_ok = false
 		for row in rows:
 			widest = maxf(widest, _text_width(str(row["text"]), board.ROW_FONT_SIZE))
-	assert_true(layout_ok, "each new page has at most ROW_POOL rows and its last row ends above the close button")
-	assert_true(widest > 0.0 and widest <= width_limit, "every row of the controls and status pages fits one line of the panel")
+	assert_true(layout_ok, "each new page (controls, status, difficulty) has at most ROW_POOL rows and its last row ends above the close button")
+	assert_true(widest > 0.0 and widest <= width_limit, "every row of the controls, status and difficulty pages fits one line of the panel")
 	board.queue_free()
 	await process_frame
 
@@ -4069,3 +4072,156 @@ func _test_patch11_hints() -> void:
 		longest = maxi(longest, str(hint).length())
 		widest = maxf(widest, _text_width(str(hint), 12))
 	assert_true(longest <= 30 and widest > 0.0 and widest <= 300.0, "each hint line is at most about 30 letters and fits one line")
+
+
+## ---- Patch 12: difficulty (easy, normal, hard) --------------------------------
+const DIFFICULTY_SCRIPT_PATH := "res://scripts/levels/rooms/communications/difficulty_communications.gd"
+
+
+## The AI timing, heat, mess and window numbers of the three tasks on the
+## current difficulty, in a fixed order: rings (first delay, interval, warn),
+## pipes (first delay, interval, warn, rise per second, heat of an AI turn),
+## beat (first delay, interval, warn, hide time, the three windows), and the
+## number of scramble moves of the rings.
+func _difficulty_numbers(rings: Control, pipes: Control, beat: Control, difficulty: RefCounted) -> Array:
+	return [
+		rings.slip_first_delay(), rings.slip_interval(), rings.slip_warn_time(),
+		pipes.ai_first_delay(), pipes.ai_interval(), pipes.ai_warn_time(), pipes.temp_rise_per_second(), pipes.ai_heat(),
+		beat.jam_first_delay(), beat.jam_interval(), beat.jam_warn_time(), beat.jam_hide_time(),
+		beat.window_of(0), beat.window_of(1), beat.window_of(2),
+		float(difficulty.scaled_count(rings.SCRAMBLE_MOVES)),
+	]
+
+
+## True when both lists have the same length and every pair is (nearly) equal.
+func _all_close(a: Array, b: Array) -> bool:
+	if a.size() != b.size():
+		return false
+	var ok := true
+	for i in a.size():
+		if not is_equal_approx(float(a[i]), float(b[i])):
+			ok = false
+	return ok
+
+
+## The three levels' numbers: normal is exactly the constants of the task
+## scripts, easy and hard scale them, a warning never gets shorter than 0.9
+## s, and the level is clamped. Four checks, always.
+func _test_difficulty_scales() -> void:
+	var difficulty: RefCounted = (load(DIFFICULTY_SCRIPT_PATH) as GDScript).new()
+	var rings: Control = (load(RINGS_SCRIPT_PATH) as GDScript).new()
+	var pipes: Control = (load(PIPES_SCRIPT_PATH) as GDScript).new()
+	var beat: Control = (load(BEAT_SCRIPT_PATH) as GDScript).new()
+	difficulty.set_level(1)
+	var normal: Array = _difficulty_numbers(rings, pipes, beat, difficulty)
+	difficulty.set_level(0)
+	var easy: Array = _difficulty_numbers(rings, pipes, beat, difficulty)
+	difficulty.set_level(2)
+	var hard: Array = _difficulty_numbers(rings, pipes, beat, difficulty)
+	var constants: Array = [
+		rings.SLIP_FIRST_DELAY, rings.SLIP_INTERVAL, rings.SLIP_WARN_TIME,
+		pipes.AI_FIRST_DELAY, pipes.AI_INTERVAL, pipes.AI_WARN_TIME, pipes.TEMP_RISE_PER_SECOND, pipes.AI_HEAT,
+		beat.JAM_FIRST_DELAY, beat.JAM_INTERVAL, beat.JAM_WARN_TIME, beat.JAM_HIDE_TIME,
+		beat.ROUND_WINDOWS[0], beat.ROUND_WINDOWS[1], beat.ROUND_WINDOWS[2],
+		float(rings.SCRAMBLE_MOVES),
+	]
+	assert_eq(normal, constants, "on normal every number is exactly the constant of the task script")
+	assert_true(_all_close(easy, [7.5, 12.0, 1.8, 9.0, 22.5, 1.8, 0.0108, 0.036, 9.0, 9.0, 1.5, 1.5, 0.42, 0.384, 0.36, 7.0]), "easy: the AI waits 1.5 times as long, the heat is 0.6 times, the guide hides for 0.6 times as long, the windows are 1.2 times and there are 7 scramble moves")
+	assert_true(_all_close(hard, [3.5, 5.6, 0.9, 4.2, 10.5, 0.9, 0.027, 0.09, 4.2, 4.2, 0.9, 3.75, 0.28, 0.256, 0.24, 17.0]), "hard: the AI waits 0.7 times as long (a warning never under 0.9 s), the heat is 1.5 times, the guide hides 1.5 times as long, the windows are 0.8 times and there are 17 scramble moves")
+	var ordered := true
+	for i in [0, 1, 2, 3, 4, 5, 8, 9, 10, 12, 13, 14]:
+		if not (float(easy[i]) >= float(normal[i]) and float(normal[i]) >= float(hard[i])):
+			ordered = false
+	for i in [6, 7, 11, 15]:
+		if not (float(easy[i]) <= float(normal[i]) and float(normal[i]) <= float(hard[i])):
+			ordered = false
+	difficulty.set_level(-5)
+	var low: int = difficulty.get_level()
+	difficulty.set_level(9)
+	var high: int = difficulty.get_level()
+	difficulty.set_level(1)
+	assert_eq([ordered, low, high, difficulty.level_name(0), difficulty.level_name(1), difficulty.level_name(2), difficulty.get_level()], [true, 0, 2, "آسان", "عادی", "سخت", 1], "times and windows shrink and heat and mess grow from easy to hard, the level is clamped to 0..2, the names are right, and the level is back on normal")
+	rings.free()
+	pipes.free()
+	beat.free()
+
+
+## A real session on each level: the AI's first delay, the scramble size and
+## the temperature all follow the level, and normal is the constants. Four
+## checks, always.
+func _test_difficulty_sessions() -> void:
+	var difficulty: RefCounted = (load(DIFFICULTY_SCRIPT_PATH) as GDScript).new()
+	var rings: Control = (load(RINGS_SCRIPT_PATH) as GDScript).new()
+	var pipes: Control = (load(PIPES_SCRIPT_PATH) as GDScript).new()
+	var beat: Control = (load(BEAT_SCRIPT_PATH) as GDScript).new()
+	root.add_child(rings)
+	root.add_child(pipes)
+	root.add_child(beat)
+	await process_frame
+	difficulty.set_level(2)
+	rings.reset(4321)
+	pipes.reset(4321)
+	beat.reset()
+	var hard_starts: Array = [rings.slip_left, pipes.ai_left, beat.jam_left]
+	var hard_moves: int = rings.scramble_log.size()
+	assert_true(_all_close(hard_starts, [4.4, 5.1, 5.1]) and hard_moves >= 17 and hard_moves <= 20, "hard: the AI's first warning comes after 0.7 times the grace, and the rings start with 17 scramble moves (plus up to 3)")
+	difficulty.set_level(0)
+	rings.reset(4321)
+	pipes.reset(4321)
+	beat.reset()
+	var easy_starts: Array = [rings.slip_left, pipes.ai_left, beat.jam_left]
+	var easy_moves: int = rings.scramble_log.size()
+	assert_true(_all_close(easy_starts, [9.3, 10.8, 10.5]) and easy_moves >= 7 and easy_moves <= 10, "easy: the grace is 1.5 times as long, and the rings start with 7 scramble moves (plus up to 3)")
+	difficulty.set_level(1)
+	rings.reset(4321)
+	pipes.reset(4321)
+	beat.reset()
+	var normal_moves: int = rings.scramble_log.size()
+	assert_eq([rings.slip_left, pipes.ai_left, beat.jam_left, normal_moves >= rings.SCRAMBLE_MOVES and normal_moves <= rings.SCRAMBLE_MOVES + 3], [rings.SLIP_FIRST_DELAY + rings.SLIP_WARN_TIME, pipes.AI_FIRST_DELAY + pipes.AI_WARN_TIME, beat.JAM_FIRST_DELAY + beat.JAM_WARN_TIME, true], "normal: the sessions start exactly as the constants say")
+	var temperatures: Array = []
+	for level in [0, 1, 2]:
+		difficulty.set_level(level)
+		pipes.reset(4321)
+		for i in 30:
+			pipes.step(0.1)
+		temperatures.append(pipes.temperature)
+	difficulty.set_level(1)
+	assert_true(_all_close(temperatures, [0.0324, 0.054, 0.081]), "after 3 quiet seconds the coolant is at 0.6, 1.0 and 1.5 times the normal temperature (easy, normal, hard)")
+	rings.queue_free()
+	pipes.queue_free()
+	beat.queue_free()
+	await process_frame
+
+
+## The board's difficulty page: the rows mark the picked level, W / S (or the
+## arrows) pick one and the mission stores it, the keys do nothing on the other
+## pages, and the board shows the stored level when it opens. Four checks,
+## always.
+func _test_difficulty_page() -> void:
+	var play: Node2D = await _new_play()
+	var mission: Node = play.mission
+	var board: Control = mission.get("_board")
+	var difficulty: RefCounted = (load(DIFFICULTY_SCRIPT_PATH) as GDScript).new()
+	var header: Label = board.get_node("PageHeader")
+	difficulty.set_level(1)
+	mission._open_board()
+	await process_frame
+	board.show_page(3)
+	var rows: Array = board._page_rows
+	assert_eq([header.text.begins_with("صفحه ۴ از ۴"), rows[2]["dot"] == board.DOT_DONE, rows[1]["dot"] == board.DOT_LOCKED, rows[3]["dot"] == board.DOT_LOCKED, str(rows[4]["text"]).contains("عادی"), board._dots.size()], [true, true, true, true, true, 3], "page 4 lists easy, normal and hard with a green dot on the picked one (normal at the start) and says which one is on")
+	await _press_key(KEY_S)
+	var hard_rows: Array = board._page_rows
+	assert_eq([difficulty.get_level(), board.difficulty, str(hard_rows[4]["text"]).ends_with("سخت"), hard_rows[3]["dot"] == board.DOT_DONE], [2, 2, true, true], "S picks the next level down the list (hard) and the mission stores it")
+	await _press_key(KEY_W)
+	await _press_key(KEY_UP)
+	await _press_key(KEY_W)
+	var after_w: int = difficulty.get_level()
+	board.show_page(1)
+	await _press_key(KEY_S)
+	assert_eq([after_w, difficulty.get_level()], [0, 0], "W and the up arrow go up to easy and stop there, and S does nothing on another page")
+	mission._close_board()
+	difficulty.set_level(2)
+	mission._open_board()
+	assert_eq([board.page, board.difficulty], [0, 2], "the board opens on its first page and shows the stored level")
+	difficulty.set_level(1)
+	await _free_play(play)
